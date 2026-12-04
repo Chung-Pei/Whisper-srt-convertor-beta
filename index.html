@@ -1470,6 +1470,66 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     .badge-offline::before, .spinner { animation: none !important; }
   }
+
+  /* ── PR-2：桌面雙欄＋右欄核對工作檯 ───────────────────────────────────
+     M1：≥1024px 時 .wrap 變雙欄 grid（左主流程 minmax(0,1fr)＋右欄 360px）。
+     <aside> 在 DOM 上排在 #resultCard 之後（.wrap 最後一個子節點），<1024px 時
+     自然堆疊在主流程下方。不搬任何既有節點、不動 #actionBar 的 DOM 位置，
+     開始鍵的 Tab 停點不受影響（PR-1 第 20 個停點）。
+     M2：右欄六格固定骨架，順序固定為 狀態卡→待確認清單→段落導覽→預覽摘要→
+     設定摘要→匯出；各階段只換中間內容、不換順序、不整欄換掉。
+     M9：每格「還沒有資料」時都有一句話（.rail-empty），不留白。
+     全部字級 ≥12px（0.75rem），沿用既有配色與圓角，不換字體主色。 */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* M10 對比度：右欄文字不用原 --muted／--warn（淺 3.57／深 3.35，未達 4.5:1），
+     改用 color-mix 向 --text 靠攏的右欄專用色（淺／深皆 >5:1）；不動全站 token。
+     color-mix 不支援時宣告失效，會繼承 --text（對比更高），不會壞掉。 */
+  #rightRail { min-width: 0; --rail-muted: color-mix(in srgb, var(--muted) 62%, var(--text)); --rail-warn: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+  .right-rail { display: flex; flex-direction: column; gap: 0.75rem; }
+  .rail-cell { background: var(--panel); border: 1px solid var(--border2); border-radius: var(--radius-lg); padding: 0.75rem 1rem; }
+  .rail-cell h2 { font-size: 0.75rem; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.5rem; }
+  .rail-empty { font-size: 0.78rem; color: var(--rail-muted); line-height: 1.6; margin: 0; }
+  .rail-status-line { font-size: 0.78rem; line-height: 1.7; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); }
+  .rail-status-line strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+  .rail-status-note { color: var(--rail-warn); margin-top: 0.25rem; }
+  .rail-review-count { font-size: 0.78rem; color: var(--rail-muted); margin-bottom: 0.5rem; }
+  .rail-review-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; min-height: 132px; }
+  .rail-review-group { font-size: 0.75rem; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); padding: 0.5rem 0.25rem 0.25rem; overflow-wrap: anywhere; }
+  .rail-review-row { display: flex; gap: 0.25rem; align-items: stretch; margin-top: 0.25rem; }
+  .rail-review-check { flex: 0 0 auto; width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .rail-review-check input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent); }
+  .rail-review-item { flex: 1; min-width: 0; display: flex; gap: 0.5rem; align-items: center; min-height: 44px; padding: 0.35rem 0.5rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; font-size: 0.78rem; text-align: left; cursor: pointer; }
+  .rail-review-item:hover, .rail-review-item:focus-visible { background: rgba(250, 204, 21, 0.2); }
+  .rail-review-row.reviewed .rail-review-item { opacity: 0.55; }
+  .rail-review-row.reviewed .rail-review-reason { text-decoration: line-through; }
+  .rail-review-time { font-family: 'IBM Plex Mono', monospace; color: var(--rail-warn); flex-shrink: 0; }
+  .rail-review-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .rail-review-reason { overflow-wrap: anywhere; }
+  .rail-review-file { font-size: 0.75rem; color: var(--rail-muted); overflow-wrap: anywhere; }
+  .rail-review-kind { flex-shrink: 0; font-size: 0.75rem; color: var(--rail-warn); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 4px; padding: 0.1rem 0.3rem; align-self: center; }
+  .rail-seg-body { font-size: 0.78rem; line-height: 1.7; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); }
+  .rail-preview-line { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; font-size: 0.78rem; padding: 0.5rem 0.6rem; min-height: 44px; cursor: pointer; }
+  .rail-preview-line:hover, .rail-preview-line:focus-visible { border-color: var(--accent); }
+  .rail-honesty { font-size: 0.75rem; color: var(--rail-warn); line-height: 1.6; margin: 0 0 0.25rem; }
+  .rail-sum-row { display: flex; width: 100%; justify-content: space-between; gap: 0.5rem; text-align: left; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; font-size: 0.78rem; padding: 0.5rem 0.6rem; margin-top: 0.4rem; min-height: 44px; cursor: pointer; }
+  .rail-sum-row:hover, .rail-sum-row:focus-visible { border-color: var(--accent); }
+  .rail-sum-name { flex-shrink: 0; }
+  .rail-sum-val { color: var(--rail-muted); text-align: right; overflow-wrap: anywhere; }
+  .rail-sum-detail { font-size: 0.75rem; color: var(--rail-muted); line-height: 1.7; padding: 0.4rem 0.6rem 0.1rem; white-space: pre-line; overflow-wrap: anywhere; }
+  .rail-export-btns { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+  .rail-export-btn { display: flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; min-height: 44px; padding: 0.55rem 0.75rem; background: var(--accent); color: #06110d; border: none; border-radius: var(--radius); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+  .rail-export-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .rail-export-btn.secondary { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+  .rail-export-note { font-size: 0.75rem; color: var(--rail-muted); line-height: 1.6; margin: 0; }
+  .editor-row--flash { outline: 2px solid var(--accent); outline-offset: -2px; background: rgba(0, 229, 160, 0.08); }
+  @media (min-width: 1024px) {
+    .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; }
+    .wrap > * { grid-column: 1; min-width: 0; }
+    .wrap > header, .wrap > .theme-toggle-row, .wrap > #actionBar { grid-column: 1 / -1; }
+    #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px; }
+    /* 桌面編輯器放寬到 min(560px, 60vh)，手機維持 380px */
+    .editor-list { max-height: min(560px, 60vh); }
+  }
 </style>
 </head>
 <body>
@@ -1506,7 +1566,7 @@
     <p class="subtitle">// v24 · Transformers.js 4.3.0 · Silero VAD · 逐字時間戳 · 注音聲學模糊匹配 · 簡繁正規化 · 斷點續傳 · 錯誤驅動降級 · Wake Lock 防休眠</p>
   </header>
 
-  <div style="display:flex; justify-content:flex-end; margin-bottom:1rem;">
+  <div class="theme-toggle-row" style="display:flex; justify-content:flex-end; margin-bottom:1rem;">
     <button class="theme-toggle-btn" id="themeToggleBtn">🌙 深色模式</button>
   </div>
 
@@ -1961,6 +2021,63 @@
       🎤 下載人聲音訊（WAV，16 kHz 單聲道）
     </a>
   </div>
+
+  <!-- ── PR-2：右欄核對工作檯（M1 雙欄骨架／M2 六格固定骨架）──────────────
+       放在 .wrap 最後一個子節點；≥1024px 時以 grid 定位到右欄，<1024px 時堆疊在
+       主流程下方。六格順序固定：狀態卡→待確認清單→段落導覽→預覽摘要→設定摘要→
+       匯出；各階段只換中間內容、不換順序。預覽摘要與匯出在沒有資料時隱藏，
+       其餘四格永遠可見（M9 空狀態文案）。 -->
+  <aside id="rightRail" class="right-rail" aria-label="核對與狀態">
+    <section class="rail-cell" id="railStatusCell" aria-labelledby="railStatusTitle">
+      <h2 id="railStatusTitle">本檔狀態</h2>
+      <div class="rail-status-line" id="railStatusBody">尚未選擇檔案</div>
+    </section>
+    <section class="rail-cell" id="railReviewCell" aria-labelledby="railReviewTitle">
+      <h2 id="railReviewTitle">待確認清單</h2>
+      <div class="rail-review-count" id="railReviewCount">共 0 處，剩 0 處未確認</div>
+      <div class="rail-review-list" id="railReviewList">
+        <p class="rail-empty">完成辨識後，這裡會列出要確認的段落。</p>
+      </div>
+      <div class="rail-live sr-only" id="railLive" aria-live="polite"></div>
+    </section>
+    <section class="rail-cell" id="railSegNavCell" aria-labelledby="railSegNavTitle">
+      <h2 id="railSegNavTitle">段落導覽</h2>
+      <div class="rail-seg-body" id="railSegNavBody">尚未有字幕段落。</div>
+    </section>
+    <section class="rail-cell" id="railPreviewCell" aria-labelledby="railPreviewTitle" hidden>
+      <h2 id="railPreviewTitle">預覽摘要</h2>
+      <button type="button" class="rail-preview-line" id="railPreviewLine">預覽：字級 24px／位置 88%</button>
+    </section>
+    <section class="rail-cell" id="railSettingsCell" aria-labelledby="railSettingsTitle">
+      <h2 id="railSettingsTitle">設定摘要</h2>
+      <p class="rail-honesty" id="railSettingsHonesty">開始辨識前請先確認設定。</p>
+      <button type="button" class="rail-sum-row" id="railSumOutput" aria-expanded="true">
+        <span class="rail-sum-name">輸出設定</span>
+        <span class="rail-sum-val" id="railSumOutputVal">SRT・沿用音訊檔名</span>
+      </button>
+      <div class="rail-sum-detail" id="railSumOutputDetail">格式：SRT
+檔名：沿用音訊檔名
+資料夾：瀏覽器預設下載路徑</div>
+      <button type="button" class="rail-sum-row" id="railSumPost" aria-expanded="false">
+        <span class="rail-sum-name">智慧後處理</span>
+        <span class="rail-sum-val" id="railSumPostVal">已啟用 3 項</span>
+      </button>
+      <div class="rail-sum-detail" id="railSumPostDetail" hidden>已啟用 3 項（共 11 項）
+醫學詞典 304 條</div>
+      <button type="button" class="rail-sum-row" id="railSumRecog" aria-expanded="false">
+        <span class="rail-sum-name">辨識設定</span>
+        <span class="rail-sum-val" id="railSumRecogVal">中文・轉錄・VAD 開</span>
+      </button>
+      <div class="rail-sum-detail" id="railSumRecogDetail" hidden>語言：中文
+任務：轉錄
+VAD：開・音訊正規化：關・UVR：關</div>
+    </section>
+    <section class="rail-cell" id="railExportCell" aria-labelledby="railExportTitle" hidden>
+      <h2 id="railExportTitle">匯出</h2>
+      <p class="rail-export-note" id="railExportNote" hidden>批次下載為每檔各自的字幕檔；改字請走單檔。</p>
+      <div class="rail-export-btns" id="railExportBtns"></div>
+    </section>
+  </aside>
 </div>
 
 <script type="module">
@@ -3975,6 +4092,7 @@ function buildEditorRow(chunk, idx) {
     // 新起始時間若已不早於既有結束時間（例如「新增段落」的列被改到很後面），舊結束時間會讓該段落
     // 被 resolveChunkEnd() 夾成只有 1 毫秒；此時改用與「新增段落」相同的預設長度（2 秒）
     if (stamp[1] == null || stamp[1] <= sec) stamp[1] = sec + 2;
+    railUpdateSegNav();   // PR-2：改時間時同步右欄「已編輯段數」
   });
 
   const textEl = document.createElement('textarea');
@@ -3984,6 +4102,7 @@ function buildEditorRow(chunk, idx) {
   textEl.addEventListener('input', () => {
     _editorChunks[idx].text = textEl.value;
     autoResize(textEl);
+    railUpdateSegNav();   // PR-2：改字時同步右欄「已編輯段數」
   });
 
   const delBtn = document.createElement('button');
@@ -4015,6 +4134,7 @@ function renderEditor() {
     requestAnimationFrame(() => autoResize(row.querySelector('.editor-text')));
   });
   if (countEl) countEl.textContent = `${_editorChunks.length} 段落`;
+  railUpdateSegNav();   // PR-2：編輯器列數變化時同步右欄段落導覽計數
 }
 
 /** 初始化編輯器（辨識完成後呼叫）*/
@@ -4035,6 +4155,7 @@ function initEditor(chunks, fmt) {
   if (list)     list.style.display     = 'block';
   if (applyBtn) applyBtn.style.display = 'block';
 
+  _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   renderEditor();
 }
 
@@ -4089,6 +4210,450 @@ function bindEditorEvents() {
     const list = document.getElementById('editorList');
     if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
   });
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  PR-2 右欄核對工作檯（M1–M10）
+//  設計決定 D1–D6：預覽面板是待確認資料的唯一來源，右欄是讀同一份 reviewMarks
+//  重新渲染的衍生鏡像（不搬 DOM、不改既有 id、不動 Whisper／VAD／UVR／後處理
+//  邏輯）；跳轉用「時間對段落」查表（二分搜尋 _editorChunks 開始時間）；第一版
+//  只做跳轉＋打勾，不做自動清除；打勾只存在右欄顯示層，不寫進字幕檔；跳轉後
+//  焦點落在編輯器文字框；播放器預捲 1 秒（max(0, t - 1)）。
+//  右欄永遠不寫 reviewMarks 與 chunks；匯出按鈕只觸發既有下載控制的 click，
+//  不自建 blob、不改檔名邏輯。
+// ══════════════════════════════════════════════════════════════════════
+const _rail = {
+  reviewed: new Set(),           // 已打勾的待確認項目，鍵 `${itemId}:${markIndex}`
+  activeItemId: null,            // 目前作用中的檔（最後一次被點開預覽的那一檔）
+  currentSegIndex: null,         // 目前段號（0 起算），僅顯示用
+  editorActive: false,           // 是否為單檔編輯器模式（initEditor 被呼叫過）
+  stage: 'prep',                 // prep | running | review
+  sumOpen: { output: true, post: false, recog: false },  // 設定摘要各行展開狀態
+  lastProgressAt: 0,             // 進度文字節流用（每秒最多一次）
+};
+
+const railEl = (id) => document.getElementById(id);
+const railSmooth = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+/** 目前階段：進行中 > 已有完成結果 > 準備。 */
+function railStage() {
+  if (isRunning) return 'running';
+  if (batchQueue.some((i) => i.status === 'done')) return 'review';
+  return 'prep';
+}
+
+/** 收集所有已完成檔案的待確認項目（保留原始 index，供跳轉與打勾使用）。 */
+function railCollectMarks() {
+  const out = [];
+  for (const item of batchQueue) {
+    if (item.status !== 'done') continue;
+    const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+    marks.forEach((m, k) => out.push({ item, mark: m, markIndex: k }));
+  }
+  return out;
+}
+function railUnconfirmedCount() {
+  return railCollectMarks().filter(({ item, markIndex }) => !_rail.reviewed.has(`${item.id}:${markIndex}`)).length;
+}
+/** 已編輯段數：比對 _editorChunks 與 _editorOriginal（文字或起始時間不同即算）。 */
+function railEditedCount() {
+  if (!_rail.editorActive || !_editorOriginal.length) return 0;
+  let n = 0;
+  for (let i = 0; i < _editorChunks.length; i++) {
+    const cur = _editorChunks[i], orig = _editorOriginal[i];
+    if (!orig) { n++; continue; }   // 新增的段落算已編輯
+    if (cur.text !== orig.text || (cur.timestamp?.[0] ?? null) !== (orig.timestamp?.[0] ?? null)) n++;
+  }
+  return n;
+}
+
+/** 用標記時間找對應段落：二分搜尋 _editorChunks 的開始時間，取「開始時間 ≤ t 的最後一段」。
+ *  t 落在最後一段結束之後時 outOfRange 為 true（流程 A7 退路：跳到最後一段並寫明）。 */
+function findSegmentIndexForTime(t) {
+  const chunks = _editorChunks;
+  if (!chunks.length) return { index: -1, outOfRange: true };
+  let lo = 0, hi = chunks.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const s = chunks[mid].timestamp ? chunks[mid].timestamp[0] : null;
+    if (s == null) { hi = mid - 1; continue; }
+    if (s <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  const last = chunks[chunks.length - 1];
+  const lastEnd = last.timestamp && last.timestamp[1] != null ? last.timestamp[1]
+    : (last.timestamp ? last.timestamp[0] + 2 : t + 1);
+  return { index: ans, outOfRange: t > lastEnd };
+}
+
+/** 流程 A（單檔）／流程 B（批次）：點待確認項目後的完整連動。 */
+function railJumpToMark(itemId, markIndex) {
+  const item = batchQueue.find((i) => i.id === itemId);
+  if (!item) return;
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  const mark = marks[markIndex];
+  if (!mark) return;
+  const t = mark.startSec;
+  _rail.activeItemId = itemId;
+  const live = railEl('railLive');
+  if (_rail.editorActive && _editorChunks.length) {
+    // 流程 A：編輯器定位（主）＋預覽播放器跳轉（副）；播放器失敗不影響編輯器定位
+    const { index, outOfRange } = findSegmentIndexForTime(t);
+    _rail.currentSegIndex = index;
+    railScrollEditorTo(index, outOfRange);
+    railUpdateSegNav();
+    if (live) live.textContent = outOfRange
+      ? '該標記超出段落範圍，已跳到最後一段'
+      : `已跳到第 ${index + 1} 段，${fmtTime(t).slice(0, 8)}，${mark.reason}`;
+  } else {
+    // 流程 B：定位到該檔的批次列＋預覽面板；沒有編輯器，不顯示段號
+    _rail.currentSegIndex = null;
+    railUpdateSegNav();
+    if (live) live.textContent = `已跳到 ${item.file.name} 的預覽`;
+  }
+  railJumpPreview(item, t);
+}
+
+/** 編輯器定位：該列置中、焦點落在文字框、短暫高亮 1.5 秒。 */
+function railScrollEditorTo(index, outOfRange) {
+  const list = railEl('editorList');
+  const row = list?.querySelector(`.editor-row[data-idx="${index}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: railSmooth() });
+  const ta = row.querySelector('.editor-text');
+  if (ta) ta.focus({ preventScroll: true });
+  row.classList.add('editor-row--flash');
+  setTimeout(() => row.classList.remove('editor-row--flash'), 1500);
+  if (outOfRange) {
+    // A7 退路：在狀態卡寫明已跳到最後一段（下次狀態卡重畫時恢復正常內容）
+    const body = railEl('railStatusBody');
+    if (body) {
+      const note = document.createElement('div');
+      note.className = 'rail-status-note';
+      note.textContent = '該標記超出段落範圍，已跳到最後一段';
+      body.appendChild(note);
+    }
+  }
+}
+
+/** 展開該檔預覽面板並捲動到它（不動播放器）。回傳面板元素或 null。 */
+function railOpenPreviewPanel(item) {
+  if (!item.previewOpen) togglePreviewPanel(item.id);   // 同一支展開函式；會重繪批次列表
+  const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
+  if (panel) panel.scrollIntoView({ block: 'center', behavior: railSmooth() });
+  return panel;
+}
+
+/** 預覽播放器跳轉：跳到 max(0, t - 1) 並播放。播放器失敗不影響編輯器定位。 */
+function railJumpPreview(item, t) {
+  try {
+    const panel = railOpenPreviewPanel(item);
+    const media = panel?.querySelector('.preview-media-el');
+    if (!media) return;
+    const target = Math.max(0, t - 1);
+    const seek = () => { try { media.currentTime = target; const pp = media.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {} };
+    if (media.readyState >= 1) seek();
+    else media.addEventListener('loadedmetadata', seek, { once: true });
+  } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ }
+}
+
+/** 打勾：只存在右欄顯示層（不寫進字幕檔）；只更新該列樣式與計數，不整欄重渲染。 */
+function railToggleReviewed(itemId, markIndex, checked) {
+  const key = `${itemId}:${markIndex}`;
+  if (checked) _rail.reviewed.add(key); else _rail.reviewed.delete(key);
+  const row = railEl('railReviewList')?.querySelector(`[data-rail-row="${key}"]`);
+  if (row) row.classList.toggle('reviewed', checked);
+  railUpdateReviewCount();
+  railUpdateSegNav();
+}
+/** 移除檔案或產生新結果時，清除該檔的打勾（規劃 §5.3）。 */
+function railPruneReviewed(itemId) {
+  for (const k of [..._rail.reviewed]) if (k.startsWith(`${itemId}:`)) _rail.reviewed.delete(k);
+}
+
+/** 目前作用中的預覽：最後點開的那一檔優先，否則取第一個展開中的預覽。 */
+function railActivePreviewItem() {
+  const byId = _rail.activeItemId != null ? batchQueue.find((i) => i.id === _rail.activeItemId) : null;
+  if (byId && byId.previewOpen) return byId;
+  return batchQueue.find((i) => i.previewOpen) || null;
+}
+
+/** ① 本檔狀態卡。 */
+function railRenderStatus() {
+  const body = railEl('railStatusBody');
+  if (!body) return;
+  const stage = _rail.stage;
+  const total = batchQueue.length;
+  const done = batchQueue.filter((i) => i.status === 'done').length;
+  const failed = batchQueue.filter((i) => i.status === 'failed' || i.status === 'cancelled').length;
+  const active = batchQueue.find((i) => i.status === 'active');
+  const modelBtn = document.querySelector('.model-btn.active');
+  const model = modelBtn ? modelBtn.textContent.trim().split(/\s+/).slice(0, 2).join(' ') : '—';
+  const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
+  const prog = railEl('progPct')?.textContent || '0%';
+  let html;
+  if (!total) {
+    html = '尚未選擇檔案';
+  } else if (total === 1) {
+    const item = batchQueue[0];
+    const statusText = stage === 'running' ? `辨識中 <span id="railStatusProgress">${escapeHtml(prog)}</span>`
+      : item.status === 'done' ? '完成'
+      : item.status === 'failed' ? '失敗'
+      : item.status === 'cancelled' ? '已取消' : '等待辨識';
+    html = `<strong>${escapeHtml(item.file.name)}</strong><br>狀態：${statusText}<br>模型：${escapeHtml(model)}・格式：${escapeHtml(fmt)}`;
+    if (item.status === 'done') {
+      const segs = railEl('statSegs')?.textContent || '—';
+      const dur = railEl('statDur')?.textContent || '—';
+      html += `<br>段落數：${escapeHtml(segs)}・總時長：${escapeHtml(dur)}`;
+    }
+  } else {
+    const waiting = total - done - failed - (active ? 1 : 0);
+    const statusText = stage === 'running'
+      ? `辨識中 <span id="railStatusProgress">${escapeHtml(prog)}</span>（第 ${done + 1}／${total} 檔）`
+      : `完成 ${done}・失敗 ${failed}・等待中 ${waiting}`;
+    const activeName = active ? active.file.name
+      : (_rail.activeItemId != null ? (batchQueue.find((i) => i.id === _rail.activeItemId)?.file.name || '') : '');
+    html = `<strong>${total} 個檔案</strong><br>狀態：${statusText}<br>模型：${escapeHtml(model)}・格式：${escapeHtml(fmt)}`;
+    if (activeName) html += `<br>目前檔案：${escapeHtml(activeName)}`;
+  }
+  body.innerHTML = html;
+}
+
+/** ② 待確認清單：批次合併、分組顯示（按檔名分組，每組有檔名標頭）；單檔不分組。 */
+function railRenderReview() {
+  const list = railEl('railReviewList');
+  if (!list) return;
+  const stage = _rail.stage;
+  const grouped = batchQueue.length > 1;
+  const groups = [];
+  for (const item of batchQueue) {
+    if (item.status !== 'done') continue;
+    const marks = (Array.isArray(item.reviewMarks) ? item.reviewMarks : [])
+      .map((m, origIdx) => ({ m, origIdx }))
+      .sort((a, b) => a.m.startSec - b.m.startSec);
+    if (marks.length) groups.push({ item, marks });
+  }
+  railUpdateReviewCount();
+  if (!groups.length) {
+    list.innerHTML = `<p class="rail-empty">${stage === 'running' ? '辨識完成後才有待確認項目。' : stage === 'review' ? '沒有發現可疑段落，仍建議快速瀏覽一次。' : '完成辨識後，這裡會列出要確認的段落。'}</p>`;
+    return;
+  }
+  let html = '';
+  for (const { item, marks } of groups) {
+    if (grouped) html += `<div class="rail-review-group">${escapeHtml(item.file.name)}（${marks.length} 處）</div>`;
+    for (const { m, origIdx } of marks) {
+      const key = `${item.id}:${origIdx}`;
+      const checked = _rail.reviewed.has(key);
+      const kindLabel = m.kind === 'seam' ? '接縫' : '可疑';
+      html += `<div class="rail-review-row${checked ? ' reviewed' : ''}" data-rail-row="${key}">`
+        + `<label class="rail-review-check" title="標記為已確認"><input type="checkbox" data-rail-check data-item-id="${item.id}" data-mark-index="${origIdx}"${checked ? ' checked' : ''} aria-label="標記 ${fmtTime(m.startSec).slice(0, 8)} 為已確認"></label>`
+        + `<button type="button" class="rail-review-item" data-rail-jump data-item-id="${item.id}" data-mark-index="${origIdx}">`
+        + `<span class="rail-review-time">${fmtTime(m.startSec).slice(0, 8)}</span>`
+        + `<span class="rail-review-main"><span class="rail-review-reason">${escapeHtml(m.reason || '')}</span>${grouped ? `<span class="rail-review-file">${escapeHtml(item.file.name)}</span>` : ''}</span>`
+        + `<span class="rail-review-kind">${kindLabel}</span>`
+        + `</button></div>`;
+    }
+  }
+  list.innerHTML = html;
+}
+
+/** 待確認計數列：全數打勾時顯示「全部已確認 ✓」。 */
+function railUpdateReviewCount() {
+  const el = railEl('railReviewCount');
+  if (!el) return;
+  const total = railCollectMarks().length;
+  const un = railUnconfirmedCount();
+  el.textContent = total > 0 && un === 0
+    ? `共 ${total} 處，剩 0 處未確認 — 全部已確認 ✓（仍建議快速瀏覽一次）`
+    : `共 ${total} 處，剩 ${un} 處未確認`;
+}
+
+/** ③ 段落導覽：單檔顯示「第 k／N 段、已編輯段數、未確認段數」；批次誠實說明。 */
+function railUpdateSegNav() {
+  const body = railEl('railSegNavBody');
+  if (!body) return;
+  if (_rail.editorActive && _editorChunks.length) {
+    const total = _editorChunks.length;
+    const cur = _rail.currentSegIndex == null ? '—' : String(_rail.currentSegIndex + 1);
+    body.innerHTML = `第 ${cur}／${total} 段<br>已編輯 ${railEditedCount()} 段<br>未確認 ${railUnconfirmedCount()} 處`;
+  } else if (batchQueue.some((i) => i.status === 'done')) {
+    body.textContent = '批次模式沒有字幕編輯器。這裡可以逐檔重聽核對；如需改字，請單獨加入該檔案重新辨識（單檔模式才有編輯器）。';
+  } else {
+    body.textContent = '尚未有字幕段落。';
+  }
+}
+
+/** ④ 預覽摘要（唯讀）：有展開的預覽才顯示，點一下捲動到該預覽面板。 */
+function railRenderPreview() {
+  const cell = railEl('railPreviewCell');
+  const line = railEl('railPreviewLine');
+  if (!cell || !line) return;
+  const item = railActivePreviewItem();
+  if (!item) { cell.hidden = true; return; }
+  cell.hidden = false;
+  line.textContent = `預覽：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%`;
+}
+
+/** 從既有 badge 文字讀出已啟用項數（單一來源，不另抄一份清單）。 */
+function railBadgeCount(id) {
+  const m = (railEl(id)?.textContent || '').match(/(\d+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+/** ⑤ 設定摘要：摘要寫「已啟用 N 項」，不寫「已套用 N 項」；核對階段預設收合。 */
+function railRenderSettings() {
+  const stage = _rail.stage;
+  const honesty = railEl('railSettingsHonesty');
+  if (honesty) honesty.textContent = stage === 'prep'
+    ? '開始辨識前請先確認設定。'
+    : '以下設定只影響下一次辨識，不會改變已經產出的字幕。如需套用新設定，請重新辨識。';
+  const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
+  const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
+  const folder = (railEl('outFolderPath')?.value || '').trim() || '瀏覽器預設下載路徑';
+  const postN = railBadgeCount('postActiveBadge');
+  const dictN = document.querySelectorAll('#dictTableBody tr').length;
+  const lang = railEl('language');
+  const langText = lang ? (lang.options[lang.selectedIndex]?.textContent || '').trim() : '';
+  const task = railEl('task');
+  const taskText = task ? (task.options[task.selectedIndex]?.textContent || '').trim() : '';
+  const vad = railEl('tog_vad')?.checked ? '開' : '關';
+  const norm = railEl('tog_normalize')?.checked ? '開' : '關';
+  const uvr = railEl('tog_uvr')?.checked ? '開' : '關';
+  const set = (btnId, detailId, valId, open, val, detailText) => {
+    const btn = railEl(btnId), detail = railEl(detailId), valEl = railEl(valId);
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+    if (detail) { detail.hidden = !open; detail.textContent = detailText; }
+    if (valEl) valEl.textContent = val;
+  };
+  set('railSumOutput', 'railSumOutputDetail', 'railSumOutputVal', _rail.sumOpen.output,
+    `${fmt}・${fname}`,
+    `格式：${fmt}\n檔名：${fname}\n資料夾：${folder}`);
+  set('railSumPost', 'railSumPostDetail', 'railSumPostVal', _rail.sumOpen.post,
+    `已啟用 ${postN} 項`,
+    `已啟用 ${postN} 項（共 11 項）\n醫學詞典 ${dictN} 條`);
+  set('railSumRecog', 'railSumRecogDetail', 'railSumRecogVal', _rail.sumOpen.recog,
+    `${langText}・${taskText}・VAD ${vad}`,
+    `語言：${langText}\n任務：${taskText}\nVAD：${vad}・音訊正規化：${norm}・UVR：${uvr}`);
+}
+
+/** ⑥ 匯出（完成才出現）：全部觸發既有下載控制的 click，不自建下載邏輯。 */
+function railRenderExport() {
+  const cell = railEl('railExportCell');
+  const btns = railEl('railExportBtns');
+  const note = railEl('railExportNote');
+  if (!cell || !btns) return;
+  const done = batchQueue.filter((i) => i.status === 'done');
+  if (!done.length) { cell.hidden = true; btns.innerHTML = ''; return; }
+  cell.hidden = false;
+  const dlBtn = railEl('dlBtn');
+  const saveBtn = railEl('btnSaveToFolder');
+  const vocalBtn = railEl('dlVocalBtn');
+  const zipBtn = railEl('btnDownloadZip');
+  btns.innerHTML = '';
+  const mkBtn = (label, secondary, disabled, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rail-export-btn' + (secondary ? ' secondary' : '');
+    b.textContent = label;
+    b.disabled = !!disabled;
+    b.addEventListener('click', onClick);
+    btns.appendChild(b);
+    return b;
+  };
+  const mkNote = (text) => {
+    const p = document.createElement('p');
+    p.className = 'rail-export-note';
+    p.textContent = text;
+    btns.appendChild(p);
+  };
+  if (_rail.editorActive && done.length === 1) {
+    // 單檔：下載／存資料夾／人聲 WAV，重用既有控制
+    if (note) note.hidden = true;
+    mkBtn(dlBtn?.textContent?.trim() || '⬇ 下載字幕', false, false, () => dlBtn?.click());
+    mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click());
+    if (vocalBtn && vocalBtn.style.display !== 'none') mkBtn('🎤 下載人聲音訊（WAV）', true, false, () => vocalBtn.click());
+  } else {
+    // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
+    if (note) note.hidden = false;
+    if (outFolderHandle) {
+      mkNote('📁 已自動儲存至指定資料夾');
+    } else {
+      const zipable = done.filter((i) => i.dlUrl).length;
+      if (zipable > 1) mkBtn(zipBtn?.textContent?.trim() || '⬇ 全部打包下載 ZIP', false, false, () => zipBtn?.click());
+      else mkNote('請點各檔案旁的 ⬇ 下載按鈕。');
+    }
+  }
+}
+
+/** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
+function railOnPreviewToggle(item) {
+  _rail.activeItemId = item.id;
+  railRenderStatus();
+  railRenderPreview();
+}
+
+/** 進度文字節流更新（每秒最多一次；100% 一定更新）。span 前已有「辨識中」字樣，這裡只寫百分比。 */
+function railNoteProgress(pct) {
+  const now = Date.now();
+  if (pct < 100 && now - _rail.lastProgressAt < 1000) return;
+  _rail.lastProgressAt = now;
+  const el = railEl('railStatusProgress');
+  if (el) el.textContent = `${Math.round(pct)}%`;
+}
+
+/** 辨識開始：編輯器與目前段號重置；打勾不清除，等新結果產生時再依檔重置（規劃 §5.3）。 */
+function railReset() {
+  _rail.editorActive = false;
+  _rail.currentSegIndex = null;
+  _rail.lastProgressAt = 0;
+}
+
+/** 右欄主渲染：階段切換時套用設定摘要的預設展開狀態（準備：輸出展開；其餘：全部收合）。 */
+function renderRightRail() {
+  if (!railEl('rightRail')) return;
+  const stage = railStage();
+  if (stage !== _rail.stage) {
+    _rail.stage = stage;
+    _rail.sumOpen = stage === 'prep' ? { output: true, post: false, recog: false } : { output: false, post: false, recog: false };
+  }
+  railRenderStatus();
+  railRenderReview();
+  railUpdateSegNav();
+  railRenderPreview();
+  railRenderSettings();
+  railRenderExport();
+}
+
+/** 右欄初始化：靜態按鈕的監聽只繫一次（動態列表用事件委派），再做第一次渲染。 */
+function railInit() {
+  const list = railEl('railReviewList');
+  if (list) {
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rail-jump]');
+      if (btn) railJumpToMark(Number(btn.dataset.itemId), Number(btn.dataset.markIndex));
+    });
+    list.addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-rail-check]');
+      if (cb) railToggleReviewed(Number(cb.dataset.itemId), Number(cb.dataset.markIndex), cb.checked);
+    });
+  }
+  const bindSum = (btnId, key) => {
+    const btn = railEl(btnId);
+    if (btn) btn.addEventListener('click', () => { _rail.sumOpen[key] = !_rail.sumOpen[key]; railRenderSettings(); });
+  };
+  bindSum('railSumOutput', 'output');
+  bindSum('railSumPost', 'post');
+  bindSum('railSumRecog', 'recog');
+  const previewLine = railEl('railPreviewLine');
+  if (previewLine) previewLine.addEventListener('click', () => {
+    const item = railActivePreviewItem();
+    if (item) railOpenPreviewPanel(item);
+  });
+  // 設定控制改動時同步摘要（不動既有 handler，只多掛一個監聽）
+  ['outFormat', 'outFilename', 'outFolderPath', 'language', 'task'].forEach((id) => {
+    railEl(id)?.addEventListener('change', railRenderSettings);
+    railEl(id)?.addEventListener('input', railRenderSettings);
+  });
+  renderRightRail();
 }
 
 /**
@@ -4215,6 +4780,7 @@ function setProgress(pct, label, indet = false) {
   progPct.textContent   = Math.round(pct) + '%';
   progFill.classList.toggle('indeterminate', indet);
   if (!indet) progFill.style.width = pct + '%';
+  railNoteProgress(pct);   // PR-2：進度文字節流同步到右欄狀態卡（每秒最多一次）
 }
 
 function formatEtaSec(s) { return s < 60 ? `${Math.round(s)}s` : `${Math.floor(s/60)}m${Math.round(s%60)}s`; }
@@ -4380,6 +4946,7 @@ btnPickOutFolder.addEventListener('click', async () => {
     outFolderPathEl.classList.add('selected');
     btnClearOutFolder.style.display = '';
     btnSaveToFolder.disabled = false;
+    railRenderExport();   // PR-2：選了輸出資料夾時同步右欄匯出區
   } catch (e) {
     if (e.name !== 'AbortError') log('選擇輸出資料夾失敗：' + e.message, 'err');
   }
@@ -4396,6 +4963,7 @@ btnClearOutFolder.addEventListener('click', () => {
   outFolderPathEl.classList.remove('selected');
   btnClearOutFolder.style.display = 'none';
   btnSaveToFolder.disabled = true;
+  railRenderExport();   // PR-2：清除輸出資料夾時同步右欄匯出區
 });
 
 function setModelButtonsDisabled(disabled) {
@@ -4577,6 +5145,7 @@ function addFilesToBatch(files) {
   }
   renderBatchQueue();
   checkReady();
+  renderRightRail();   // PR-2：加入檔案時同步右欄狀態卡
 }
 
 function removeFromBatch(id) {
@@ -4591,6 +5160,8 @@ function removeFromBatch(id) {
   if (batchQueue.length === 0) selectedFile = null;
   renderBatchQueue();
   checkReady();
+  railPruneReviewed(id);   // PR-2：移除檔案時清除該檔的打勾
+  renderRightRail();       // PR-2：移除檔案時同步右欄
 }
 
 function escapeHtml(str) {
@@ -4690,6 +5261,7 @@ function togglePreviewPanel(id) {
     item.previewUrl = null;
   }
   renderBatchQueue();
+  railOnPreviewToggle(item);   // PR-2：預覽開／合時輕量同步右欄（只更新預覽摘要與狀態卡）
 }
 
 /** 依播放時間 t 找出對應字幕文字。chunks 恆依時間排序（Whisper 原生輸出＋所有後處理轉換函式皆保序），
@@ -7138,6 +7710,8 @@ startBtn.addEventListener('click', async () => {
   document.getElementById('editorList')?.replaceChildren();
   _editorChunks  = [];
   _editorOriginal = [];
+  railReset();         // PR-2：辨識開始時重置右欄編輯器狀態（打勾不清除，等新結果產生）
+  renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
   logBox.innerHTML = '';
   logBox.classList.remove('show');
   resetEta();
@@ -7242,6 +7816,8 @@ startBtn.addEventListener('click', async () => {
           if (qItem) qItem.savedToFolder = true;
         }
       }
+      railPruneReviewed(item.id);   // PR-2：新結果產生時重置該檔的打勾（規劃 §5.3）
+      renderRightRail();            // PR-2：每檔完成時同步右欄（待確認清單／狀態卡／匯出）
     } else {
       setBatchItemStatus(item.id, 'error');
       errorCount++;
@@ -7253,6 +7829,7 @@ startBtn.addEventListener('click', async () => {
   // 沒有「下一項」可以觸發後續重繪 —— 因此在迴圈結束、所有欄位皆已賦值完成後，
   // 明確補一次重繪以保證每一項的下載圖示／預覽按鈕都反映最終狀態。
   renderBatchQueue();
+  renderRightRail();   // PR-2：迴圈結束後補一次右欄同步（最後一項的 ZIP／匯出狀態）
 
   if (pendingItems.length > 1) {
     const zipableCount = batchQueue.filter(i => i.status === 'done' && i.dlUrl).length;
@@ -7289,6 +7866,7 @@ startBtn.addEventListener('click', async () => {
     document.getElementById('spinner').classList.remove('show');
     document.getElementById('btnTxt').textContent = '▶ 開始辨識';
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
+    renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
   }
 });
 
@@ -8453,6 +9031,7 @@ function updatePostBadge() {
     count > 0 ? 'rgba(0,229,160,0.3)' : 'rgba(255,255,255,0.1)';
   document.getElementById('postActiveBadge').style.color =
     count > 0 ? 'var(--accent)' : 'var(--muted)';
+  railRenderSettings();   // PR-2：後處理開關改動時同步右欄設定摘要
 }
 
 function updateAudioEnhanceBadge() {
@@ -8464,6 +9043,7 @@ function updateAudioEnhanceBadge() {
   badge.style.background   = count > 0 ? 'rgba(0,229,160,0.15)' : 'rgba(255,255,255,0.05)';
   badge.style.borderColor  = count > 0 ? 'rgba(0,229,160,0.3)'  : 'rgba(255,255,255,0.1)';
   badge.style.color        = count > 0 ? 'var(--accent)'        : 'var(--muted)';
+  railRenderSettings();   // PR-2：音訊增強開關改動時同步右欄設定摘要
 }
 
 // 參數折疊對應
@@ -8732,6 +9312,9 @@ renderDictTable();
 
 // 繫結字幕編輯器事件（需在所有函式定義後呼叫）
 bindEditorEvents();
+
+// PR-2：初始化右欄核對工作檯（靜態監聽＋第一次渲染）
+railInit();
 
 // ── 色調模式切換 ──────────────────────────────────────────────────
 (function() {
