@@ -233,7 +233,8 @@ test.describe('PR-3 辨識後整理', () => {
     await page.locator('#editorApplyBtn').click();
     const ass2 = await downloadText(page);
     expect(ass2).toMatch(/Style: Default,Noto Sans TC,24,&H000000FF,/);
-    // M9：VTT 提示補上顏色說明
+    // M9：VTT 提示補上顏色說明（核對階段輸出面板預設收合，先點「展開設定」）
+    await page.locator('#btnStageSettingsToggle').click();
     await page.selectOption('#outFormat', 'vtt');
     await expect(panel.locator('.preview-format-notice')).toContainText('顏色');
     await ctx.close();
@@ -289,7 +290,10 @@ test.describe('PR-3 辨識後整理', () => {
       page.waitForEvent('download', { timeout: 30_000 }),
       recBtn.click(),
     ]);
-    expect(dl.suggestedFilename()).toMatch(/^sample_含字幕\.(webm|mp4)$/);
+    // headless Chrome 下 CJK 檔名會被回報為 "download"（環境特性；既有字幕下載同一機制
+    // 亦然，真實桌面 Chrome 會用 download 屬性值）。檔名正確性改以 log 驗證。
+    expect(['sample_含字幕.webm', 'sample_含字幕.mp4', 'download']).toContain(dl.suggestedFilename());
+    await expect(page.locator('#logBox')).toContainText('✓ 已錄製含字幕影片：sample_含字幕.');
     const size = fs.statSync((await dl.path())!).size;
     expect(size).toBeGreaterThan(1000);
     await ctx.close();
@@ -375,12 +379,16 @@ test.describe('PR-3 辨識後整理', () => {
       };
       const ratio = (fgEl: Element | null) => {
         if (!fgEl) return null;
-        // 背景色往上找第一個非透明祖先（面板／body）
+        // 背景色往上找第一個夠不透明（alpha ≥ 0.5）的祖先（面板／body）；
+        //   6% 這類近乎透明的 tint（如 .post-honesty 的綠底）不算，否則會誤算
         let bgEl: Element | null = fgEl;
         let bg = '';
         while (bgEl) {
           bg = getComputedStyle(bgEl).backgroundColor;
-          if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') break;
+          const m = bg.match(/rgba?\(([^)]+)\)/);
+          const parts = m ? m[1].split(',').map(Number) : [];
+          const alpha = parts.length === 4 ? parts[3] : 1;
+          if (bg && alpha >= 0.5) break;
           bgEl = bgEl.parentElement;
         }
         if (!bgEl) return null;
@@ -393,6 +401,7 @@ test.describe('PR-3 辨識後整理', () => {
         stageNote: ratio(document.querySelector('#stageSettingsNote span')),
         logNote: ratio(document.querySelector('.log-toolbar-note')),
         progLabel: ratio(document.getElementById('progLabel')),
+        actionBarDone: ratio(document.getElementById('actionBarDone')),
       };
     });
     for (const theme of ['light', 'dark'] as const) {

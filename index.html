@@ -455,12 +455,12 @@
     margin-bottom: 0.4rem;
   }
 
-  .prog-label { font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  .prog-label { font-size: 0.78rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
   .prog-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
   /* PR-3 M12：進度區右側 %（與 sticky 列一致）＋階段晶片（手機只顯示目前階段） */
   .prog-area-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
   .prog-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0 0.75rem; }
-  .prog-chip { font-size: 0.68rem; font-family: 'IBM Plex Mono', monospace; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); border-radius: 99px; padding: 0.2rem 0.55rem; white-space: nowrap; }
+  .prog-chip { font-size: 0.68rem; font-family: 'IBM Plex Mono', monospace; color: var(--text); background: var(--panel2); border: 1px solid var(--border); border-radius: 99px; padding: 0.2rem 0.55rem; white-space: nowrap; }
   .prog-chip.done { color: var(--accent); border-color: var(--accent); }
   .prog-chip.current { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 700; }
   @media (max-width: 767px) {
@@ -528,7 +528,7 @@
   .log-info { color: #7aa2f7; }
   /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
   .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
-  .log-toolbar-note { font-size: 0.72rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  .log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
     display: none;
@@ -934,7 +934,7 @@
   #actionBar.is-done .prog-pct { min-height: 0; font-size: 0.78rem; }
   #btnRerun { display: none; }
   #actionBar.is-done #btnRerun { display: inline-flex; }
-  .action-bar-done-note { display: none; font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  .action-bar-done-note { display: none; font-size: 0.78rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
   #actionBar.is-done .action-bar-done-note { display: block; }
 
   /* ── PR-3 M3：左欄階段收合 ──
@@ -971,10 +971,10 @@
   body[data-stage="review"] #resultCard .stat-lbl { display: none; }
   body[data-stage="review"] #resultCard .result-actions { opacity: 0.75; }
   /* 核對階段的設定收合提示（只在 review 顯示） */
-  .stage-note { display: none; font-size: 0.8rem; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.75rem; margin-bottom: 1rem; line-height: 1.6; }
+  .stage-note { display: none; font-size: 0.8rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.75rem; margin-bottom: 1rem; line-height: 1.6; }
   body[data-stage="review"] .stage-note { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
   /* PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） */
-  .post-honesty { font-size: 0.75rem; color: var(--muted); background: rgba(0,229,160,0.06); border: 1px solid rgba(0,229,160,0.25); border-radius: var(--radius); padding: 0.5rem 0.6rem; margin-bottom: 0.75rem; line-height: 1.6; }
+  .post-honesty { font-size: 0.75rem; color: var(--text); background: rgba(0,229,160,0.06); border: 1px solid rgba(0,229,160,0.25); border-radius: var(--radius); padding: 0.5rem 0.6rem; margin-bottom: 0.75rem; line-height: 1.6; }
 
   .batch-queue {
     background: var(--panel);
@@ -1127,7 +1127,7 @@
   /* PR-3 M8：顏色選擇器 */
   .preview-slider-row input[type="color"] { flex: 0 0 auto; width: 44px; height: 28px; padding: 2px; border: 1px solid var(--border2); border-radius: 6px; background: var(--panel2); cursor: pointer; }
   /* PR-3 M10/M11：燒入影片說明卡＋錄製 */
-  .burnin-card { margin-top: 0.75rem; padding: 0.75rem; background: var(--panel2); border: 1px solid var(--border2); border-radius: var(--radius); font-size: 0.78rem; line-height: 1.6; color: var(--muted); }
+  .burnin-card { margin-top: 0.75rem; padding: 0.75rem; background: var(--panel2); border: 1px solid var(--border2); border-radius: var(--radius); font-size: 0.78rem; line-height: 1.6; color: var(--text); }
   .burnin-title { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 0.35rem; }
   .burnin-card p { margin: 0.35rem 0; }
   .burnin-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
@@ -4884,9 +4884,10 @@ function chunksToAss(chunks, opts) {
   const PLAY_RES_Y = 720;
   const fontsize = (opts && opts.fontsize != null) ? Math.round(opts.fontsize) : 48;
   const marginV  = (opts && opts.bottomPct != null) ? Math.round(opts.bottomPct / 100 * PLAY_RES_Y) : 40;
-  // PR-3 M9：opts.color 為 #RRGGBB → ASS PrimaryColour &H00BBGGRR（藍綠紅順序，注意與 CSS 相反）
-  const primaryColour = (opts && /^#[0-9a-fA-F]{6}$/.test(opts.color || ''))
-    ? '&H00' + opts.color.slice(5, 7) + opts.color.slice(3, 5) + opts.color.slice(1, 3)
+  // PR-3 M9：opts.color 為 #RRGGBB → ASS PrimaryColour &H00BBGGRR（藍綠紅順序，注意與 CSS 相反；一律大寫）
+  const _c = (opts && opts.color ? String(opts.color) : '').toUpperCase();
+  const primaryColour = /^#[0-9A-F]{6}$/.test(_c)
+    ? '&H00' + _c.slice(5, 7) + _c.slice(3, 5) + _c.slice(1, 3)
     : '&H00FFFFFF';
 
   const header = `[Script Info]
