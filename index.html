@@ -103,7 +103,7 @@
   }
   .theme-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-  html { scroll-padding-bottom: 10rem; }
+  html { scroll-padding-bottom: calc(var(--actionbar-h, 10rem) + 1rem); }
 
   body {
     background: var(--bg);
@@ -113,7 +113,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 1.5rem 1.5rem 10rem;
+    /* PR-3 M1：底部留白改由 --actionbar-h 驅動（JS 量測操作列實際高度寫入；不支援時退回 10rem） */
+    padding: 1.5rem 1.5rem var(--actionbar-h, 10rem);
   }
 
   body::before {
@@ -454,8 +455,20 @@
     margin-bottom: 0.4rem;
   }
 
-  .prog-label { font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  .prog-label { font-size: 0.78rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
   .prog-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
+  /* PR-3 M12：進度區右側 %（與 sticky 列一致）＋階段晶片（手機只顯示目前階段） */
+  .prog-area-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
+  .prog-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0 0.75rem; }
+  .prog-chip { font-size: 0.68rem; font-family: 'IBM Plex Mono', monospace; color: var(--text); background: var(--panel2); border: 1px solid var(--border); border-radius: 99px; padding: 0.2rem 0.55rem; white-space: nowrap; }
+  .prog-chip.done { color: var(--accent); border-color: var(--accent); }
+  .prog-chip.current { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  @media (max-width: 767px) {
+    .prog-chip { display: none; }
+    .prog-chip.current { display: inline-block; }
+  }
+  body[data-stage="prep"] .prog-chips,
+  body[data-stage="review"] .prog-chips { display: none !important; }
 
   .prog-eta {
     display: none;
@@ -468,7 +481,7 @@
   .prog-eta.show { display: flex; }
 
   .prog-track {
-    height: 3px;
+    height: 9px; /* PR-3 M12：3px → 9px，看得見的進度條 */
     background: var(--panel2);
     border-radius: 99px;
     overflow: hidden;
@@ -513,6 +526,9 @@
   .log-warn { color: var(--warn); }
   .log-err { color: var(--err); }
   .log-info { color: #7aa2f7; }
+  /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
+  .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+  .log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
     display: none;
@@ -907,6 +923,61 @@
     html:has(.pause-note.show) { scroll-padding-bottom: 20rem; }
   }
 
+  /* ── PR-3 M2：操作列完成態（細狀態列）──
+     is-done 時只留「完成 100%」＋完成提示＋「重新辨識」入口，開始／暫停／取消鍵隱藏。
+     辨識中（isRunning）一律不收合，見 syncStage()。 */
+  #actionBar.is-done { padding: 0.35rem 0.75rem; }
+  #actionBar.is-done .btn-main { display: none; }
+  #actionBar.is-done .btn-pause,
+  #actionBar.is-done .btn-cancel,
+  #actionBar.is-done .pause-note { display: none !important; }
+  #actionBar.is-done .prog-pct { min-height: 0; font-size: 0.78rem; }
+  #btnRerun { display: none; }
+  #actionBar.is-done #btnRerun { display: inline-flex; }
+  .action-bar-done-note { display: none; font-size: 0.78rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
+  #actionBar.is-done .action-bar-done-note { display: block; }
+
+  /* ── PR-3 M3：左欄階段收合 ──
+     review 階段隱藏設定／模型／自測區（不搬 DOM、不改 grid 子節點計數，見規劃 §9.1 M3）；
+     點「展開設定」時 body 加 .stage-settings-open，規則失效、自然恢復顯示。
+     注意：logBox 不包進 <details>——舊測試以 innerText() 在完成後讀 log，包進收合的 details
+     會讓 innerText 變空字串；改以 max-height 縮短（仍可見、innerText 正常），另附展開鍵（M7）。 */
+  body[data-stage="review"]:not(.stage-settings-open) .model-strip,
+  body[data-stage="review"]:not(.stage-settings-open) .selftest-row,
+  body[data-stage="review"]:not(.stage-settings-open) .model-folder-panel,
+  body[data-stage="review"]:not(.stage-settings-open) .stage-hide-review,
+  body[data-stage="review"]:not(.stage-settings-open) #audioEnhancePanel,
+  body[data-stage="review"]:not(.stage-settings-open) #postPanel { display: none !important; }
+  /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
+     收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
+     完成後說明，r9 要求在畫面上說明（不只寫日誌），P-07 回歸。 */
+  /* 核對階段：進度軌／ETA／記憶體條／常亮提示／背景警告收起，只留 #progLabel 作完成摘要行
+     （#uvrNotice 不收，見上方註解） */
+  body[data-stage="review"] .prog-track,
+  body[data-stage="review"] .prog-eta,
+  body[data-stage="review"] .mem-bar-wrap,
+  body[data-stage="review"] #keepAwakeNote,
+  body[data-stage="review"] #bgWarn { display: none !important; }
+  /* 準備階段：log() 會顯示 progArea（只看 log），進度軌／ETA／記憶體條不顯示 */
+  body[data-stage="prep"] .prog-track,
+  body[data-stage="prep"] .prog-eta,
+  body[data-stage="prep"] .mem-bar-wrap { display: none !important; }
+  /* 核對階段：拖放區縮為細列（仍可加檔）、log 縮短、結果統計縮為一行小字、匯出列視覺降級 */
+  body[data-stage="review"] #dropZone { padding: 0.5rem 0.75rem; }
+  body[data-stage="review"] #dropZone .drop-icon,
+  body[data-stage="review"] #dropZone .drop-hint { display: none; }
+  body[data-stage="review"] #dropZone .drop-title { font-size: 0.8rem; }
+  body[data-stage="review"] .log-box { max-height: 90px; }
+  .prog-area.log-expanded .log-box { max-height: 320px; }
+  body[data-stage="review"] #resultCard .stats { font-size: 0.8rem; }
+  body[data-stage="review"] #resultCard .stat-lbl { display: none; }
+  body[data-stage="review"] #resultCard .result-actions { opacity: 0.75; }
+  /* 核對階段的設定收合提示（只在 review 顯示） */
+  .stage-note { display: none; font-size: 0.8rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.75rem; margin-bottom: 1rem; line-height: 1.6; }
+  body[data-stage="review"] .stage-note { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+  /* PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） */
+  .post-honesty { font-size: 0.75rem; color: var(--text); background: rgba(0,229,160,0.06); border: 1px solid rgba(0,229,160,0.25); border-radius: var(--radius); padding: 0.5rem 0.6rem; margin-bottom: 0.75rem; line-height: 1.6; }
+
   .batch-queue {
     background: var(--panel);
     border: 1px solid var(--border2);
@@ -1055,6 +1126,18 @@
   .preview-slider-row label { flex-shrink: 0; min-width: 6.2em; }
   .preview-slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
   .preview-slider-row .preview-slider-val { flex-shrink: 0; min-width: 3em; text-align: right; color: var(--text); }
+  /* PR-3 M8：顏色選擇器 */
+  .preview-slider-row input[type="color"] { flex: 0 0 auto; width: 44px; height: 28px; padding: 2px; border: 1px solid var(--border2); border-radius: 6px; background: var(--panel2); cursor: pointer; }
+  /* PR-3 M10/M11：燒入影片說明卡＋錄製 */
+  .burnin-card { margin-top: 0.75rem; padding: 0.75rem; background: var(--panel2); border: 1px solid var(--border2); border-radius: var(--radius); font-size: 0.78rem; line-height: 1.6; color: var(--text); }
+  .burnin-title { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 0.35rem; }
+  .burnin-card p { margin: 0.35rem 0; }
+  .burnin-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+  .burnin-cmd { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.6rem; overflow-x: auto; margin: 0.5rem 0; }
+  .burnin-cmd code { font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem; color: var(--text); white-space: nowrap; }
+  .burnin-record { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+  .burnin-record-note { font-size: 0.72rem; }
+  .burnin-record-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .preview-format-notice {
     display: none;
     background: rgba(245,197,66,0.08);
@@ -1570,7 +1653,7 @@
     <button class="theme-toggle-btn" id="themeToggleBtn">🌙 深色模式</button>
   </div>
 
-  <div class="section-title">語音模型</div>
+  <div class="section-title stage-hide-review">語音模型</div>
   <!-- r10d：一鍵測試這台電腦 -->
   <div class="selftest-row">
     <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
@@ -1654,7 +1737,7 @@
     <div id="batchList"></div>
   </div>
 
-  <div class="section-title">辨識設定</div>
+  <div class="section-title stage-hide-review">辨識設定</div>
 
   <!-- ── 音訊增強面板 ── -->
   <div class="audio-enhance-panel" id="audioEnhancePanel">
@@ -1706,7 +1789,7 @@
     </div>
   </div>
 
-  <div class="options-row">
+  <div class="options-row stage-hide-review">
     <div class="opt-group">
       <label>辨識語言</label>
       <select id="language">
@@ -1747,8 +1830,8 @@
     </label>
   </div>
 
-  <div class="section-title">輸出設定</div>
-  <div class="output-panel">
+  <div class="section-title stage-hide-review">輸出設定</div>
+  <div class="output-panel stage-hide-review">
     <div class="output-row-2" style="margin-bottom:0.75rem;">
       <div class="opt-group">
         <label>輸出檔名（不含副檔名）</label>
@@ -1778,7 +1861,7 @@
   </div>
 
   <!-- ── 智慧後處理設定面板 ── -->
-  <div class="section-title">智慧後處理</div>
+  <div class="section-title stage-hide-review">智慧後處理</div>
   <div class="post-panel" id="postPanel">
     <div class="post-panel-header" id="postPanelHeader">
       <span class="post-panel-title">
@@ -1788,6 +1871,8 @@
       <span class="post-panel-chevron">▾</span>
     </div>
     <div class="post-panel-body">
+      <!-- PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） -->
+      <div class="post-honesty">以下設定只影響下一次辨識，不會改變已經產出的字幕。</div>
 
       <div class="post-section-label">排版調整</div>
 
@@ -1938,6 +2023,12 @@
     </div>
   </div>
 
+  <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
+  <div class="stage-note" id="stageSettingsNote">
+    <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
+    <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+  </div>
+
   <div class="preflight" id="preflight" data-state="hidden" role="status" aria-live="polite">
     <strong>開始前提醒（不影響辨識，照常進行）</strong>
     <ul id="preflightList"></ul>
@@ -1953,6 +2044,9 @@
     <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
     <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
     <span class="prog-pct" id="progPct">0%</span>
+    <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
+    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，往上滑查看字幕與核對清單</span>
+    <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
   <div class="batch-summary" id="batchSummary">
@@ -1966,7 +2060,10 @@
   <div class="prog-area" id="progArea">
     <div class="prog-header">
       <span class="prog-label" id="progLabel">準備中...</span>
+      <span class="prog-area-pct" id="progAreaPct">0%</span>
     </div>
+    <!-- PR-3 M12：階段晶片（模型載入→人聲分離→解碼→VAD→辨識→後處理→完成；手機只顯示目前階段） -->
+    <div class="prog-chips" id="progChips" aria-hidden="true"></div>
     <div class="prog-track">
       <div class="prog-fill indeterminate" id="progFill"></div>
     </div>
@@ -1979,6 +2076,12 @@
       <span id="memBarLabel">JS 堆積</span>
       <div class="mem-bar-track"><div class="mem-bar-fill" id="memBarFill" style="width:0%"></div></div>
       <span id="memBarPct" style="min-width:2.5rem;text-align:right;">—</span>
+    </div>
+    <!-- PR-3 M7：處理紀錄匯出（僅本機下載、不會上傳）＋展開／收合 -->
+    <div class="log-toolbar">
+      <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
+      <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
+      <span class="log-toolbar-note">匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳</span>
     </div>
     <div class="log-box" id="logBox"></div>
   </div>
@@ -2579,7 +2682,7 @@ function estimateRemaining(samples, remainingAudioSec, windowN) {
   for (const x of recent) { a += x.audioSec; m += x.ms; }
   if (a <= 0) return null;
   const spa = m / 1000 / a;
-  return { remainSec: Math.max(0, remainingAudioSec) * spa, secPerAudioSec: spa };
+  return { remainSec: Math.max(0, remainingAudioSec) * spa, secPerAudioSec: spa, n: s.length }; // PR-3 M12：回傳樣本數，供 updateEta 判斷速度是否可信
 }
 
 /** 白話時間：「約 12 分鐘」「不到 1 分鐘」「約 1 小時 20 分」 */
@@ -4164,8 +4267,8 @@ function applyEditorChanges() {
   const fmt2 = _editorFmt;
   let content;
   if      (fmt2 === 'srt') content = _editorChunks.some(c => c._speaker != null) ? chunksToSrtWithSpeakers(_editorChunks) : chunksToSrt(_editorChunks);
-  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks);
-  else if (fmt2 === 'ass') content = chunksToAss(_editorChunks);
+  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks, { linePct: previewStyleLinePct() });
+  else if (fmt2 === 'ass') content = chunksToAss(_editorChunks, previewStyleOpts()); // PR-3 M9：修復陷阱——原本不帶 opts，字級回預設 48px、顏色回白色
   else if (fmt2 === 'txt') content = chunksToTxt(_editorChunks);
   else if (fmt2 === 'md')  content = chunksToMarkdown(_editorChunks);
   else                     content = chunksToSrt(_editorChunks);
@@ -4240,6 +4343,61 @@ function railStage() {
   if (isRunning) return 'running';
   if (batchQueue.some((i) => i.status === 'done')) return 'review';
   return 'prep';
+}
+
+/** PR-3 M3/M5：左欄階段同步（body[data-stage] 驅動 CSS 收合＋操作列完成態＋播報）。
+ *  唯一階段來源是 railStage()；renderRightRail() 每次呼叫都會經過這裡。 */
+let _pr3Stage = 'prep';          // 上一次同步到的階段，避免重複播報
+let _runWasCancelled = false;    // 本輪是否因取消而結束（取消時不進完成態）
+function syncStage() {
+  const stage = railStage();
+  const doneCount = batchQueue.filter((i) => i.status === 'done').length;
+  const pendingCount = batchQueue.filter((i) => i.status === 'pending').length;
+  const actionBar = document.getElementById('actionBar');
+  // M2：完成態——有已完成檔案、未在跑、本輪不是取消收尾、且沒有待辨識項目；
+  //   辨識中（isRunning）一律不收合；加檔後（有 pending）恢復完整操作列，否則
+  //   「重新加入檔案再辨識」會點不到開始鍵（R-03 回歸）。
+  if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && pendingCount === 0 && !_runWasCancelled);
+  if (stage !== _pr3Stage) {
+    const prev = _pr3Stage;
+    _pr3Stage = stage;
+    document.body.dataset.stage = stage;
+    // 離開 review 時還原「展開設定」為預設收合（下次進 review 仍預設收合）
+    if (stage !== 'review') {
+      document.body.classList.remove('stage-settings-open');
+      const tgl = document.getElementById('btnStageSettingsToggle');
+      if (tgl) tgl.textContent = '展開設定';
+    }
+    // M5：階段切換播報一次（#railLive，aria-live="polite"）
+    const live = document.getElementById('railLive');
+    if (live) {
+      if (stage === 'running') live.textContent = '辨識開始';
+      else if (stage === 'review') {
+        const segs = batchQueue.filter((i) => i.status === 'done').reduce((n, i) => n + (i.chunks?.length || 0), 0);
+        live.textContent = `辨識完成，共 ${segs} 段，剩 ${railUnconfirmedCount()} 處待確認`;
+      } else if (stage === 'prep' && prev === 'review') live.textContent = '已回到準備狀態';
+    }
+    // M5：焦點安全——切到 review 時焦點若落在操作列內，移往「重新辨識」
+    if (stage === 'review' && actionBar && actionBar.contains(document.activeElement)) {
+      const rerun = document.getElementById('btnRerun');
+      if (rerun) rerun.focus();
+    }
+    // M6：進入 review 時把完成摘要寫進進度列
+    if (stage === 'review') renderDoneSummary();
+  } else {
+    document.body.dataset.stage = stage; // 首次呼叫也要設
+  }
+}
+
+/** PR-3 M6：完成摘要行（段數・總時長・剩餘待確認數），寫進 #progLabel。 */
+function renderDoneSummary() {
+  const done = batchQueue.filter((i) => i.status === 'done');
+  if (!done.length) return;
+  const segs = done.reduce((n, i) => n + (i.chunks?.length || 0), 0);
+  let maxEnd = 0;
+  done.forEach((i) => { (i.chunks || []).forEach((c) => { const e = c.timestamp?.[1] ?? c.end ?? 0; if (e > maxEnd) maxEnd = e; }); });
+  const label = document.getElementById('progLabel');
+  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認`;
 }
 
 /** 收集所有已完成檔案的待確認項目（保留原始 index，供跳轉與打勾使用）。 */
@@ -4490,7 +4648,7 @@ function railRenderPreview() {
   const item = railActivePreviewItem();
   if (!item) { cell.hidden = true; return; }
   cell.hidden = false;
-  line.textContent = `預覽：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%`;
+  line.textContent = `預覽：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}`;
 }
 
 /** 從既有 badge 文字讀出已啟用項數（單一來源，不另抄一份清單）。 */
@@ -4582,6 +4740,8 @@ function railRenderExport() {
       else mkNote('請點各檔案旁的 ⬇ 下載按鈕。');
     }
   }
+  // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
+  mkNote('🎬 燒入影片：開啟檔案預覽，見「把字幕燒進影片」說明卡（桌面 ffmpeg 最快、畫質最好）。');
 }
 
 /** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
@@ -4615,6 +4775,7 @@ function renderRightRail() {
     _rail.stage = stage;
     _rail.sumOpen = stage === 'prep' ? { output: true, post: false, recog: false } : { output: false, post: false, recog: false };
   }
+  syncStage(); // PR-3 M2/M3/M5/M6：body[data-stage]、操作列完成態、播報、完成摘要
   railRenderStatus();
   railRenderReview();
   railUpdateSegNav();
@@ -4728,6 +4889,11 @@ function chunksToAss(chunks, opts) {
   const PLAY_RES_Y = 720;
   const fontsize = (opts && opts.fontsize != null) ? Math.round(opts.fontsize) : 48;
   const marginV  = (opts && opts.bottomPct != null) ? Math.round(opts.bottomPct / 100 * PLAY_RES_Y) : 40;
+  // PR-3 M9：opts.color 為 #RRGGBB → ASS PrimaryColour &H00BBGGRR（藍綠紅順序，注意與 CSS 相反；一律大寫）
+  const _c = (opts && opts.color ? String(opts.color) : '').toUpperCase();
+  const primaryColour = /^#[0-9A-F]{6}$/.test(_c)
+    ? '&H00' + _c.slice(5, 7) + _c.slice(3, 5) + _c.slice(1, 3)
+    : '&H00FFFFFF';
 
   const header = `[Script Info]
 ScriptType: v4.00+
@@ -4738,7 +4904,7 @@ YCbCr Matrix: TV.709
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Noto Sans TC,${fontsize},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,80,80,${marginV},1
+Style: Default,Noto Sans TC,${fontsize},${primaryColour},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,80,80,${marginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`;
@@ -4775,11 +4941,60 @@ let _inferStart   = 0;
 // 後，舊版直接讀取全域值的寫法殘留、忘記一併移除。經 no-unused-vars 靜態分析＋人工追蹤全部
 // 讀寫點確認零讀取後移除；_inferStart 因仍被 updateEta() 讀取而保留。
 
+/** PR-3 M12：依進度文字關鍵字＋% 區間推導目前階段（晶片用）。階段：0 載入、1 人聲分離、2 解碼、3 VAD、4 辨識、5 後處理、6 完成。 */
+const PROG_STAGES = ['模型載入', '人聲分離', '解碼', 'VAD', '辨識', '後處理', '完成'];
+function progStageFromLabel(label, pct) {
+  const t = String(label || '');
+  if (/完成/.test(t)) return 6;
+  if (/人聲分離/.test(t)) return 1;
+  if (/解碼/.test(t)) return 2;
+  if (/說話段落|VAD/.test(t)) return 3;
+  if (/辨識中/.test(t)) return 4;
+  if (/說話者分割|後處理/.test(t)) return 5;
+  if (/模型|載入|下載/.test(t)) return 0;
+  if (pct >= 96) return 5;
+  if (pct >= 60) return 4;
+  if (pct >= 58) return 3;
+  if (pct >= 50) return 2;
+  return 0;
+}
+function renderProgChips(current) {
+  const wrap = document.getElementById('progChips');
+  if (!wrap) return;
+  if (!wrap.children.length) {
+    PROG_STAGES.forEach((name, i) => {
+      const s = document.createElement('span');
+      s.className = 'prog-chip';
+      s.dataset.stage = String(i);
+      s.textContent = name;
+      wrap.appendChild(s);
+    });
+  }
+  Array.from(wrap.children).forEach((chip, i) => {
+    chip.classList.toggle('done', i < current);
+    chip.classList.toggle('current', i === current);
+    chip.textContent = (i < current ? '✓ ' : '') + PROG_STAGES[i];
+  });
+}
+
 function setProgress(pct, label, indet = false) {
   progLabel.textContent = label;
   progPct.textContent   = Math.round(pct) + '%';
+  // PR-3 M12：進度區右側 %（與 sticky 列一致）
+  const areaPct = document.getElementById('progAreaPct');
+  if (areaPct) areaPct.textContent = Math.round(pct) + '%';
   progFill.classList.toggle('indeterminate', indet);
   if (!indet) progFill.style.width = pct + '%';
+  // PR-3 M12：進度軌無障礙（role/aria-valuenow/aria-valuetext）＋階段晶片
+  const track = progFill.parentElement;
+  if (track) {
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(Math.round(pct)));
+    track.setAttribute('aria-valuetext', label);
+  }
+  renderProgChips(progStageFromLabel(label, pct));
   railNoteProgress(pct);   // PR-2：進度文字節流同步到右欄狀態卡（每秒最多一次）
 }
 
@@ -4789,11 +5004,14 @@ function formatEtaSec(s) { return s < 60 ? `${Math.round(s)}s` : `${Math.floor(s
 function updateEta(est) {
   if (!progEta) return;
   if (!est || !(est.remainSec >= 0)) { progEta.classList.remove('show'); return; }
-  const perMin = Math.max(1, Math.round(est.secPerAudioSec * 60));
+  // PR-3 M12：樣本 <3 段時只顯示剩餘時間、不顯示速度（避免暖機期的跳動數字）；
+  //   樣本充足後速度以 5 秒進位顯示，文案改「平均速度」。
+  const n = est.n || 0;
+  const perMin = Math.max(5, Math.round(est.secPerAudioSec * 60 / 5) * 5);
   progEta.classList.add('show');
   progEta.innerHTML =
     `<span>&#x23F1; 剩餘：<strong style="color:var(--text)">${plainDuration(est.remainSec)}</strong></span>` +
-    `<span>速度：每 1 分鐘音訊約 <strong style="color:var(--text)">${perMin} 秒</strong></span>`;
+    (n >= 3 ? `<span>平均速度：每 1 分鐘音訊約 <strong style="color:var(--text)">${perMin} 秒</strong></span>` : '');
 }
 
 /** r10b：一段的量測紀錄（白話＋技術數字），例如「段落 3：30 秒音訊花 8.2 秒（模型讀音訊 1 次、產生 152 個字詞單位）」 */
@@ -4823,6 +5041,54 @@ function resetEta() {
   if (progEta) progEta.classList.remove('show');
 }
 
+/** PR-3 M7：處理紀錄累積（上限 5,000 行，滾動丟棄最舊行）。
+ *  顯示層（#logBox）仍每檔清空，見 runInference；陣列跨檔累積、每檔開頭加分隔線。 */
+const LOG_MAX_LINES = 5000;
+const logLines = []; // { ts, type, msg }
+function logLinePush(ts, type, msg) {
+  logLines.push({ ts, type, msg });
+  if (logLines.length > LOG_MAX_LINES) logLines.splice(0, logLines.length - LOG_MAX_LINES);
+  const btn = document.getElementById('btnExportLog');
+  if (btn) btn.disabled = false;
+}
+function logLinesClear() {
+  logLines.length = 0;
+  const btn = document.getElementById('btnExportLog');
+  if (btn) btn.disabled = true;
+}
+
+/** PR-3 M7：匯出處理紀錄為 .txt（檔頭＋逐行＋頁尾），複用詞典匯出的 Blob 臨時連結模式。 */
+function exportLog() {
+  if (!logLines.length) { showToast('目前沒有處理紀錄可匯出'); return; }
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const modelBtn = document.querySelector('.model-btn.active');
+  const model = modelBtn ? modelBtn.textContent.trim() : '—';
+  const fmt = (document.getElementById('outFormat')?.value || 'srt').toUpperCase();
+  const files = batchQueue.map((i) => `  - ${i.file.name}（${i.status}）`).join('\n') || '  （無）';
+  const head = [
+    'Whisper-srt-convertor-beta 處理紀錄',
+    `匯出時間：${now.toLocaleString('zh-TW')}`,
+    `瀏覽器：${navigator.userAgent}`,
+    `模型：${model}／輸出格式：${fmt}`,
+    '檔案：',
+    files,
+    '',
+  ].join('\n');
+  const body = logLines.map((l) => `[${l.ts}]${l.type ? ` [${l.type}]` : ''} ${l.msg}`).join('\n');
+  const foot = `\n\n── 共 ${logLines.length} 行，匯出於 ${now.toLocaleString('zh-TW')} ──\n`;
+  const blob = new Blob([head + body + foot], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `whisper-log-${stamp}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000); // 大檔留 10 秒，比詞典匯出的 2 秒寬鬆
+}
+
 function log(msg, type = '') {
   const progArea = document.getElementById('progArea');
   // 【邏輯修復】：移除靜默丟棄邏輯；若 progArea 隱藏仍記錄日誌，
@@ -4842,6 +5108,7 @@ function log(msg, type = '') {
   line.appendChild(msgSpan);
   logBox.appendChild(line);
   logBox.scrollTop = logBox.scrollHeight;
+  logLinePush(ts, type, msg); // PR-3 M7：同步累積到可匯出的陣列
 }
 
 async function checkModelExistsInFolder(relativePath) {
@@ -5236,16 +5503,221 @@ function renderBatchQueue() {
 // ══════════════════════════════════════════════════════════════════════
 const PREVIEW_DEFAULT_FONTSIZE = 24;   // px，範圍 12–48
 const PREVIEW_DEFAULT_POS      = 88;   // %，範圍 0–100（值越大越貼近畫面下緣，見 getPreviewBottomPct）
+const PREVIEW_DEFAULT_COLOR    = '#ffffff'; // PR-3 M8：預設白字（與 .preview-overlay 的 CSS 預設一致）
 
 /** 滑桿值（0–100，值越大越貼近下緣）→ CSS bottom 百分比 */
 function getPreviewBottomPct(posValue) { return 100 - posValue; }
+
+/** PR-3 M9：預覽樣式的單一真實來源（字級／位置／顏色）。所有寫入 ASS/VTT 的路都讀它，
+ *  避免「編輯器套用」與「滑桿重產」兩路 opts 不一致。 */
+let _previewStyle = { fontsize: PREVIEW_DEFAULT_FONTSIZE, pos: PREVIEW_DEFAULT_POS, bottomPct: getPreviewBottomPct(PREVIEW_DEFAULT_POS), color: PREVIEW_DEFAULT_COLOR };
+function syncPreviewStyle(item) {
+  if (!item) return;
+  _previewStyle = {
+    fontsize: item.previewFontSize ?? PREVIEW_DEFAULT_FONTSIZE,
+    pos: item.previewPos ?? PREVIEW_DEFAULT_POS,
+    bottomPct: getPreviewBottomPct(item.previewPos ?? PREVIEW_DEFAULT_POS),
+    color: (item.previewColor || PREVIEW_DEFAULT_COLOR).toLowerCase(),
+  };
+}
+function previewStyleOpts() { return { fontsize: _previewStyle.fontsize, bottomPct: _previewStyle.bottomPct, color: _previewStyle.color }; }
+function previewStyleLinePct() { return _previewStyle.pos; }
 
 function getPreviewFormatNotice(fmt) {
   const names = { srt: 'SRT', vtt: 'WebVTT', ass: 'ASS', txt: '純文字 TXT', md: 'Markdown' };
   const label = names[fmt] || String(fmt).toUpperCase();
   if (fmt === 'ass') return { show: false, text: '' };
-  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，僅垂直位置會寫入匯出檔案，字級調整僅供預覽。` };
-  return { show: true, text: `⚠ 目前匯出格式為 ${label}，不支援樣式資訊，字級與位置調整僅供預覽，不會寫入匯出檔案。` };
+  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，僅垂直位置會寫入匯出檔案，字級與顏色調整僅供預覽。` };
+  return { show: true, text: `⚠ 目前匯出格式為 ${label}，不支援樣式資訊，字級、位置與顏色調整僅供預覽，不會寫入匯出檔案。` };
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 Canvas 短片錄製）
+// ══════════════════════════════════════════════════════════════════════
+function burninBaseName(fileName) { return (fileName || 'output').replace(/\.[^.]+$/, '') || 'output'; }
+function burninAssName(item) { return burninBaseName(item.file.name) + '.ass'; }
+function burninOutName(item, ext) { return burninBaseName(item.file.name) + '_含字幕.' + ext; }
+/** ffmpeg 指令：-i 與輸出檔名用雙引號包住（中文／空白安全）；subtitles 篩選器內的 ASS
+ *  檔名再用單引號包住，內含單引號時以 \' 跳脫（ffmpeg 篩選器語法）。 */
+function burninFfmpegCmd(item) {
+  const ass = burninAssName(item).replace(/'/g, `\\'`);
+  return `ffmpeg -i "${item.file.name}" -vf "subtitles='${ass}'" -c:a copy "${burninOutName(item, 'mp4')}"`;
+}
+/** Tier 0：下載 ASS（用目前預覽樣式，所見即所得；不動 item.dlUrl）。 */
+function downloadAssForItem(item) {
+  syncPreviewStyle(item);
+  const content = chunksToAss(item.chunks, previewStyleOpts());
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = burninAssName(item);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function burninDuration(item, mediaEl) {
+  if (mediaEl && isFinite(mediaEl.duration) && mediaEl.duration > 0) return mediaEl.duration;
+  const chunks = item.chunks || [];
+  if (chunks.length) { const last = chunks[chunks.length - 1]; const e = last.timestamp?.[1] ?? last.end; if (e > 0) return e; }
+  return 0;
+}
+/** Tier 1 閘門：桌機 ≤10 分鐘、手機 ≤2 分鐘；不支援 MediaRecorder/captureStream 時不給假按鈕。 */
+function burninRecordGate(item, mediaEl) {
+  if (typeof MediaRecorder === 'undefined'
+    || !('captureStream' in HTMLCanvasElement.prototype)
+    || !('captureStream' in HTMLMediaElement.prototype)) {
+    return { ok: false, reason: '此瀏覽器不支援錄製，請用上方 ffmpeg 指令燒入。' };
+  }
+  const dur = burninDuration(item, mediaEl);
+  if (!(dur > 0)) return { ok: false, reason: '無法取得影片長度，請用上方 ffmpeg 指令燒入。' };
+  const isMobile = window.matchMedia('(max-width: 767px)').matches;
+  const cap = isMobile ? 120 : 600;
+  if (dur > cap) return { ok: false, reason: `此檔案較長（約 ${plainDuration(dur)}），請用上方 ffmpeg 指令燒入（畫質最好）。` };
+  return { ok: true, dur };
+}
+
+let _burninRec = null; // 進行中的錄製狀態（同一時間只允許一筆）
+
+function burninPickMime() {
+  const cands = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  for (const m of cands) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (_) {} }
+  return '';
+}
+/** 依 canvas 寬度把一行字幕折成多行（逐字量測；中日韓逐字、英文不斷字為次要考量）。 */
+function burninWrapText(ctx, text, maxW) {
+  const lines = [];
+  let cur = '';
+  for (const ch of text) {
+    const t = cur + ch;
+    if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = ch; }
+    else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+async function burninStartRecording(item, panel) {
+  if (_burninRec) return;
+  const mediaEl = panel.querySelector('.preview-media-el');
+  const recBtn = panel.querySelector('.burnin-record-btn');
+  const recNote = panel.querySelector('.burnin-record-note');
+  if (!mediaEl || !recBtn) return;
+  const gate = burninRecordGate(item, mediaEl);
+  if (!gate.ok) { showToast(gate.reason); return; }
+  const mime = burninPickMime();
+  const ext = /mp4/.test(mime) ? 'mp4' : 'webm';
+  const filename = burninOutName(item, ext);
+  const canvas = document.createElement('canvas');
+  canvas.width = mediaEl.videoWidth || 1280;
+  canvas.height = mediaEl.videoHeight || 720;
+  const ctx = canvas.getContext('2d');
+  const stream = new MediaStream();
+  try {
+    canvas.captureStream(30).getVideoTracks().forEach((t) => stream.addTrack(t));
+    mediaEl.captureStream().getAudioTracks().forEach((t) => stream.addTrack(t));
+  } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
+  // 有輸出資料夾時串流寫檔，否則走記憶體 Blob（短片才允許，見閘門）
+  let writer = null, writeChain = Promise.resolve();
+  if (outFolderHandle) {
+    try {
+      const fh = await outFolderHandle.getFileHandle(filename, { create: true });
+      writer = await fh.createWritable();
+    } catch (err) { log('⚠️ 錄製無法寫入輸出資料夾，改走記憶體下載：' + err.message, 'warn'); writer = null; }
+  }
+  const chunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 });
+  } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
+  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
+  recorder.ondataavailable = (e) => {
+    if (!e.data || !e.data.size) return;
+    if (rec.writer) writeChain = writeChain.then(() => rec.writer.write(e.data)).catch(() => {});
+    else rec.chunks.push(e.data);
+  };
+  recorder.onstop = () => burninFinishRecording(rec, writeChain);
+  // 畫面迴圈：每幀畫影片＋目前字幕（沿用預覽字級／位置／顏色）
+  const draw = () => {
+    if (_burninRec !== rec) return;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (mediaEl.videoWidth) { try { ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height); } catch (_) {} }
+    const text = findActiveChunkText(item.chunks, mediaEl.currentTime);
+    if (text) {
+      const scale = canvas.width / (mediaEl.clientWidth || canvas.width);
+      const px = Math.max(12, Math.round((item.previewFontSize || PREVIEW_DEFAULT_FONTSIZE) * scale));
+      ctx.font = `600 ${px}px "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const lines = burninWrapText(ctx, text, canvas.width * 0.92);
+      const bottomPct = getPreviewBottomPct(item.previewPos ?? PREVIEW_DEFAULT_POS);
+      const y = canvas.height * (1 - bottomPct / 100) - Math.max(8, px * 0.2);
+      ctx.lineWidth = Math.max(2, px / 8);
+      ctx.strokeStyle = '#000';
+      ctx.fillStyle = item.previewColor || PREVIEW_DEFAULT_COLOR;
+      lines.forEach((ln, k) => {
+        const ly = y - (lines.length - 1 - k) * px * 1.35;
+        ctx.strokeText(ln, canvas.width / 2, ly);
+        ctx.fillText(ln, canvas.width / 2, ly);
+      });
+    }
+    rec.raf = requestAnimationFrame(draw);
+  };
+  const onTime = () => {
+    if (_burninRec !== rec) return;
+    recBtn.textContent = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+  };
+  const onEnded = () => burninStopRecording();
+  rec.onTime = onTime; rec.onEnded = onEnded;
+  mediaEl.addEventListener('timeupdate', onTime);
+  mediaEl.addEventListener('ended', onEnded);
+  await acquireWakeLock();
+  try { mediaEl.currentTime = 0; await mediaEl.play(); } catch (_) {}
+  try { recorder.start(500); } catch (err) {
+    mediaEl.removeEventListener('timeupdate', onTime);
+    mediaEl.removeEventListener('ended', onEnded);
+    _burninRec = null;
+    showToast('錄製啟動失敗：' + err.message);
+    return;
+  }
+  recBtn.textContent = '⏹ 停止錄製';
+  if (recNote) recNote.textContent = '錄製中：進度＝播放進度，播完自動停止。';
+  log(`🎬 開始錄製含字幕影片：${filename}`, 'info');
+  draw();
+}
+
+function burninStopRecording() {
+  const rec = _burninRec;
+  if (!rec) return;
+  _burninRec = null;
+  cancelAnimationFrame(rec.raf);
+  rec.mediaEl.removeEventListener('timeupdate', rec.onTime);
+  rec.mediaEl.removeEventListener('ended', rec.onEnded);
+  try { rec.mediaEl.pause(); } catch (_) {}
+  releaseWakeLock();
+  if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch (_) {} }
+}
+
+async function burninFinishRecording(rec, writeChain) {
+  try {
+    if (rec.writer) {
+      await writeChain;
+      await rec.writer.close();
+      log(`✓ 已錄製含字幕影片：${outFolderHandle.name}/${rec.filename}（記得檢查聲音是否正常）`, 'ok');
+    } else {
+      const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = rec.filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      log(`✓ 已錄製含字幕影片：${rec.filename}（記得檢查聲音是否正常）`, 'ok');
+    }
+  } catch (err) {
+    log('⚠️ 錄製完成但儲存失敗：' + err.message, 'warn');
+    showToast('錄製完成但儲存失敗：' + err.message);
+  }
+  rec.recBtn.textContent = '● 錄製含字幕影片（短片專用）';
+  if (rec.recNote) rec.recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。`;
 }
 
 function togglePreviewPanel(id) {
@@ -5255,6 +5727,8 @@ function togglePreviewPanel(id) {
   if (item.previewOpen) {
     if (item.previewFontSize == null) item.previewFontSize = PREVIEW_DEFAULT_FONTSIZE;
     if (item.previewPos == null)      item.previewPos      = PREVIEW_DEFAULT_POS;
+    if (item.previewColor == null)    item.previewColor    = PREVIEW_DEFAULT_COLOR;
+    syncPreviewStyle(item); // PR-3 M9：開面板時同步單一真實來源
     if (!item.previewUrl) item.previewUrl = URL.createObjectURL(item.file);
   } else if (item.previewUrl) {
     URL.revokeObjectURL(item.previewUrl);
@@ -5306,7 +5780,29 @@ function buildPreviewPanel(item) {
       <input type="range" class="preview-pos-slider" min="0" max="100" step="1" value="${item.previewPos}">
       <span class="preview-slider-val preview-pos-val">${item.previewPos}%</span>
     </div>
+    <!-- PR-3 M8：字幕顏色（L1 預覽改色；L2 寫入 ASS 見 chunksToAss） -->
+    <div class="preview-slider-row">
+      <label>字幕顏色</label>
+      <input type="color" class="preview-color-picker" value="${item.previewColor || PREVIEW_DEFAULT_COLOR}">
+      <span class="preview-slider-val preview-color-val">${(item.previewColor || PREVIEW_DEFAULT_COLOR).toUpperCase()}</span>
+    </div>
     <div class="preview-format-notice"></div>
+    ${isVideo ? `
+    <!-- PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 短片錄製；僅影片面板） -->
+    <div class="burnin-card">
+      <div class="burnin-title">🎬 把字幕燒進影片</div>
+      <p>瀏覽器不能直接改寫影片檔：先下載 ASS 字幕，再用桌面 ffmpeg 一行指令燒入（畫質最好、長片也行）。</p>
+      <div class="burnin-actions">
+        <button type="button" class="btn-sm burnin-ass-btn">⬇ 下載 ASS 字幕</button>
+        <button type="button" class="btn-sm burnin-copy-btn">📋 複製 ffmpeg 指令</button>
+      </div>
+      <div class="burnin-cmd"><code class="burnin-cmd-text"></code></div>
+      <p>沒有 ffmpeg？把 ASS 拖進 HandBrake、Shotcut 或 CapCut 也能燒入。</p>
+      <div class="burnin-record">
+        <button type="button" class="btn-sm burnin-record-btn">● 錄製含字幕影片（短片專用）</button>
+        <span class="burnin-record-note"></span>
+      </div>
+    </div>` : ''}
   `;
   // r10b：待確認清單（點一下跳到該時間播放）
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
@@ -5315,10 +5811,8 @@ function buildPreviewPanel(item) {
     box.className = 'preview-review';
     const title = document.createElement('div');
     title.className = 'preview-review-title';
-    const susN = marks.filter((m) => m.kind === 'suspect').length, lostN = marks.length - susN;
-    const what = susN === 0 ? `有 ${lostN} 段可能漏字` : lostN === 0 ? `有 ${susN} 句字幕可能有誤`
-      : `有 ${marks.length} 處要確認（${lostN} 段可能漏字、${susN} 句字幕可能有誤）`;
-    title.textContent = `${what}，點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）`;
+    // PR-3 M4：計數只留右欄待確認清單，左欄標題改為不含計數的短句（去重）
+    title.textContent = '待確認段落：點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）';
     box.appendChild(title);
     marks.forEach((m, k) => {
       const b = document.createElement('button');
@@ -5337,6 +5831,16 @@ function updatePreviewOverlayStyle(item, overlayEl) {
   if (!overlayEl) return;
   overlayEl.style.fontSize = item.previewFontSize + 'px';
   overlayEl.style.setProperty('--preview-bottom-pct', getPreviewBottomPct(item.previewPos) + '%');
+  // PR-3 M8：自選顏色時設 inline color＋黑色描邊（淺色主題／audio-mode 下仍可讀）；
+  //   預設白字不設 inline color，沿用 CSS（影片白字／audio-mode 用主題色）。
+  const color = (item.previewColor || PREVIEW_DEFAULT_COLOR).toLowerCase();
+  if (color === PREVIEW_DEFAULT_COLOR) {
+    overlayEl.style.color = '';
+    overlayEl.style.textShadow = '';
+  } else {
+    overlayEl.style.color = color;
+    overlayEl.style.textShadow = '0 0 3px #000, 0 0 6px #000, 0 1px 2px #000';
+  }
 }
 
 function updatePreviewNotice(noticeEl) {
@@ -5355,6 +5859,8 @@ function bindPreviewPanelEvents(item, panel) {
   const fsVal     = panel.querySelector('.preview-fontsize-val');
   const posSlider = panel.querySelector('.preview-pos-slider');
   const posVal    = panel.querySelector('.preview-pos-val');
+  const colorPicker = panel.querySelector('.preview-color-picker');
+  const colorVal    = panel.querySelector('.preview-color-val');
 
   updatePreviewOverlayStyle(item, overlayEl);
   updatePreviewNotice(noticeEl);
@@ -5376,6 +5882,7 @@ function bindPreviewPanelEvents(item, panel) {
   fsSlider.addEventListener('input', () => {
     item.previewFontSize = parseInt(fsSlider.value, 10);
     fsVal.textContent = item.previewFontSize + 'px';
+    syncPreviewStyle(item); // PR-3 M9：滑桿即時同步單一真實來源
     updatePreviewOverlayStyle(item, overlayEl);
   });
   fsSlider.addEventListener('change', () => regenerateItemOutput(item));
@@ -5383,9 +5890,47 @@ function bindPreviewPanelEvents(item, panel) {
   posSlider.addEventListener('input', () => {
     item.previewPos = parseInt(posSlider.value, 10);
     posVal.textContent = item.previewPos + '%';
+    syncPreviewStyle(item); // PR-3 M9：滑桿即時同步單一真實來源
     updatePreviewOverlayStyle(item, overlayEl);
   });
   posSlider.addEventListener('change', () => regenerateItemOutput(item));
+
+  // PR-3 M8/M9：顏色選擇器——input 即時改 overlay，change 才重產輸出
+  colorPicker.addEventListener('input', () => {
+    item.previewColor = colorPicker.value.toLowerCase();
+    colorVal.textContent = item.previewColor.toUpperCase();
+    syncPreviewStyle(item);
+    updatePreviewOverlayStyle(item, overlayEl);
+    railRenderPreview();
+  });
+  colorPicker.addEventListener('change', () => regenerateItemOutput(item));
+
+  // PR-3 M10/M11：燒入卡（僅影片面板有此區塊）
+  const assBtn = panel.querySelector('.burnin-ass-btn');
+  if (assBtn) {
+    const cmdEl = panel.querySelector('.burnin-cmd-text');
+    if (cmdEl) cmdEl.textContent = burninFfmpegCmd(item);
+    assBtn.addEventListener('click', () => downloadAssForItem(item));
+    panel.querySelector('.burnin-copy-btn')?.addEventListener('click', async () => {
+      const ok = await copyText(burninFfmpegCmd(item));
+      showToast(ok ? '已複製 ffmpeg 指令，貼到終端機執行即可' : '複製失敗，請手動選取指令複製');
+    });
+    const recBtn = panel.querySelector('.burnin-record-btn');
+    const recNote = panel.querySelector('.burnin-record-note');
+    if (recBtn) {
+      const gate = burninRecordGate(item, mediaEl);
+      if (!gate.ok) {
+        recBtn.disabled = true;
+        if (recNote) recNote.textContent = gate.reason;
+      } else if (recNote) {
+        recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(gate.dur)}，錄完請檢查聲音。`;
+      }
+      recBtn.addEventListener('click', () => {
+        if (_burninRec) burninStopRecording();
+        else burninStartRecording(item, panel);
+      });
+    }
+  }
 
   const outFormatEl = document.getElementById('outFormat');
   const noticeHandler = () => updatePreviewNotice(noticeEl);
@@ -5402,10 +5947,11 @@ function regenerateItemOutput(item) {
   // 故不應重新產生：除了徒耗運算，SRT 一旦重新產生還會改用不含說話者標籤的 chunksToSrt，
   // 使原本 chunksToSrtWithSpeakers（開啟說話者分割時）產生的標籤消失——維持原始匯出內容即可。
   let content;
+  syncPreviewStyle(item); // PR-3 M9：先同步單一真實來源，兩路 opts 一致
   if (fmt === 'ass') {
-    content = chunksToAss(item.chunks, { fontsize: item.previewFontSize, bottomPct: getPreviewBottomPct(item.previewPos) });
+    content = chunksToAss(item.chunks, previewStyleOpts());
   } else if (fmt === 'vtt') {
-    content = chunksToVtt(item.chunks, { linePct: item.previewPos });
+    content = chunksToVtt(item.chunks, { linePct: previewStyleLinePct() });
   } else {
     return;
   }
@@ -5881,7 +6427,7 @@ function runVAD_rms(samples, sampleRate = SR, threshold = RMS_VAD_THRESHOLD) {
 async function runVadForPlan(samples, sampleRate = SR) {
   const uiThreshold = parseFloat(document.getElementById('p_vad_threshold')?.value);
   const sileroThreshold = uiThreshold >= 0.1 && uiThreshold <= 0.9 ? uiThreshold : SILERO_VAD_THRESHOLD;
-  const speechSegs = await runVAD(samples, sampleRate, sileroThreshold, (pct) => setProgress(58, `找出說話段落… ${pct}%`));
+  const speechSegs = await runVAD(samples, sampleRate, sileroThreshold, (pct) => setProgress(58, '找出說話段落…')); // PR-3 M12：修掉內外雙 %（VAD 自身進度不再寫進文字，畫面只留一個 %）
   if (!speechSegs || speechSegs.length === 0) {
     log('⚠ VAD：未偵測到語音段落，降級為全段處理', 'warn');
     return null;
@@ -6801,7 +7347,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
 
       const processedSec = seg.startSec;
       const pct = 60 + Math.min((processedSec / totalAudSec) * 35, 35);
-      setProgress(pct, `辨識中... ${seg.startSec.toFixed(0)}s / ${totalAudSec.toFixed(0)}s`);
+      // PR-3 M12：寫明單位（秒／秒音訊）＋第幾窗，畫面只留一個 %（右側 #progAreaPct 與 sticky 列）
+      setProgress(pct, `辨識中 · 已處理 ${seg.startSec.toFixed(0)} 秒／共 ${totalAudSec.toFixed(0)} 秒音訊 · 第 ${i + 1}／${windows.length} 窗`);
       const remainWork = windows.slice(i).reduce((a, w) => a + (w.endSec - w.startSec), 0);
       updateEta(estimateRemaining(segTimes, remainWork));
 
@@ -7103,7 +7650,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
           : (audio instanceof Float32Array ? audio.slice() : null);
         if (monoForDiar) {
           diarSegments = await runDiarization(monoForDiar, ({ pct }) => {
-            setProgress(96, `說話者分割 ${pct}%...`, false);
+            setProgress(96, '說話者分割中…', false); // PR-3 M12：修掉內外雙 %（畫面只留一個 %）
           });
           if (diarSegments) {
             const speakerCount = new Set(diarSegments.map(s => s.id)).size;
@@ -7711,9 +8258,11 @@ startBtn.addEventListener('click', async () => {
   _editorChunks  = [];
   _editorOriginal = [];
   railReset();         // PR-2：辨識開始時重置右欄編輯器狀態（打勾不清除，等新結果產生）
+  _runWasCancelled = false; // PR-3 M2：新一輪開始，清除上一輪的取消旗標
   renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
   logBox.innerHTML = '';
   logBox.classList.remove('show');
+  logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
   { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
   runPreflight();          // r10d：開工前檢查（只提醒、不擋）
@@ -7739,6 +8288,7 @@ startBtn.addEventListener('click', async () => {
     if (pendingItems.length > 1) {
       document.getElementById('btnTxt').textContent = `批次辨識中 ${idx}/${pendingItems.length}`;
       logBox.innerHTML = '';
+      logLinePush(new Date().toTimeString().slice(0, 8), '', `── 檔案：${item.file.name} ──`); // PR-3 M7：批次檔間分隔線
     }
 
     // 斷點續傳：檢查是否有此檔案的恢復資訊
@@ -7866,6 +8416,7 @@ startBtn.addEventListener('click', async () => {
     document.getElementById('spinner').classList.remove('show');
     document.getElementById('btnTxt').textContent = '▶ 開始辨識';
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
+    _runWasCancelled = isCancelled; // PR-3 M2：取消收尾不進完成態（操作列保持完整、設定不收合）
     renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
   }
 });
@@ -8863,9 +9414,13 @@ function detectHallucinations(subs, gapThreshold = 3.0, speedThreshold = 12) {
     else if (HALLU_PHRASE_RE.test(text)) reasons.push({ code: 'phrase', text: '像影片常見的套話（例如「謝謝觀看」），可能不是老師說的，建議重聽' });
     else if (chars > 0 && chars <= HALLU_ISOLATED_MAX && gapBefore > gapThreshold && gapAfter > gapThreshold)
       reasons.push({ code: 'isolated', text: '前後都很久沒有字幕，中間冒出一句短字幕，可能是模型自己補的，建議重聽' });
-    // ② 字速異常（字／秒）
-    if (dur > 0 && chars >= 4 && chars / dur > speedThreshold)
-      reasons.push({ code: 'speed', text: `這句字太多、時間太短（每秒 ${Math.round(chars / dur)} 字），可能多出或重複了字，建議重聽` });
+    // ② 字速異常（字／秒）——PR-3 M13/M14：決策 5(a) 完全去數字，原因文字不帶數字；
+    //   分母下限 0.5 秒（resolveChunkEnd 把 end≤start 的 chunk 夾成 0.001 秒，8 字 ÷ 0.001 = 8000
+    //   就是「每秒 8000 字」的來源；分母改 0.5 秒後該句字速 16 仍高於閾值，會被標記，但文字
+    //   不再印出數字）。顯示上限 Math.min(rate, 99) 因 (a) 已無數字可印，視為被去數字取代。
+    const safeDur = Math.max(dur, 0.5);
+    if (dur > 0 && chars >= 4 && chars / safeDur > speedThreshold)
+      reasons.push({ code: 'speed', text: '這句字太多、時間太短，可能多出或重複了字，建議重聽' });
     return reasons.length > 0 ? { ...s, _hallucination: true, _halluReasons: reasons } : s;
   });
 }
@@ -9315,6 +9870,58 @@ bindEditorEvents();
 
 // PR-2：初始化右欄核對工作檯（靜態監聽＋第一次渲染）
 railInit();
+
+/** PR-3 M1/M2/M3：只繫一次的初始化——「重新辨識」入口、階段設定展開鍵、動態底部留白。 */
+function pr3Init() {
+  // M2：完成態「重新辨識」——把已完成／失敗／已取消的項目放回待辨識，恢復完整操作列與設定區；
+  //   不自動開跑，讓使用者先檢查設定再按「開始辨識」。
+  document.getElementById('btnRerun')?.addEventListener('click', () => {
+    batchQueue.forEach((i) => { if (i.status === 'done' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending'; });
+    _runWasCancelled = false;
+    renderBatchQueue();
+    checkReady();
+    renderRightRail(); // syncStage：階段回 prep，設定區恢復顯示、操作列恢復完整
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) startBtn.focus();
+  });
+  // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
+  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
+    const open = document.body.classList.toggle('stage-settings-open');
+    const btn = document.getElementById('btnStageSettingsToggle');
+    if (btn) btn.textContent = open ? '收合設定' : '展開設定';
+    ['postPanel', 'audioEnhancePanel'].forEach((id) => {
+      document.getElementById(id)?.classList.toggle('open', open);
+    });
+  });
+  // M7：匯出處理紀錄、展開／收合紀錄
+  document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+  document.getElementById('btnToggleLog')?.addEventListener('click', () => {
+    const area = document.getElementById('progArea');
+    const btn = document.getElementById('btnToggleLog');
+    const expanded = area?.classList.toggle('log-expanded');
+    if (btn) btn.textContent = expanded ? '收合紀錄' : '展開紀錄';
+  });
+  // M1：動態底部留白——量測操作列實際高度，寫進專用的 <style> 元素（:root 規則）；
+  //   不寫 documentElement.style：寫入 inline style 會讓瀏覽器重序列化整個 style
+  //   屬性，破壞主題測試 TR-12 對 style 字串的精確比對。
+  try {
+    const bar = document.getElementById('actionBar');
+    let styleEl = document.getElementById('pr3ActionbarStyle');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'pr3ActionbarStyle';
+      document.head.appendChild(styleEl);
+    }
+    if (bar && 'ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => {
+        const h = Math.ceil(bar.getBoundingClientRect().height);
+        if (h > 0) styleEl.textContent = `:root{--actionbar-h:${h + 16}px}`;
+      });
+      ro.observe(bar);
+    }
+  } catch (_) {}
+}
+pr3Init();
 
 // ── 色調模式切換 ──────────────────────────────────────────────────
 (function() {
