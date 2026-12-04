@@ -2143,6 +2143,7 @@
         </div>
       </div>
       <div class="editor-toolbar-row editor-toolbar-ops">
+        <button type="button" class="editor-btn" id="editorUndoBtn" title="復原上一步結構操作（Alt+Z；文字框內 Ctrl+Z 仍是文字復原）" disabled>↩ 復原上一步</button>
         <button type="button" class="editor-btn" id="editorPrevBtn" title="移到上一段（Alt+↑）">‹ 上一段</button>
         <button type="button" class="editor-btn" id="editorNextBtn" title="移到下一段（Alt+↓）">下一段 ›</button>
       </div>
@@ -4198,6 +4199,7 @@ let _editorItemId = null; // 編輯器綁定的單檔 item id（同步回寫對�
 let _editorNextEid = 1;
 let _editorCurrentIndex = 0; // 目前段落（0 起算）；工具列操作作用於它（PR-4 M1）
 let _editorDirty = false;
+let _editorUndoStack = []; // PR-4 M2：結構 undo 快照（上限 50 份）
 let _editorShortThreshold = 1.0; // 過短門檻（秒）；M5 自動合併可選四檔，列上「過短」標籤同步
 let _editorAppliedKey = ''; // 上次套用（或初始）內容的序列化，dirty 判準
 let _editorLastSelection = null; // { index, start, end} 最後游標位置（拆分用，PR-4 M4）
@@ -4430,6 +4432,7 @@ function initEditor(chunks, fmt, itemId = null) {
   _editorChunks = chunks.map(c => ({ ...cloneEditorChunk(c, false), _eid: _editorNextEid++ }));
   _editorOriginal = _editorChunks.map(c => cloneEditorChunk(c, true));
   _editorAppliedKey = editorContentKey(_editorChunks);
+  _editorUndoStack = [];
   _editorLastSelection = null;
   setEditorCurrentIndex(0);
   const toolbar  = document.getElementById('editorToolbar');
@@ -4441,6 +4444,7 @@ function initEditor(chunks, fmt, itemId = null) {
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   renderEditor();
   updateEditorDirtyUi();
+  updateEditorUndoUi();
 }
 
 /** PR-4 M0：套用後把編輯結果同步回 item.chunks（剝 _eid），
@@ -4481,9 +4485,45 @@ function applyEditorChanges() {
   log(`✎ 已套用編輯（${_editorChunks.length} 段落）`, 'ok');
 }
 
+/**
+ * PR-4 M2 結構 undo：合併／拆分／自動合併（整批一步）／刪除／新增／還原至辨識結果
+ * 操作前存快照（745 段小物件，成本低）。文字打字不進快照（textarea 原生 undo）；
+ * 快照含當下文字，所以「打字→合併→復原」會回到合併前的文字狀態。
+ */
+function pushEditorUndo(label) {
+  const list = document.getElementById('editorList');
+  _editorUndoStack.push({
+    chunks: _editorChunks.map(c => cloneEditorChunk(c, true)),
+    currentIndex: _editorCurrentIndex,
+    scrollTop: list ? list.scrollTop : 0,
+    label: label || '結構操作',
+  });
+  if (_editorUndoStack.length > 50) _editorUndoStack.shift();
+  updateEditorUndoUi();
+}
+function updateEditorUndoUi() {
+  const btn = document.getElementById('editorUndoBtn');
+  if (btn) btn.disabled = _editorUndoStack.length === 0;
+}
+function undoEditor() {
+  const snap = _editorUndoStack.pop();
+  if (!snap) return false;
+  _editorChunks = snap.chunks.map(c => cloneEditorChunk(c, true));
+  setEditorCurrentIndex(snap.currentIndex);
+  renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
+  const list = document.getElementById('editorList');
+  if (list) requestAnimationFrame(() => { list.scrollTop = snap.scrollTop; });
+  markEditorEdited();
+  updateEditorUndoUi();
+  announceEditor(`已復原：${snap.label}（目前 ${_editorChunks.length} 段）`);
+  log(`↩ 已復原：${snap.label}`, 'info');
+  return true;
+}
+
 /** 刪除第 idx 段（局部 DOM 更新；焦點落到下一段，沒有則上一段）。 */
 function deleteEditorSegment(idx) {
   if (idx < 0 || idx >= _editorChunks.length) return;
+  pushEditorUndo(`刪除第 ${idx + 1} 段`);
   _editorChunks.splice(idx, 1);
   const list = document.getElementById('editorList');
   list?.children[idx]?.remove();
@@ -4491,6 +4531,7 @@ function deleteEditorSegment(idx) {
   updateEditorSegCount();
   setEditorCurrentIndex(Math.min(idx, _editorChunks.length - 1));
   markEditorEdited();
+  announceEditor(`已刪除第 ${idx + 1} 段（目前 ${_editorChunks.length} 段），可按復原上一步`);
   if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
 }
 
@@ -4548,6 +4589,7 @@ function bindEditorEvents() {
     list.addEventListener('keyup', noteSelection);
     list.addEventListener('click', noteSelection);
   }
+  document.getElementById('editorUndoBtn')?.addEventListener('click', () => undoEditor());
   document.getElementById('editorPrevBtn')?.addEventListener('click', () => {
     if (_editorCurrentIndex > 0) focusEditorSegment(_editorCurrentIndex - 1, null);
   });
@@ -4556,8 +4598,16 @@ function bindEditorEvents() {
   });
   // PR-4 M1 快捷鍵：Alt+↑／Alt+↓ 移段（只在編輯器範圍內；IME 組字中不觸發）
   const editorKeydown = (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || e.keyCode === 229) return; // IME 組字中不觸發
+    const inText = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName || '') || e.target.isContentEditable;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      if (inText) return; // 文字框內保留瀏覽器原生文字 undo，不搶
+      e.preventDefault();
+      undoEditor();
+      return;
+    }
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((e.key === 'z' || e.key === 'Z') && !e.shiftKey) { e.preventDefault(); undoEditor(); return; }
     if (e.key === 'ArrowUp' && !e.shiftKey) {
       e.preventDefault();
       if (_editorCurrentIndex > 0) focusEditorSegment(_editorCurrentIndex - 1, null);
@@ -4572,6 +4622,7 @@ function bindEditorEvents() {
   document.getElementById('editorResetBtn')?.addEventListener('click', () => {
     if (!confirm('確定要還原所有編輯嗎？')) return;
     if (_editorOriginal.length) {
+      pushEditorUndo('還原至辨識結果');
       _editorChunks = _editorOriginal.map(c => cloneEditorChunk(c, true));
       setEditorCurrentIndex(0);
       renderEditor({ preserveScroll: true });
@@ -4580,6 +4631,7 @@ function bindEditorEvents() {
     }
   });
   document.getElementById('editorAddRow')?.addEventListener('click', () => {
+    pushEditorUndo('新增段落');
     const last     = _editorChunks[_editorChunks.length - 1];
     const newStart = last ? (last.timestamp[1] ?? last.timestamp[0] + 2) : 0;
     const chunk = { timestamp: [newStart, newStart + 2], text: '', _eid: _editorNextEid++ };
@@ -8547,7 +8599,7 @@ startBtn.addEventListener('click', async () => {
   _editorChunks  = [];
   _editorOriginal = [];
   _editorItemId = null; _editorDirty = false; _editorAppliedKey = '';
-  _editorCurrentIndex = 0; _editorLastSelection = null;
+  _editorCurrentIndex = 0; _editorLastSelection = null; _editorUndoStack = [];
   railReset();         // PR-2：辨識開始時重置右欄編輯器狀態（打勾不清除，等新結果產生）
   _runWasCancelled = false; // PR-3 M2：新一輪開始，清除上一輪的取消旗標
   renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
