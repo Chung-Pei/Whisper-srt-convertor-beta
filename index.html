@@ -103,7 +103,7 @@
   }
   .theme-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-  html { scroll-padding-bottom: 10rem; }
+  html { scroll-padding-bottom: calc(var(--actionbar-h, 10rem) + 1rem); }
 
   body {
     background: var(--bg);
@@ -113,7 +113,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 1.5rem 1.5rem 10rem;
+    /* PR-3 M1：底部留白改由 --actionbar-h 驅動（JS 量測操作列實際高度寫入；不支援時退回 10rem） */
+    padding: 1.5rem 1.5rem var(--actionbar-h, 10rem);
   }
 
   body::before {
@@ -907,6 +908,59 @@
     html:has(.pause-note.show) { scroll-padding-bottom: 20rem; }
   }
 
+  /* ── PR-3 M2：操作列完成態（細狀態列）──
+     is-done 時只留「完成 100%」＋完成提示＋「重新辨識」入口，開始／暫停／取消鍵隱藏。
+     辨識中（isRunning）一律不收合，見 syncStage()。 */
+  #actionBar.is-done { padding: 0.35rem 0.75rem; }
+  #actionBar.is-done .btn-main { display: none; }
+  #actionBar.is-done .btn-pause,
+  #actionBar.is-done .btn-cancel,
+  #actionBar.is-done .pause-note { display: none !important; }
+  #actionBar.is-done .prog-pct { min-height: 0; font-size: 0.78rem; }
+  #btnRerun { display: none; }
+  #actionBar.is-done #btnRerun { display: inline-flex; }
+  .action-bar-done-note { display: none; font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+  #actionBar.is-done .action-bar-done-note { display: block; }
+
+  /* ── PR-3 M3：左欄階段收合 ──
+     review 階段隱藏設定／模型／自測區（不搬 DOM、不改 grid 子節點計數，見規劃 §9.1 M3）；
+     點「展開設定」時 body 加 .stage-settings-open，規則失效、自然恢復顯示。
+     注意：logBox 不包進 <details>——舊測試以 innerText() 在完成後讀 log，包進收合的 details
+     會讓 innerText 變空字串；改以 max-height 縮短（仍可見、innerText 正常），另附展開鍵（M7）。 */
+  body[data-stage="review"]:not(.stage-settings-open) .model-strip,
+  body[data-stage="review"]:not(.stage-settings-open) .selftest-row,
+  body[data-stage="review"]:not(.stage-settings-open) .model-folder-panel,
+  body[data-stage="review"]:not(.stage-settings-open) .stage-hide-review,
+  body[data-stage="review"]:not(.stage-settings-open) #preflight,
+  body[data-stage="review"]:not(.stage-settings-open) #audioEnhancePanel,
+  body[data-stage="review"]:not(.stage-settings-open) #postPanel { display: none !important; }
+  /* 核對階段：進度軌／ETA／記憶體條／常亮提示／背景警告／UVR 提示收起，只留 #progLabel 作完成摘要行 */
+  body[data-stage="review"] .prog-track,
+  body[data-stage="review"] .prog-eta,
+  body[data-stage="review"] .mem-bar-wrap,
+  body[data-stage="review"] #keepAwakeNote,
+  body[data-stage="review"] #bgWarn,
+  body[data-stage="review"] #uvrNotice { display: none !important; }
+  /* 準備階段：log() 會顯示 progArea（只看 log），進度軌／ETA／記憶體條不顯示 */
+  body[data-stage="prep"] .prog-track,
+  body[data-stage="prep"] .prog-eta,
+  body[data-stage="prep"] .mem-bar-wrap { display: none !important; }
+  /* 核對階段：拖放區縮為細列（仍可加檔）、log 縮短、結果統計縮為一行小字、匯出列視覺降級 */
+  body[data-stage="review"] #dropZone { padding: 0.5rem 0.75rem; }
+  body[data-stage="review"] #dropZone .drop-icon,
+  body[data-stage="review"] #dropZone .drop-hint { display: none; }
+  body[data-stage="review"] #dropZone .drop-title { font-size: 0.8rem; }
+  body[data-stage="review"] .log-box { max-height: 90px; }
+  .prog-area.log-expanded .log-box { max-height: 320px; }
+  body[data-stage="review"] #resultCard .stats { font-size: 0.8rem; }
+  body[data-stage="review"] #resultCard .stat-lbl { display: none; }
+  body[data-stage="review"] #resultCard .result-actions { opacity: 0.75; }
+  /* 核對階段的設定收合提示（只在 review 顯示） */
+  .stage-note { display: none; font-size: 0.8rem; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.75rem; margin-bottom: 1rem; line-height: 1.6; }
+  body[data-stage="review"] .stage-note { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+  /* PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） */
+  .post-honesty { font-size: 0.75rem; color: var(--muted); background: rgba(0,229,160,0.06); border: 1px solid rgba(0,229,160,0.25); border-radius: var(--radius); padding: 0.5rem 0.6rem; margin-bottom: 0.75rem; line-height: 1.6; }
+
   .batch-queue {
     background: var(--panel);
     border: 1px solid var(--border2);
@@ -1570,7 +1624,7 @@
     <button class="theme-toggle-btn" id="themeToggleBtn">🌙 深色模式</button>
   </div>
 
-  <div class="section-title">語音模型</div>
+  <div class="section-title stage-hide-review">語音模型</div>
   <!-- r10d：一鍵測試這台電腦 -->
   <div class="selftest-row">
     <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
@@ -1654,7 +1708,7 @@
     <div id="batchList"></div>
   </div>
 
-  <div class="section-title">辨識設定</div>
+  <div class="section-title stage-hide-review">辨識設定</div>
 
   <!-- ── 音訊增強面板 ── -->
   <div class="audio-enhance-panel" id="audioEnhancePanel">
@@ -1706,7 +1760,7 @@
     </div>
   </div>
 
-  <div class="options-row">
+  <div class="options-row stage-hide-review">
     <div class="opt-group">
       <label>辨識語言</label>
       <select id="language">
@@ -1747,8 +1801,8 @@
     </label>
   </div>
 
-  <div class="section-title">輸出設定</div>
-  <div class="output-panel">
+  <div class="section-title stage-hide-review">輸出設定</div>
+  <div class="output-panel stage-hide-review">
     <div class="output-row-2" style="margin-bottom:0.75rem;">
       <div class="opt-group">
         <label>輸出檔名（不含副檔名）</label>
@@ -1778,7 +1832,7 @@
   </div>
 
   <!-- ── 智慧後處理設定面板 ── -->
-  <div class="section-title">智慧後處理</div>
+  <div class="section-title stage-hide-review">智慧後處理</div>
   <div class="post-panel" id="postPanel">
     <div class="post-panel-header" id="postPanelHeader">
       <span class="post-panel-title">
@@ -1788,6 +1842,8 @@
       <span class="post-panel-chevron">▾</span>
     </div>
     <div class="post-panel-body">
+      <!-- PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） -->
+      <div class="post-honesty">以下設定只影響下一次辨識，不會改變已經產出的字幕。</div>
 
       <div class="post-section-label">排版調整</div>
 
@@ -1938,6 +1994,12 @@
     </div>
   </div>
 
+  <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
+  <div class="stage-note" id="stageSettingsNote">
+    <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
+    <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+  </div>
+
   <div class="preflight" id="preflight" data-state="hidden" role="status" aria-live="polite">
     <strong>開始前提醒（不影響辨識，照常進行）</strong>
     <ul id="preflightList"></ul>
@@ -1953,6 +2015,9 @@
     <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
     <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
     <span class="prog-pct" id="progPct">0%</span>
+    <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
+    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，往上滑查看字幕與核對清單</span>
+    <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
   <div class="batch-summary" id="batchSummary">
@@ -4242,6 +4307,58 @@ function railStage() {
   return 'prep';
 }
 
+/** PR-3 M3/M5：左欄階段同步（body[data-stage] 驅動 CSS 收合＋操作列完成態＋播報）。
+ *  唯一階段來源是 railStage()；renderRightRail() 每次呼叫都會經過這裡。 */
+let _pr3Stage = 'prep';          // 上一次同步到的階段，避免重複播報
+let _runWasCancelled = false;    // 本輪是否因取消而結束（取消時不進完成態）
+function syncStage() {
+  const stage = railStage();
+  const doneCount = batchQueue.filter((i) => i.status === 'done').length;
+  const actionBar = document.getElementById('actionBar');
+  // M2：完成態——有已完成檔案、未在跑、且本輪不是取消收尾；批次混合（isRunning）一律不收合
+  if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && !_runWasCancelled);
+  if (stage !== _pr3Stage) {
+    const prev = _pr3Stage;
+    _pr3Stage = stage;
+    document.body.dataset.stage = stage;
+    // 離開 review 時還原「展開設定」為預設收合（下次進 review 仍預設收合）
+    if (stage !== 'review') {
+      document.body.classList.remove('stage-settings-open');
+      const tgl = document.getElementById('btnStageSettingsToggle');
+      if (tgl) tgl.textContent = '展開設定';
+    }
+    // M5：階段切換播報一次（#railLive，aria-live="polite"）
+    const live = document.getElementById('railLive');
+    if (live) {
+      if (stage === 'running') live.textContent = '辨識開始';
+      else if (stage === 'review') {
+        const segs = batchQueue.filter((i) => i.status === 'done').reduce((n, i) => n + (i.chunks?.length || 0), 0);
+        live.textContent = `辨識完成，共 ${segs} 段，剩 ${railUnconfirmedCount()} 處待確認`;
+      } else if (stage === 'prep' && prev === 'review') live.textContent = '已回到準備狀態';
+    }
+    // M5：焦點安全——切到 review 時焦點若落在操作列內，移往「重新辨識」
+    if (stage === 'review' && actionBar && actionBar.contains(document.activeElement)) {
+      const rerun = document.getElementById('btnRerun');
+      if (rerun) rerun.focus();
+    }
+    // M6：進入 review 時把完成摘要寫進進度列
+    if (stage === 'review') renderDoneSummary();
+  } else {
+    document.body.dataset.stage = stage; // 首次呼叫也要設
+  }
+}
+
+/** PR-3 M6：完成摘要行（段數・總時長・剩餘待確認數），寫進 #progLabel。 */
+function renderDoneSummary() {
+  const done = batchQueue.filter((i) => i.status === 'done');
+  if (!done.length) return;
+  const segs = done.reduce((n, i) => n + (i.chunks?.length || 0), 0);
+  let maxEnd = 0;
+  done.forEach((i) => { (i.chunks || []).forEach((c) => { const e = c.timestamp?.[1] ?? c.end ?? 0; if (e > maxEnd) maxEnd = e; }); });
+  const label = document.getElementById('progLabel');
+  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認`;
+}
+
 /** 收集所有已完成檔案的待確認項目（保留原始 index，供跳轉與打勾使用）。 */
 function railCollectMarks() {
   const out = [];
@@ -4615,6 +4732,7 @@ function renderRightRail() {
     _rail.stage = stage;
     _rail.sumOpen = stage === 'prep' ? { output: true, post: false, recog: false } : { output: false, post: false, recog: false };
   }
+  syncStage(); // PR-3 M2/M3/M5/M6：body[data-stage]、操作列完成態、播報、完成摘要
   railRenderStatus();
   railRenderReview();
   railUpdateSegNav();
@@ -5315,10 +5433,8 @@ function buildPreviewPanel(item) {
     box.className = 'preview-review';
     const title = document.createElement('div');
     title.className = 'preview-review-title';
-    const susN = marks.filter((m) => m.kind === 'suspect').length, lostN = marks.length - susN;
-    const what = susN === 0 ? `有 ${lostN} 段可能漏字` : lostN === 0 ? `有 ${susN} 句字幕可能有誤`
-      : `有 ${marks.length} 處要確認（${lostN} 段可能漏字、${susN} 句字幕可能有誤）`;
-    title.textContent = `${what}，點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）`;
+    // PR-3 M4：計數只留右欄待確認清單，左欄標題改為不含計數的短句（去重）
+    title.textContent = '待確認段落：點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）';
     box.appendChild(title);
     marks.forEach((m, k) => {
       const b = document.createElement('button');
@@ -7711,6 +7827,7 @@ startBtn.addEventListener('click', async () => {
   _editorChunks  = [];
   _editorOriginal = [];
   railReset();         // PR-2：辨識開始時重置右欄編輯器狀態（打勾不清除，等新結果產生）
+  _runWasCancelled = false; // PR-3 M2：新一輪開始，清除上一輪的取消旗標
   renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
   logBox.innerHTML = '';
   logBox.classList.remove('show');
@@ -7866,6 +7983,7 @@ startBtn.addEventListener('click', async () => {
     document.getElementById('spinner').classList.remove('show');
     document.getElementById('btnTxt').textContent = '▶ 開始辨識';
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
+    _runWasCancelled = isCancelled; // PR-3 M2：取消收尾不進完成態（操作列保持完整、設定不收合）
     renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
   }
 });
@@ -9315,6 +9433,43 @@ bindEditorEvents();
 
 // PR-2：初始化右欄核對工作檯（靜態監聽＋第一次渲染）
 railInit();
+
+/** PR-3 M1/M2/M3：只繫一次的初始化——「重新辨識」入口、階段設定展開鍵、動態底部留白。 */
+function pr3Init() {
+  // M2：完成態「重新辨識」——把已完成／失敗／已取消的項目放回待辨識，恢復完整操作列與設定區；
+  //   不自動開跑，讓使用者先檢查設定再按「開始辨識」。
+  document.getElementById('btnRerun')?.addEventListener('click', () => {
+    batchQueue.forEach((i) => { if (i.status === 'done' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending'; });
+    _runWasCancelled = false;
+    renderBatchQueue();
+    checkReady();
+    renderRightRail(); // syncStage：階段回 prep，設定區恢復顯示、操作列恢復完整
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) startBtn.focus();
+  });
+  // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
+  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
+    const open = document.body.classList.toggle('stage-settings-open');
+    const btn = document.getElementById('btnStageSettingsToggle');
+    if (btn) btn.textContent = open ? '收合設定' : '展開設定';
+    ['postPanel', 'audioEnhancePanel'].forEach((id) => {
+      document.getElementById(id)?.classList.toggle('open', open);
+    });
+  });
+  // M1：動態底部留白——量測操作列實際高度寫入 --actionbar-h（＋16px 安全間距）；
+  //   ResizeObserver 不支援時退回 CSS 預設 10rem（原行為），手機 :has() 規則仍作退路。
+  try {
+    const bar = document.getElementById('actionBar');
+    if (bar && 'ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => {
+        const h = Math.ceil(bar.getBoundingClientRect().height);
+        if (h > 0) document.documentElement.style.setProperty('--actionbar-h', (h + 16) + 'px');
+      });
+      ro.observe(bar);
+    }
+  } catch (_) {}
+}
+pr3Init();
 
 // ── 色調模式切換 ──────────────────────────────────────────────────
 (function() {
