@@ -165,13 +165,14 @@ test.describe('r10c 可疑字幕併入待確認', () => {
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
-    await expect(panel.locator('.preview-review-title')).toContainText('字幕可能有誤');
+    // PR-3 M4：左欄標題改為不含計數的短句（計數只留右欄）；PR-3 M13：字速原因去數字，不再含「每秒」
+    await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
     await expect(panel.locator('.preview-review-title')).toContainText('字幕檔裡不會有任何記號');
     const items = await panel.locator('.preview-review-item').allInnerTexts();
     const all = items.join('\n');
     expect(all).toContain('只有括號');
     expect(all).toContain('套話');
-    expect(all).toContain('每秒');
+    expect(all).toContain('字太多、時間太短');
     expect(all).toContain('前後都很久沒有字幕');
     expect(all).not.toMatch(/0:0[0-4].*(套話|前後)/);   // 老師重述「抗體…抗體」不標
     const times = items.map((t) => t.slice(0, 8));

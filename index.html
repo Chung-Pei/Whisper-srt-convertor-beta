@@ -946,16 +946,18 @@
   body[data-stage="review"]:not(.stage-settings-open) .selftest-row,
   body[data-stage="review"]:not(.stage-settings-open) .model-folder-panel,
   body[data-stage="review"]:not(.stage-settings-open) .stage-hide-review,
-  body[data-stage="review"]:not(.stage-settings-open) #preflight,
   body[data-stage="review"]:not(.stage-settings-open) #audioEnhancePanel,
   body[data-stage="review"]:not(.stage-settings-open) #postPanel { display: none !important; }
-  /* 核對階段：進度軌／ETA／記憶體條／常亮提示／背景警告／UVR 提示收起，只留 #progLabel 作完成摘要行 */
+  /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
+     收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
+     完成後說明，r9 要求在畫面上說明（不只寫日誌），P-07 回歸。 */
+  /* 核對階段：進度軌／ETA／記憶體條／常亮提示／背景警告收起，只留 #progLabel 作完成摘要行
+     （#uvrNotice 不收，見上方註解） */
   body[data-stage="review"] .prog-track,
   body[data-stage="review"] .prog-eta,
   body[data-stage="review"] .mem-bar-wrap,
   body[data-stage="review"] #keepAwakeNote,
-  body[data-stage="review"] #bgWarn,
-  body[data-stage="review"] #uvrNotice { display: none !important; }
+  body[data-stage="review"] #bgWarn { display: none !important; }
   /* 準備階段：log() 會顯示 progArea（只看 log），進度軌／ETA／記憶體條不顯示 */
   body[data-stage="prep"] .prog-track,
   body[data-stage="prep"] .prog-eta,
@@ -4350,9 +4352,12 @@ let _runWasCancelled = false;    // 本輪是否因取消而結束（取消時�
 function syncStage() {
   const stage = railStage();
   const doneCount = batchQueue.filter((i) => i.status === 'done').length;
+  const pendingCount = batchQueue.filter((i) => i.status === 'pending').length;
   const actionBar = document.getElementById('actionBar');
-  // M2：完成態——有已完成檔案、未在跑、且本輪不是取消收尾；批次混合（isRunning）一律不收合
-  if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && !_runWasCancelled);
+  // M2：完成態——有已完成檔案、未在跑、本輪不是取消收尾、且沒有待辨識項目；
+  //   辨識中（isRunning）一律不收合；加檔後（有 pending）恢復完整操作列，否則
+  //   「重新加入檔案再辨識」會點不到開始鍵（R-03 回歸）。
+  if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && pendingCount === 0 && !_runWasCancelled);
   if (stage !== _pr3Stage) {
     const prev = _pr3Stage;
     _pr3Stage = stage;
@@ -9896,14 +9901,21 @@ function pr3Init() {
     const expanded = area?.classList.toggle('log-expanded');
     if (btn) btn.textContent = expanded ? '收合紀錄' : '展開紀錄';
   });
-  // M1：動態底部留白——量測操作列實際高度寫入 --actionbar-h（＋16px 安全間距）；
-  //   ResizeObserver 不支援時退回 CSS 預設 10rem（原行為），手機 :has() 規則仍作退路。
+  // M1：動態底部留白——量測操作列實際高度，寫進專用的 <style> 元素（:root 規則）；
+  //   不寫 documentElement.style：寫入 inline style 會讓瀏覽器重序列化整個 style
+  //   屬性，破壞主題測試 TR-12 對 style 字串的精確比對。
   try {
     const bar = document.getElementById('actionBar');
+    let styleEl = document.getElementById('pr3ActionbarStyle');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'pr3ActionbarStyle';
+      document.head.appendChild(styleEl);
+    }
     if (bar && 'ResizeObserver' in window) {
       const ro = new ResizeObserver(() => {
         const h = Math.ceil(bar.getBoundingClientRect().height);
-        if (h > 0) document.documentElement.style.setProperty('--actionbar-h', (h + 16) + 'px');
+        if (h > 0) styleEl.textContent = `:root{--actionbar-h:${h + 16}px}`;
       });
       ro.observe(bar);
     }

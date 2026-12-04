@@ -287,7 +287,9 @@ test.describe('r10b 主程式與畫面', () => {
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
-    await expect(panel.locator('.preview-review-title')).toContainText('有 1 段可能漏字');
+    // PR-3 M4：左欄標題改為不含計數的短句，計數只留右欄待確認清單
+    await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
+    await expect(page.locator('#railReviewCount')).toContainText('共 1 處');
     await expect(panel.locator('.preview-review-item')).toHaveCount(1);
     await expect(panel.locator('.preview-review-item')).toContainText('這段一直重複同一句話或同一個詞，已自動截掉，可能漏字');
     const box = await panel.locator('.preview-review-item').boundingBox();
