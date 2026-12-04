@@ -514,6 +514,9 @@
   .log-warn { color: var(--warn); }
   .log-err { color: var(--err); }
   .log-info { color: #7aa2f7; }
+  /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
+  .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+  .log-toolbar-note { font-size: 0.72rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
     display: none;
@@ -2044,6 +2047,12 @@
       <span id="memBarLabel">JS 堆積</span>
       <div class="mem-bar-track"><div class="mem-bar-fill" id="memBarFill" style="width:0%"></div></div>
       <span id="memBarPct" style="min-width:2.5rem;text-align:right;">—</span>
+    </div>
+    <!-- PR-3 M7：處理紀錄匯出（僅本機下載、不會上傳）＋展開／收合 -->
+    <div class="log-toolbar">
+      <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
+      <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
+      <span class="log-toolbar-note">匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳</span>
     </div>
     <div class="log-box" id="logBox"></div>
   </div>
@@ -4941,6 +4950,54 @@ function resetEta() {
   if (progEta) progEta.classList.remove('show');
 }
 
+/** PR-3 M7：處理紀錄累積（上限 5,000 行，滾動丟棄最舊行）。
+ *  顯示層（#logBox）仍每檔清空，見 runInference；陣列跨檔累積、每檔開頭加分隔線。 */
+const LOG_MAX_LINES = 5000;
+const logLines = []; // { ts, type, msg }
+function logLinePush(ts, type, msg) {
+  logLines.push({ ts, type, msg });
+  if (logLines.length > LOG_MAX_LINES) logLines.splice(0, logLines.length - LOG_MAX_LINES);
+  const btn = document.getElementById('btnExportLog');
+  if (btn) btn.disabled = false;
+}
+function logLinesClear() {
+  logLines.length = 0;
+  const btn = document.getElementById('btnExportLog');
+  if (btn) btn.disabled = true;
+}
+
+/** PR-3 M7：匯出處理紀錄為 .txt（檔頭＋逐行＋頁尾），複用詞典匯出的 Blob 臨時連結模式。 */
+function exportLog() {
+  if (!logLines.length) { showToast('目前沒有處理紀錄可匯出'); return; }
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const modelBtn = document.querySelector('.model-btn.active');
+  const model = modelBtn ? modelBtn.textContent.trim() : '—';
+  const fmt = (document.getElementById('outFormat')?.value || 'srt').toUpperCase();
+  const files = batchQueue.map((i) => `  - ${i.file.name}（${i.status}）`).join('\n') || '  （無）';
+  const head = [
+    'Whisper-srt-convertor-beta 處理紀錄',
+    `匯出時間：${now.toLocaleString('zh-TW')}`,
+    `瀏覽器：${navigator.userAgent}`,
+    `模型：${model}／輸出格式：${fmt}`,
+    '檔案：',
+    files,
+    '',
+  ].join('\n');
+  const body = logLines.map((l) => `[${l.ts}]${l.type ? ` [${l.type}]` : ''} ${l.msg}`).join('\n');
+  const foot = `\n\n── 共 ${logLines.length} 行，匯出於 ${now.toLocaleString('zh-TW')} ──\n`;
+  const blob = new Blob([head + body + foot], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `whisper-log-${stamp}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000); // 大檔留 10 秒，比詞典匯出的 2 秒寬鬆
+}
+
 function log(msg, type = '') {
   const progArea = document.getElementById('progArea');
   // 【邏輯修復】：移除靜默丟棄邏輯；若 progArea 隱藏仍記錄日誌，
@@ -4960,6 +5017,7 @@ function log(msg, type = '') {
   line.appendChild(msgSpan);
   logBox.appendChild(line);
   logBox.scrollTop = logBox.scrollHeight;
+  logLinePush(ts, type, msg); // PR-3 M7：同步累積到可匯出的陣列
 }
 
 async function checkModelExistsInFolder(relativePath) {
@@ -7831,6 +7889,7 @@ startBtn.addEventListener('click', async () => {
   renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
   logBox.innerHTML = '';
   logBox.classList.remove('show');
+  logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
   { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
   runPreflight();          // r10d：開工前檢查（只提醒、不擋）
@@ -7856,6 +7915,7 @@ startBtn.addEventListener('click', async () => {
     if (pendingItems.length > 1) {
       document.getElementById('btnTxt').textContent = `批次辨識中 ${idx}/${pendingItems.length}`;
       logBox.innerHTML = '';
+      logLinePush(new Date().toTimeString().slice(0, 8), '', `── 檔案：${item.file.name} ──`); // PR-3 M7：批次檔間分隔線
     }
 
     // 斷點續傳：檢查是否有此檔案的恢復資訊
@@ -9455,6 +9515,14 @@ function pr3Init() {
     ['postPanel', 'audioEnhancePanel'].forEach((id) => {
       document.getElementById(id)?.classList.toggle('open', open);
     });
+  });
+  // M7：匯出處理紀錄、展開／收合紀錄
+  document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+  document.getElementById('btnToggleLog')?.addEventListener('click', () => {
+    const area = document.getElementById('progArea');
+    const btn = document.getElementById('btnToggleLog');
+    const expanded = area?.classList.toggle('log-expanded');
+    if (btn) btn.textContent = expanded ? '收合紀錄' : '展開紀錄';
   });
   // M1：動態底部留白——量測操作列實際高度寫入 --actionbar-h（＋16px 安全間距）；
   //   ResizeObserver 不支援時退回 CSS 預設 10rem（原行為），手機 :has() 規則仍作退路。
