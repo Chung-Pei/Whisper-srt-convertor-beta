@@ -1663,6 +1663,9 @@
   .editor-row--flash { outline: 2px solid var(--accent); outline-offset: -2px; background: rgba(0, 229, 160, 0.08); }
   @media (min-width: 1024px) {
     .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; }
+    /* PR-4 M6：1024–1279px 右欄縮為 320px，左欄 592→632px（編輯器文字欄變寬）；
+       放寬 .wrap 上限在此寬度無效（被 body padding 卡住），≥1280px 維持 360px */
+    @media (max-width: 1279px) { .wrap { grid-template-columns: minmax(0, 1fr) 320px; } }
     .wrap > * { grid-column: 1; min-width: 0; }
     .wrap > header, .wrap > .theme-toggle-row, .wrap > #actionBar { grid-column: 1 / -1; }
     #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px; }
@@ -2082,7 +2085,11 @@
   <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
   <div class="stage-note" id="stageSettingsNote">
     <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
-    <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+    <span>
+      <button class="btn-diag" id="btnJumpEditor" type="button">前往編輯器 ↓</button>
+      <button class="btn-diag" id="btnJumpReview" type="button">前往待確認清單 ↓</button>
+      <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+    </span>
   </div>
 
   <div class="preflight" id="preflight" data-state="hidden" role="status" aria-live="polite">
@@ -5080,6 +5087,9 @@ function syncStage() {
   //   辨識中（isRunning）一律不收合；加檔後（有 pending）恢復完整操作列，否則
   //   「重新加入檔案再辨識」會點不到開始鍵（R-03 回歸）。
   if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && pendingCount === 0 && !_runWasCancelled);
+  // PR-4 M6：跳轉連結誠實化——批次模式沒有編輯器，隱藏「前往編輯器」
+  const jumpEditor = document.getElementById('btnJumpEditor');
+  if (jumpEditor) jumpEditor.hidden = !(_rail.editorActive && _editorChunks.length);
   if (stage !== _pr3Stage) {
     const prev = _pr3Stage;
     _pr3Stage = stage;
@@ -10614,6 +10624,17 @@ function pr3Init() {
     if (startBtn) startBtn.focus();
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
+  // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）
+  document.getElementById('btnJumpEditor')?.addEventListener('click', () => {
+    const toolbar = document.getElementById('editorToolbar');
+    toolbar?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
+  });
+  document.getElementById('btnJumpReview')?.addEventListener('click', () => {
+    const cell = document.getElementById('railReviewCell');
+    cell?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    cell?.querySelector('button, [tabindex]')?.focus({ preventScroll: true });
+  });
   document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
     const open = document.body.classList.toggle('stage-settings-open');
     const btn = document.getElementById('btnStageSettingsToggle');
