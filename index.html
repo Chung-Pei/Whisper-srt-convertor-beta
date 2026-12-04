@@ -1114,6 +1114,16 @@
   .preview-slider-row .preview-slider-val { flex-shrink: 0; min-width: 3em; text-align: right; color: var(--text); }
   /* PR-3 M8：顏色選擇器 */
   .preview-slider-row input[type="color"] { flex: 0 0 auto; width: 44px; height: 28px; padding: 2px; border: 1px solid var(--border2); border-radius: 6px; background: var(--panel2); cursor: pointer; }
+  /* PR-3 M10/M11：燒入影片說明卡＋錄製 */
+  .burnin-card { margin-top: 0.75rem; padding: 0.75rem; background: var(--panel2); border: 1px solid var(--border2); border-radius: var(--radius); font-size: 0.78rem; line-height: 1.6; color: var(--muted); }
+  .burnin-title { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 0.35rem; }
+  .burnin-card p { margin: 0.35rem 0; }
+  .burnin-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+  .burnin-cmd { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.6rem; overflow-x: auto; margin: 0.5rem 0; }
+  .burnin-cmd code { font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem; color: var(--text); white-space: nowrap; }
+  .burnin-record { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+  .burnin-record-note { font-size: 0.72rem; }
+  .burnin-record-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .preview-format-notice {
     display: none;
     background: rgba(245,197,66,0.08);
@@ -4710,6 +4720,8 @@ function railRenderExport() {
       else mkNote('請點各檔案旁的 ⬇ 下載按鈕。');
     }
   }
+  // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
+  mkNote('🎬 燒入影片：開啟檔案預覽，見「把字幕燒進影片」說明卡（桌面 ffmpeg 最快、畫質最好）。');
 }
 
 /** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
@@ -5446,6 +5458,195 @@ function getPreviewFormatNotice(fmt) {
   return { show: true, text: `⚠ 目前匯出格式為 ${label}，不支援樣式資訊，字級、位置與顏色調整僅供預覽，不會寫入匯出檔案。` };
 }
 
+// ══════════════════════════════════════════════════════════════════════
+//  PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 Canvas 短片錄製）
+// ══════════════════════════════════════════════════════════════════════
+function burninBaseName(fileName) { return (fileName || 'output').replace(/\.[^.]+$/, '') || 'output'; }
+function burninAssName(item) { return burninBaseName(item.file.name) + '.ass'; }
+function burninOutName(item, ext) { return burninBaseName(item.file.name) + '_含字幕.' + ext; }
+/** ffmpeg 指令：-i 與輸出檔名用雙引號包住（中文／空白安全）；subtitles 篩選器內的 ASS
+ *  檔名再用單引號包住，內含單引號時以 \' 跳脫（ffmpeg 篩選器語法）。 */
+function burninFfmpegCmd(item) {
+  const ass = burninAssName(item).replace(/'/g, `\\'`);
+  return `ffmpeg -i "${item.file.name}" -vf "subtitles='${ass}'" -c:a copy "${burninOutName(item, 'mp4')}"`;
+}
+/** Tier 0：下載 ASS（用目前預覽樣式，所見即所得；不動 item.dlUrl）。 */
+function downloadAssForItem(item) {
+  syncPreviewStyle(item);
+  const content = chunksToAss(item.chunks, previewStyleOpts());
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = burninAssName(item);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function burninDuration(item, mediaEl) {
+  if (mediaEl && isFinite(mediaEl.duration) && mediaEl.duration > 0) return mediaEl.duration;
+  const chunks = item.chunks || [];
+  if (chunks.length) { const last = chunks[chunks.length - 1]; const e = last.timestamp?.[1] ?? last.end; if (e > 0) return e; }
+  return 0;
+}
+/** Tier 1 閘門：桌機 ≤10 分鐘、手機 ≤2 分鐘；不支援 MediaRecorder/captureStream 時不給假按鈕。 */
+function burninRecordGate(item, mediaEl) {
+  if (typeof MediaRecorder === 'undefined'
+    || !('captureStream' in HTMLCanvasElement.prototype)
+    || !('captureStream' in HTMLMediaElement.prototype)) {
+    return { ok: false, reason: '此瀏覽器不支援錄製，請用上方 ffmpeg 指令燒入。' };
+  }
+  const dur = burninDuration(item, mediaEl);
+  if (!(dur > 0)) return { ok: false, reason: '無法取得影片長度，請用上方 ffmpeg 指令燒入。' };
+  const isMobile = window.matchMedia('(max-width: 767px)').matches;
+  const cap = isMobile ? 120 : 600;
+  if (dur > cap) return { ok: false, reason: `此檔案較長（約 ${plainDuration(dur)}），請用上方 ffmpeg 指令燒入（畫質最好）。` };
+  return { ok: true, dur };
+}
+
+let _burninRec = null; // 進行中的錄製狀態（同一時間只允許一筆）
+
+function burninPickMime() {
+  const cands = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  for (const m of cands) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (_) {} }
+  return '';
+}
+/** 依 canvas 寬度把一行字幕折成多行（逐字量測；中日韓逐字、英文不斷字為次要考量）。 */
+function burninWrapText(ctx, text, maxW) {
+  const lines = [];
+  let cur = '';
+  for (const ch of text) {
+    const t = cur + ch;
+    if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = ch; }
+    else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+async function burninStartRecording(item, panel) {
+  if (_burninRec) return;
+  const mediaEl = panel.querySelector('.preview-media-el');
+  const recBtn = panel.querySelector('.burnin-record-btn');
+  const recNote = panel.querySelector('.burnin-record-note');
+  if (!mediaEl || !recBtn) return;
+  const gate = burninRecordGate(item, mediaEl);
+  if (!gate.ok) { showToast(gate.reason); return; }
+  const mime = burninPickMime();
+  const ext = /mp4/.test(mime) ? 'mp4' : 'webm';
+  const filename = burninOutName(item, ext);
+  const canvas = document.createElement('canvas');
+  canvas.width = mediaEl.videoWidth || 1280;
+  canvas.height = mediaEl.videoHeight || 720;
+  const ctx = canvas.getContext('2d');
+  const stream = new MediaStream();
+  try {
+    canvas.captureStream(30).getVideoTracks().forEach((t) => stream.addTrack(t));
+    mediaEl.captureStream().getAudioTracks().forEach((t) => stream.addTrack(t));
+  } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
+  // 有輸出資料夾時串流寫檔，否則走記憶體 Blob（短片才允許，見閘門）
+  let writer = null, writeChain = Promise.resolve();
+  if (outFolderHandle) {
+    try {
+      const fh = await outFolderHandle.getFileHandle(filename, { create: true });
+      writer = await fh.createWritable();
+    } catch (err) { log('⚠️ 錄製無法寫入輸出資料夾，改走記憶體下載：' + err.message, 'warn'); writer = null; }
+  }
+  const chunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 });
+  } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
+  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
+  recorder.ondataavailable = (e) => {
+    if (!e.data || !e.data.size) return;
+    if (rec.writer) writeChain = writeChain.then(() => rec.writer.write(e.data)).catch(() => {});
+    else rec.chunks.push(e.data);
+  };
+  recorder.onstop = () => burninFinishRecording(rec, writeChain);
+  // 畫面迴圈：每幀畫影片＋目前字幕（沿用預覽字級／位置／顏色）
+  const draw = () => {
+    if (_burninRec !== rec) return;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (mediaEl.videoWidth) { try { ctx.drawImage(mediaEl, 0, 0, canvas.width, canvas.height); } catch (_) {} }
+    const text = findActiveChunkText(item.chunks, mediaEl.currentTime);
+    if (text) {
+      const scale = canvas.width / (mediaEl.clientWidth || canvas.width);
+      const px = Math.max(12, Math.round((item.previewFontSize || PREVIEW_DEFAULT_FONTSIZE) * scale));
+      ctx.font = `600 ${px}px "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const lines = burninWrapText(ctx, text, canvas.width * 0.92);
+      const bottomPct = getPreviewBottomPct(item.previewPos ?? PREVIEW_DEFAULT_POS);
+      const y = canvas.height * (1 - bottomPct / 100) - Math.max(8, px * 0.2);
+      ctx.lineWidth = Math.max(2, px / 8);
+      ctx.strokeStyle = '#000';
+      ctx.fillStyle = item.previewColor || PREVIEW_DEFAULT_COLOR;
+      lines.forEach((ln, k) => {
+        const ly = y - (lines.length - 1 - k) * px * 1.35;
+        ctx.strokeText(ln, canvas.width / 2, ly);
+        ctx.fillText(ln, canvas.width / 2, ly);
+      });
+    }
+    rec.raf = requestAnimationFrame(draw);
+  };
+  const onTime = () => {
+    if (_burninRec !== rec) return;
+    recBtn.textContent = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+  };
+  const onEnded = () => burninStopRecording();
+  rec.onTime = onTime; rec.onEnded = onEnded;
+  mediaEl.addEventListener('timeupdate', onTime);
+  mediaEl.addEventListener('ended', onEnded);
+  await acquireWakeLock();
+  try { mediaEl.currentTime = 0; await mediaEl.play(); } catch (_) {}
+  try { recorder.start(500); } catch (err) {
+    mediaEl.removeEventListener('timeupdate', onTime);
+    mediaEl.removeEventListener('ended', onEnded);
+    _burninRec = null;
+    showToast('錄製啟動失敗：' + err.message);
+    return;
+  }
+  recBtn.textContent = '⏹ 停止錄製';
+  if (recNote) recNote.textContent = '錄製中：進度＝播放進度，播完自動停止。';
+  log(`🎬 開始錄製含字幕影片：${filename}`, 'info');
+  draw();
+}
+
+function burninStopRecording() {
+  const rec = _burninRec;
+  if (!rec) return;
+  _burninRec = null;
+  cancelAnimationFrame(rec.raf);
+  rec.mediaEl.removeEventListener('timeupdate', rec.onTime);
+  rec.mediaEl.removeEventListener('ended', rec.onEnded);
+  try { rec.mediaEl.pause(); } catch (_) {}
+  releaseWakeLock();
+  if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch (_) {} }
+}
+
+async function burninFinishRecording(rec, writeChain) {
+  try {
+    if (rec.writer) {
+      await writeChain;
+      await rec.writer.close();
+      log(`✓ 已錄製含字幕影片：${outFolderHandle.name}/${rec.filename}（記得檢查聲音是否正常）`, 'ok');
+    } else {
+      const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = rec.filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      log(`✓ 已錄製含字幕影片：${rec.filename}（記得檢查聲音是否正常）`, 'ok');
+    }
+  } catch (err) {
+    log('⚠️ 錄製完成但儲存失敗：' + err.message, 'warn');
+    showToast('錄製完成但儲存失敗：' + err.message);
+  }
+  rec.recBtn.textContent = '● 錄製含字幕影片（短片專用）';
+  if (rec.recNote) rec.recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。`;
+}
+
 function togglePreviewPanel(id) {
   const item = batchQueue.find(i => i.id === id);
   if (!item) return;
@@ -5513,6 +5714,22 @@ function buildPreviewPanel(item) {
       <span class="preview-slider-val preview-color-val">${(item.previewColor || PREVIEW_DEFAULT_COLOR).toUpperCase()}</span>
     </div>
     <div class="preview-format-notice"></div>
+    ${isVideo ? `
+    <!-- PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 短片錄製；僅影片面板） -->
+    <div class="burnin-card">
+      <div class="burnin-title">🎬 把字幕燒進影片</div>
+      <p>瀏覽器不能直接改寫影片檔：先下載 ASS 字幕，再用桌面 ffmpeg 一行指令燒入（畫質最好、長片也行）。</p>
+      <div class="burnin-actions">
+        <button type="button" class="btn-sm burnin-ass-btn">⬇ 下載 ASS 字幕</button>
+        <button type="button" class="btn-sm burnin-copy-btn">📋 複製 ffmpeg 指令</button>
+      </div>
+      <div class="burnin-cmd"><code class="burnin-cmd-text"></code></div>
+      <p>沒有 ffmpeg？把 ASS 拖進 HandBrake、Shotcut 或 CapCut 也能燒入。</p>
+      <div class="burnin-record">
+        <button type="button" class="btn-sm burnin-record-btn">● 錄製含字幕影片（短片專用）</button>
+        <span class="burnin-record-note"></span>
+      </div>
+    </div>` : ''}
   `;
   // r10b：待確認清單（點一下跳到該時間播放）
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
@@ -5614,6 +5831,33 @@ function bindPreviewPanelEvents(item, panel) {
     railRenderPreview();
   });
   colorPicker.addEventListener('change', () => regenerateItemOutput(item));
+
+  // PR-3 M10/M11：燒入卡（僅影片面板有此區塊）
+  const assBtn = panel.querySelector('.burnin-ass-btn');
+  if (assBtn) {
+    const cmdEl = panel.querySelector('.burnin-cmd-text');
+    if (cmdEl) cmdEl.textContent = burninFfmpegCmd(item);
+    assBtn.addEventListener('click', () => downloadAssForItem(item));
+    panel.querySelector('.burnin-copy-btn')?.addEventListener('click', async () => {
+      const ok = await copyText(burninFfmpegCmd(item));
+      showToast(ok ? '已複製 ffmpeg 指令，貼到終端機執行即可' : '複製失敗，請手動選取指令複製');
+    });
+    const recBtn = panel.querySelector('.burnin-record-btn');
+    const recNote = panel.querySelector('.burnin-record-note');
+    if (recBtn) {
+      const gate = burninRecordGate(item, mediaEl);
+      if (!gate.ok) {
+        recBtn.disabled = true;
+        if (recNote) recNote.textContent = gate.reason;
+      } else if (recNote) {
+        recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(gate.dur)}，錄完請檢查聲音。`;
+      }
+      recBtn.addEventListener('click', () => {
+        if (_burninRec) burninStopRecording();
+        else burninStartRecording(item, panel);
+      });
+    }
+  }
 
   const outFormatEl = document.getElementById('outFormat');
   const noticeHandler = () => updatePreviewNotice(noticeEl);
