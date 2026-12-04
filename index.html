@@ -103,6 +103,8 @@
   }
   .theme-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
 
+  html { scroll-padding-bottom: 10rem; }
+
   body {
     background: var(--bg);
     color: var(--text);
@@ -111,7 +113,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 3rem 1.5rem 5rem;
+    padding: 1.5rem 1.5rem 10rem;
   }
 
   body::before {
@@ -130,8 +132,11 @@
     width: 100%;
     max-width: 660px;
   }
+  @media (min-width: 768px) { .wrap { max-width: 880px; } }
+  @media (min-width: 1024px) { .wrap { max-width: 1200px; } }
+  @media (min-width: 1440px) { .wrap { max-width: 1360px; } }
 
-  header { margin-bottom: 3rem; }
+  header { margin-bottom: 1.5rem; }
 
   .badge-offline {
     display: inline-flex;
@@ -160,7 +165,7 @@
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
   h1 {
-    font-size: 2.4rem;
+    font-size: 1.75rem;
     font-weight: 800;
     letter-spacing: -0.04em;
     line-height: 1.1;
@@ -867,6 +872,41 @@
   .pause-note.show { display: block; }
   .btn-cancel:hover { background: rgba(255,90,90,0.08); }
 
+  /* ── PR-1：sticky 底部操作列 ── */
+  .sticky-action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    margin-top: 1rem;
+    background: var(--panel);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.25);
+  }
+  .sticky-action-bar .btn-main { flex: 1 1 100%; min-height: 44px; margin-bottom: 0; }
+  .sticky-action-bar .btn-pause,
+  .sticky-action-bar .btn-cancel { flex: 1 1 auto; min-width: 44px; min-height: 44px; margin-bottom: 0; }
+  .sticky-action-bar .pause-note { flex: 1 1 100%; margin: 0; }
+  .sticky-action-bar .prog-pct { flex: 0 0 auto; margin-left: auto; min-height: 44px; display: flex; align-items: center; font-size: 0.85rem; }
+  @media (min-width: 768px) {
+    .sticky-action-bar { flex-wrap: nowrap; }
+    .sticky-action-bar .btn-main { flex: 1 1 auto; }
+    .sticky-action-bar .pause-note { flex: 0 1 auto; }
+  }
+  /* PR-1 補：手機上辨識中／已暫停時操作列會長高（實測：執行中 238px、已暫停 311px），
+     底部留白要跟著長，否則最後一行會被列蓋住。:has() 不支援時退回 10rem（原行為）。 */
+  @media (max-width: 767px) {
+    body:has(.btn-pause.show) { padding-bottom: 15rem; }
+    html:has(.btn-pause.show) { scroll-padding-bottom: 15rem; }
+    body:has(.pause-note.show) { padding-bottom: 20rem; }
+    html:has(.pause-note.show) { scroll-padding-bottom: 20rem; }
+  }
+
   .batch-queue {
     background: var(--panel);
     border: 1px solid var(--border2);
@@ -981,7 +1021,7 @@
   .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 40px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .preview-review-item:hover, .preview-review-item:focus-visible { background: rgba(250, 204, 21, 0.2); }
   .preview-review-time { font-family: 'IBM Plex Mono', monospace; font-weight: 600; white-space: nowrap; }
-  .preview-overlay.needs-check::after { content: '此段可能漏字，建議重聽'; display: block; margin: 0.3em auto 0; width: fit-content; padding: 0.1em 0.5em; font-size: 0.6em; border-radius: 4px; background: rgba(250, 204, 21, 0.9); color: #222; text-shadow: none; }
+  .preview-overlay.needs-check::after { content: '此段可能漏字，建議重聽'; display: block; margin: 0.3em auto 0; width: fit-content; padding: 0.1em 0.5em; font-size: max(12px, 0.6em); border-radius: 4px; background: rgba(250, 204, 21, 0.9); color: #222; text-shadow: none; }
   .preview-overlay {
     position: absolute;
     left: 4%;
@@ -1412,6 +1452,24 @@
   }
   .mem-bar-fill.warn  { background: var(--warn); }
   .mem-bar-fill.danger { background: var(--err); }
+
+  /* ── PR-1：無障礙與小字 ── */
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .theme-toggle-btn, .badge-offline, .section-title, .post-panel-title, .audio-enhance-title,
+  .post-panel-chevron, .audio-enhance-chevron, .post-section-label, .prog-eta, .stat-lbl { font-size: 0.75rem; }
+  .mini-help > summary, .param-group label, .dict-table th { font-size: 0.75rem; }
+  /* PR-1 小字補丁：其餘低於 12px 的 class 全數補到 0.75rem（12px），單一規則、便於整段回退 */
+  .btn-sm, .model-cache-status, .opt-group label, .out-path-display,
+  .editor-toolbar, .editor-btn, .editor-ts,
+  .file-protocol-card .fp-affected, .fp-btn-dismiss, .fp-note,
+  .batch-queue-title, .batch-count, .batch-item-size, .batch-item-status, .batch-item-preview-btn,
+  .preview-slider-row, .preview-format-notice, .post-toggle-desc,
+  .dict-table, .dict-table td input, .dict-add-row input,
+  .post-badge, .btn-resume, .btn-resume-dismiss, .fuzzy-badge, .mem-bar-wrap { font-size: 0.75rem; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    .badge-offline::before, .spinner { animation: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -1495,8 +1553,8 @@
   </div>
 
   <div class="model-folder-panel">
-    <div style="font-size:0.72rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.7rem;">
-      📁 模型快取資料夾 <span style="color:#444;font-size:0.68rem;">— 優先讀取，若找不到再使用 IndexedDB</span>
+    <div style="font-size:0.75rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.7rem;">
+      📁 模型快取資料夾 <span style="color:#444;font-size:0.75rem;">— 優先讀取，若找不到再使用 IndexedDB</span>
     </div>
     <div class="folder-row">
       <div class="folder-path-display" id="modelFolderPath">未指定（使用瀏覽器 IndexedDB）</div>
@@ -1512,7 +1570,7 @@
   <div class="resume-banner" id="resumeBanner">
     <div class="resume-banner-text">
       <strong>⚡ 偵測到未完成的辨識任務</strong><br>
-      <span id="resumeInfo" style="font-size:0.72rem;opacity:0.85;"></span>
+      <span id="resumeInfo" style="font-size:0.75rem;opacity:0.85;"></span>
     </div>
     <div class="resume-banner-actions">
       <button class="btn-resume" id="btnResume">恢復任務</button>
@@ -1611,12 +1669,12 @@
   <div class="opt-group" style="margin-top:0.75rem;">
     <label style="display:flex;align-items:center;gap:0.5rem;">
       初始提示詞 <span class="fuzzy-badge">initial prompt</span>
-      <span style="font-size:0.7rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-weight:400;">選填</span>
+      <span style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-weight:400;">選填</span>
     </label>
     <textarea id="initialPrompt" rows="2"
       placeholder="例如：今天講 MHC、T 細胞活化、細胞激素（可留空）"
       style="width:100%;resize:vertical;min-height:3rem;max-height:8rem;padding:0.55rem 0.75rem;background:var(--panel2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-size:0.78rem;font-family:'IBM Plex Mono',monospace;line-height:1.5;"></textarea>
-    <div id="promptHelp" style="font-size:0.68rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:0.3rem;">
+    <div id="promptHelp" style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:0.3rem;">
       寫幾個這堂課會講到的詞，辨識會更準。
       <details id="promptHelpMore" class="mini-help">
         <summary aria-label="提示詞的更多說明">？</summary>
@@ -1812,7 +1870,7 @@
           <input type="text" id="dictAddEn" placeholder="English Term">
           <button class="btn-sm" id="btnDictAdd">＋</button>
         </div>
-        <div style="font-size:0.65rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:0.4rem;opacity:0.7;">
+        <div style="font-size:0.75rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:0.4rem;opacity:0.7;">
           ℹ 原始字欄可用 | 分隔多個別字／Whisper 誤辨字，均對應同一術語
         </div>
       </div>
@@ -1826,14 +1884,16 @@
     <button class="btn-diag" id="btnPreflightOk" type="button">知道了</button>
   </div>
 
-  <button class="btn-main" id="startBtn" disabled>
-    <div class="spinner" id="spinner"></div>
-    <span id="btnTxt">▶ 開始辨識</span>
-  </button>
-
-  <button class="btn-pause" id="pauseBtn" type="button">⏸ 暫停</button>
-  <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
-  <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
+  <div class="sticky-action-bar" id="actionBar" role="group" aria-label="辨識操作">
+    <button class="btn-main" id="startBtn" disabled>
+      <div class="spinner" id="spinner"></div>
+      <span id="btnTxt">▶ 開始辨識</span>
+    </button>
+    <button class="btn-pause" id="pauseBtn" type="button">⏸ 暫停</button>
+    <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
+    <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
+    <span class="prog-pct" id="progPct">0%</span>
+  </div>
 
   <div class="batch-summary" id="batchSummary">
     <div class="batch-summary-title">批次辨識完成</div>
@@ -1846,7 +1906,6 @@
   <div class="prog-area" id="progArea">
     <div class="prog-header">
       <span class="prog-label" id="progLabel">準備中...</span>
-      <span class="prog-pct" id="progPct">0%</span>
     </div>
     <div class="prog-track">
       <div class="prog-fill indeterminate" id="progFill"></div>

@@ -230,6 +230,13 @@ npm run test:functional           # 離線功能測試（需先 npm run build）
 └── CHANGELOG_v22.md      # v22 系列逐輪稽核紀錄
 ```
 
+## 🖥 版面斷點（PR-1）
+
+- 單欄 mobile-first：`<768px` 內容寬 660px；`>=768px` 880px；`>=1024px` 1200px；`>=1440px` 1360px。
+- 底部 sticky 操作列常駐：開始辨識、暫停、取消、進度百分比。
+- PWA `manifest.json` 的 `orientation` 為 `any`，已安裝視窗拉寬、拉窄會自動切換，不需重載。
+- 驗收視窗：375 / 768 / 1024 / 1440，另加 1366x768 搭配 Windows 125% 縮放。
+
 ---
 
 ## 📜 授權
