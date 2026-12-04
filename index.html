@@ -457,6 +457,18 @@
 
   .prog-label { font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
   .prog-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
+  /* PR-3 M12：進度區右側 %（與 sticky 列一致）＋階段晶片（手機只顯示目前階段） */
+  .prog-area-pct { font-size: 0.78rem; font-weight: 600; color: var(--accent); font-family: 'IBM Plex Mono', monospace; }
+  .prog-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0 0.75rem; }
+  .prog-chip { font-size: 0.68rem; font-family: 'IBM Plex Mono', monospace; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); border-radius: 99px; padding: 0.2rem 0.55rem; white-space: nowrap; }
+  .prog-chip.done { color: var(--accent); border-color: var(--accent); }
+  .prog-chip.current { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  @media (max-width: 767px) {
+    .prog-chip { display: none; }
+    .prog-chip.current { display: inline-block; }
+  }
+  body[data-stage="prep"] .prog-chips,
+  body[data-stage="review"] .prog-chips { display: none !important; }
 
   .prog-eta {
     display: none;
@@ -469,7 +481,7 @@
   .prog-eta.show { display: flex; }
 
   .prog-track {
-    height: 3px;
+    height: 9px; /* PR-3 M12：3px → 9px，看得見的進度條 */
     background: var(--panel2);
     border-radius: 99px;
     overflow: hidden;
@@ -2046,7 +2058,10 @@
   <div class="prog-area" id="progArea">
     <div class="prog-header">
       <span class="prog-label" id="progLabel">準備中...</span>
+      <span class="prog-area-pct" id="progAreaPct">0%</span>
     </div>
+    <!-- PR-3 M12：階段晶片（模型載入→人聲分離→解碼→VAD→辨識→後處理→完成；手機只顯示目前階段） -->
+    <div class="prog-chips" id="progChips" aria-hidden="true"></div>
     <div class="prog-track">
       <div class="prog-fill indeterminate" id="progFill"></div>
     </div>
@@ -2665,7 +2680,7 @@ function estimateRemaining(samples, remainingAudioSec, windowN) {
   for (const x of recent) { a += x.audioSec; m += x.ms; }
   if (a <= 0) return null;
   const spa = m / 1000 / a;
-  return { remainSec: Math.max(0, remainingAudioSec) * spa, secPerAudioSec: spa };
+  return { remainSec: Math.max(0, remainingAudioSec) * spa, secPerAudioSec: spa, n: s.length }; // PR-3 M12：回傳樣本數，供 updateEta 判斷速度是否可信
 }
 
 /** 白話時間：「約 12 分鐘」「不到 1 分鐘」「約 1 小時 20 分」 */
@@ -4920,11 +4935,60 @@ let _inferStart   = 0;
 // 後，舊版直接讀取全域值的寫法殘留、忘記一併移除。經 no-unused-vars 靜態分析＋人工追蹤全部
 // 讀寫點確認零讀取後移除；_inferStart 因仍被 updateEta() 讀取而保留。
 
+/** PR-3 M12：依進度文字關鍵字＋% 區間推導目前階段（晶片用）。階段：0 載入、1 人聲分離、2 解碼、3 VAD、4 辨識、5 後處理、6 完成。 */
+const PROG_STAGES = ['模型載入', '人聲分離', '解碼', 'VAD', '辨識', '後處理', '完成'];
+function progStageFromLabel(label, pct) {
+  const t = String(label || '');
+  if (/完成/.test(t)) return 6;
+  if (/人聲分離/.test(t)) return 1;
+  if (/解碼/.test(t)) return 2;
+  if (/說話段落|VAD/.test(t)) return 3;
+  if (/辨識中/.test(t)) return 4;
+  if (/說話者分割|後處理/.test(t)) return 5;
+  if (/模型|載入|下載/.test(t)) return 0;
+  if (pct >= 96) return 5;
+  if (pct >= 60) return 4;
+  if (pct >= 58) return 3;
+  if (pct >= 50) return 2;
+  return 0;
+}
+function renderProgChips(current) {
+  const wrap = document.getElementById('progChips');
+  if (!wrap) return;
+  if (!wrap.children.length) {
+    PROG_STAGES.forEach((name, i) => {
+      const s = document.createElement('span');
+      s.className = 'prog-chip';
+      s.dataset.stage = String(i);
+      s.textContent = name;
+      wrap.appendChild(s);
+    });
+  }
+  Array.from(wrap.children).forEach((chip, i) => {
+    chip.classList.toggle('done', i < current);
+    chip.classList.toggle('current', i === current);
+    chip.textContent = (i < current ? '✓ ' : '') + PROG_STAGES[i];
+  });
+}
+
 function setProgress(pct, label, indet = false) {
   progLabel.textContent = label;
   progPct.textContent   = Math.round(pct) + '%';
+  // PR-3 M12：進度區右側 %（與 sticky 列一致）
+  const areaPct = document.getElementById('progAreaPct');
+  if (areaPct) areaPct.textContent = Math.round(pct) + '%';
   progFill.classList.toggle('indeterminate', indet);
   if (!indet) progFill.style.width = pct + '%';
+  // PR-3 M12：進度軌無障礙（role/aria-valuenow/aria-valuetext）＋階段晶片
+  const track = progFill.parentElement;
+  if (track) {
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(Math.round(pct)));
+    track.setAttribute('aria-valuetext', label);
+  }
+  renderProgChips(progStageFromLabel(label, pct));
   railNoteProgress(pct);   // PR-2：進度文字節流同步到右欄狀態卡（每秒最多一次）
 }
 
@@ -4934,11 +4998,14 @@ function formatEtaSec(s) { return s < 60 ? `${Math.round(s)}s` : `${Math.floor(s
 function updateEta(est) {
   if (!progEta) return;
   if (!est || !(est.remainSec >= 0)) { progEta.classList.remove('show'); return; }
-  const perMin = Math.max(1, Math.round(est.secPerAudioSec * 60));
+  // PR-3 M12：樣本 <3 段時只顯示剩餘時間、不顯示速度（避免暖機期的跳動數字）；
+  //   樣本充足後速度以 5 秒進位顯示，文案改「平均速度」。
+  const n = est.n || 0;
+  const perMin = Math.max(5, Math.round(est.secPerAudioSec * 60 / 5) * 5);
   progEta.classList.add('show');
   progEta.innerHTML =
     `<span>&#x23F1; 剩餘：<strong style="color:var(--text)">${plainDuration(est.remainSec)}</strong></span>` +
-    `<span>速度：每 1 分鐘音訊約 <strong style="color:var(--text)">${perMin} 秒</strong></span>`;
+    (n >= 3 ? `<span>平均速度：每 1 分鐘音訊約 <strong style="color:var(--text)">${perMin} 秒</strong></span>` : '');
 }
 
 /** r10b：一段的量測紀錄（白話＋技術數字），例如「段落 3：30 秒音訊花 8.2 秒（模型讀音訊 1 次、產生 152 個字詞單位）」 */
@@ -6354,7 +6421,7 @@ function runVAD_rms(samples, sampleRate = SR, threshold = RMS_VAD_THRESHOLD) {
 async function runVadForPlan(samples, sampleRate = SR) {
   const uiThreshold = parseFloat(document.getElementById('p_vad_threshold')?.value);
   const sileroThreshold = uiThreshold >= 0.1 && uiThreshold <= 0.9 ? uiThreshold : SILERO_VAD_THRESHOLD;
-  const speechSegs = await runVAD(samples, sampleRate, sileroThreshold, (pct) => setProgress(58, `找出說話段落… ${pct}%`));
+  const speechSegs = await runVAD(samples, sampleRate, sileroThreshold, (pct) => setProgress(58, '找出說話段落…')); // PR-3 M12：修掉內外雙 %（VAD 自身進度不再寫進文字，畫面只留一個 %）
   if (!speechSegs || speechSegs.length === 0) {
     log('⚠ VAD：未偵測到語音段落，降級為全段處理', 'warn');
     return null;
@@ -7274,7 +7341,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
 
       const processedSec = seg.startSec;
       const pct = 60 + Math.min((processedSec / totalAudSec) * 35, 35);
-      setProgress(pct, `辨識中... ${seg.startSec.toFixed(0)}s / ${totalAudSec.toFixed(0)}s`);
+      // PR-3 M12：寫明單位（秒／秒音訊）＋第幾窗，畫面只留一個 %（右側 #progAreaPct 與 sticky 列）
+      setProgress(pct, `辨識中 · 已處理 ${seg.startSec.toFixed(0)} 秒／共 ${totalAudSec.toFixed(0)} 秒音訊 · 第 ${i + 1}／${windows.length} 窗`);
       const remainWork = windows.slice(i).reduce((a, w) => a + (w.endSec - w.startSec), 0);
       updateEta(estimateRemaining(segTimes, remainWork));
 
@@ -7576,7 +7644,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
           : (audio instanceof Float32Array ? audio.slice() : null);
         if (monoForDiar) {
           diarSegments = await runDiarization(monoForDiar, ({ pct }) => {
-            setProgress(96, `說話者分割 ${pct}%...`, false);
+            setProgress(96, '說話者分割中…', false); // PR-3 M12：修掉內外雙 %（畫面只留一個 %）
           });
           if (diarSegments) {
             const speakerCount = new Set(diarSegments.map(s => s.id)).size;
@@ -9340,9 +9408,13 @@ function detectHallucinations(subs, gapThreshold = 3.0, speedThreshold = 12) {
     else if (HALLU_PHRASE_RE.test(text)) reasons.push({ code: 'phrase', text: '像影片常見的套話（例如「謝謝觀看」），可能不是老師說的，建議重聽' });
     else if (chars > 0 && chars <= HALLU_ISOLATED_MAX && gapBefore > gapThreshold && gapAfter > gapThreshold)
       reasons.push({ code: 'isolated', text: '前後都很久沒有字幕，中間冒出一句短字幕，可能是模型自己補的，建議重聽' });
-    // ② 字速異常（字／秒）
-    if (dur > 0 && chars >= 4 && chars / dur > speedThreshold)
-      reasons.push({ code: 'speed', text: `這句字太多、時間太短（每秒 ${Math.round(chars / dur)} 字），可能多出或重複了字，建議重聽` });
+    // ② 字速異常（字／秒）——PR-3 M13/M14：決策 5(a) 完全去數字，原因文字不帶數字；
+    //   分母下限 0.5 秒（resolveChunkEnd 把 end≤start 的 chunk 夾成 0.001 秒，8 字 ÷ 0.001 = 8000
+    //   就是「每秒 8000 字」的來源；分母改 0.5 秒後該句字速 16 仍高於閾值，會被標記，但文字
+    //   不再印出數字）。顯示上限 Math.min(rate, 99) 因 (a) 已無數字可印，視為被去數字取代。
+    const safeDur = Math.max(dur, 0.5);
+    if (dur > 0 && chars >= 4 && chars / safeDur > speedThreshold)
+      reasons.push({ code: 'speed', text: '這句字太多、時間太短，可能多出或重複了字，建議重聽' });
     return reasons.length > 0 ? { ...s, _hallucination: true, _halluReasons: reasons } : s;
   });
 }
