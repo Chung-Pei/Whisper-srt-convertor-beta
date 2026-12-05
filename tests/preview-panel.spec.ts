@@ -122,7 +122,7 @@ test.describe('字幕即時預覽面板', () => {
 
     await outFormat.selectOption('vtt');
     await expect(notice).toHaveClass(/show/);
-    await expect(notice).toContainText('僅垂直位置會寫入匯出檔案');
+    await expect(notice).toContainText('垂直位置與顏色會寫入匯出檔案'); // PR-4 S5
 
     await outFormat.selectOption('srt');
     await expect(notice).toHaveClass(/show/);

@@ -579,33 +579,43 @@
   .result-actions { display: flex; gap: 0.6rem; }
 
   /* ── 字幕編輯器 ── */
+  /* PR-4 M1：工具列改版——身分行（段數／目前段起訖時長／dirty）＋操作列（分組換行，
+     592px／375px 不溢出）；按鈕文字標籤、高 ≥44px。文字色用 color-mix 向 --text
+     靠攏（同右欄作法），深淺主題對比 ≥4.5:1，不動全站 token。 */
   .editor-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     padding: 0.5rem 0.75rem;
     background: var(--panel2);
     border: 1px solid var(--border2);
     border-bottom: none;
     border-radius: var(--radius) var(--radius) 0 0;
     font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.72rem;
-    color: var(--muted);
+    font-size: 0.75rem;
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
+    --editor-warn: color-mix(in srgb, var(--warn) 58%, var(--text));
   }
-  .editor-toolbar-btns { display: flex; gap: 0.4rem; }
+  .editor-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+  .editor-toolbar-ops { margin-top: 0.5rem; }
+  .editor-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
+  .editor-current-info { color: var(--text); font-weight: 600; }
+  /* PR-4 M0：未套用編輯指示（文字＋圓點，不只靠顏色；用 --text 保證對比） */
+  .editor-dirty-note { color: var(--text); font-weight: 700; white-space: nowrap; }
+  .editor-dirty-note[hidden] { display: none; }
   .editor-btn {
     background: var(--panel);
     border: 1px solid var(--border2);
     border-radius: 4px;
-    padding: 3px 9px;
-    font-size: 0.68rem;
+    padding: 0.45rem 0.7rem;
+    min-height: 44px;
+    font-size: 0.78rem;
     font-family: 'IBM Plex Mono', monospace;
-    color: var(--muted);
+    color: var(--text);
     cursor: pointer;
     transition: all 0.15s;
   }
-  .editor-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .editor-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .editor-btn.danger:hover { border-color: var(--err); color: var(--err); }
+  .editor-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .editor-toolbar-ops .editor-btn { flex: 1 1 auto; }
 
   .editor-list {
     max-height: 380px;
@@ -624,21 +634,37 @@
   }
   .editor-row:last-child { border-bottom: none; }
   .editor-row:hover { background: rgba(0,229,160,0.03); }
+  /* 目前段落：左邊框＋底色＋段號（不只靠顏色，身分行同步顯示） */
+  .editor-row--current { background: rgba(0,229,160,0.07); box-shadow: inset 3px 0 0 var(--accent); }
 
+  .editor-meta {
+    display: flex; flex-direction: column; justify-content: center;
+    width: 7.6rem; border-right: 1px solid var(--border);
+    --editor-warn: color-mix(in srgb, var(--warn) 58%, var(--text));
+  }
   .editor-ts {
-    padding: 0.45rem 0.6rem;
+    padding: 0.35rem 0.4rem;
     font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: var(--accent);
     background: transparent;
     border: none;
-    border-right: 1px solid var(--border);
-    width: 13ch;
+    width: 100%;
     text-align: center;
     outline: none;
     min-width: 0;
   }
   .editor-ts:focus { background: rgba(0,229,160,0.06); }
+  .editor-meta-sub {
+    display: flex; flex-wrap: wrap; gap: 0.2rem; align-items: center; justify-content: center;
+    padding: 0 0.3rem 0.35rem; font-size: 0.75rem; text-align: center;
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
+  }
+  .editor-short-label {
+    color: var(--editor-warn); border: 1px solid rgba(250, 204, 21, 0.45);
+    border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
+  }
+  .editor-short-label[hidden] { display: none; }
 
   .editor-text {
     padding: 0.45rem 0.65rem;
@@ -656,15 +682,68 @@
   }
   .editor-text:focus { background: rgba(0,0,0,0.03); }
 
-  .editor-del {
+  .editor-split-wrap { position: relative; display: inline-flex; flex: 1 1 auto; }
+.editor-split-wrap .editor-btn { flex: 1 1 auto; }
+.editor-split-wrap #editorSplitMenuBtn { flex: 0 0 44px; }
+.editor-split-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  display: flex; flex-direction: column; min-width: 180px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px;
+}
+.editor-split-menu[hidden] { display: none; }
+.editor-split-menu button {
+  min-height: 44px; text-align: left; background: none; border: none;
+  color: var(--text); font-size: .82rem; padding: .45rem .7rem;
+  border-radius: 7px; cursor: pointer;
+}
+.editor-split-menu button:hover { background: var(--panel2); }
+.editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; }
+.editor-threshold-sel {
+  min-height: 44px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: .3rem .45rem;
+  font-size: .82rem;
+}
+.editor-automerge-panel {
+  margin-top: .5rem; padding: .6rem .7rem; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--accent);
+  color: var(--text); font-size: .85rem; line-height: 1.6;
+}
+.editor-automerge-panel[hidden] { display: none; }
+.editor-automerge-btns { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .45rem; }
+.editor-search-bar {
+  margin-top: .5rem; padding: .6rem .7rem; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; gap: .45rem; align-items: center;
+  font-size: .82rem; color: var(--text);
+}
+.editor-search-bar[hidden] { display: none; }
+.editor-search-bar input[type="text"] {
+  min-height: 44px; flex: 1 1 140px; min-width: 0;
+  background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: .35rem .55rem;
+  font-size: .85rem;
+}
+.editor-search-count { min-width: 4.5rem; text-align: center; }
+.editor-search-confirm { flex-basis: 100%; line-height: 1.6; }
+.editor-search-confirm[hidden] { display: none; }
+.editor-end-label { display: inline-flex; align-items: center; gap: .3rem; }
+.editor-end-input {
+  width: 13ch; min-height: 44px; text-align: center;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: .3rem .4rem;
+  font-size: .78rem; font-variant-numeric: tabular-nums;
+}
+.editor-del {
     padding: 0 0.55rem;
+    min-width: 44px;
     background: transparent;
     border: none;
     border-left: 1px solid var(--border);
-    color: var(--muted);
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
     cursor: pointer;
     font-size: 0.85rem;
-    opacity: 0.4;
+    opacity: 0.75;
     transition: all 0.15s;
     flex-shrink: 0;
   }
@@ -1576,6 +1655,14 @@
   .rail-status-line strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
   .rail-status-note { color: var(--rail-warn); margin-top: 0.25rem; }
   .rail-review-count { font-size: 0.78rem; color: var(--rail-muted); margin-bottom: 0.5rem; }
+  .rail-review-nav { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+  .rail-review-nav button {
+    flex: 1 1 0; min-height: 44px; padding: 0.45rem 0.6rem;
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 0.78rem; cursor: pointer;
+  }
+  .rail-review-nav button:disabled { opacity: 0.45; cursor: not-allowed; }
   .rail-review-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; min-height: 132px; }
   .rail-review-group { font-size: 0.75rem; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); padding: 0.5rem 0.25rem 0.25rem; overflow-wrap: anywhere; }
   .rail-review-row { display: flex; gap: 0.25rem; align-items: stretch; margin-top: 0.25rem; }
@@ -1607,6 +1694,9 @@
   .editor-row--flash { outline: 2px solid var(--accent); outline-offset: -2px; background: rgba(0, 229, 160, 0.08); }
   @media (min-width: 1024px) {
     .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; }
+    /* PR-4 M6：1024–1279px 右欄縮為 320px，左欄 592→632px（編輯器文字欄變寬）；
+       放寬 .wrap 上限在此寬度無效（被 body padding 卡住），≥1280px 維持 360px */
+    @media (max-width: 1279px) { .wrap { grid-template-columns: minmax(0, 1fr) 320px; } }
     .wrap > * { grid-column: 1; min-width: 0; }
     .wrap > header, .wrap > .theme-toggle-row, .wrap > #actionBar { grid-column: 1 / -1; }
     #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px; }
@@ -2026,7 +2116,11 @@
   <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
   <div class="stage-note" id="stageSettingsNote">
     <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
-    <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+    <span>
+      <button class="btn-diag" id="btnJumpEditor" type="button">前往編輯器 ↓</button>
+      <button class="btn-diag" id="btnJumpReview" type="button">前往待確認清單 ↓</button>
+      <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+    </span>
   </div>
 
   <div class="preflight" id="preflight" data-state="hidden" role="status" aria-live="polite">
@@ -2080,6 +2174,7 @@
     <!-- PR-3 M7：處理紀錄匯出（僅本機下載、不會上傳）＋展開／收合 -->
     <div class="log-toolbar">
       <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
+      <button class="btn-diag" id="btnCopyLog" type="button" disabled>📋 複製紀錄</button>
       <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
       <span class="log-toolbar-note">匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳</span>
     </div>
@@ -2104,12 +2199,77 @@
     <div class="preview-box" id="srtPreview" style="display:none;"></div>
 
     <!-- 字幕編輯器 -->
+    <!-- PR-4 M1：目前段落＋固定工具列（身分行／操作列分組換行） -->
     <div class="editor-toolbar" id="editorToolbar" style="display:none;">
-      <span id="editorSegCount">— 段落</span>
-      <div class="editor-toolbar-btns">
-        <button class="editor-btn" id="editorAddRow">＋ 新增段落</button>
-        <button class="editor-btn" id="editorResetBtn">↺ 還原</button>
+      <div class="editor-toolbar-row">
+        <span id="editorSegCount">— 段落</span>
+        <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
+        <label class="editor-end-label">結束
+          <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
+        </label>
+        <span id="editorDirtyNote" class="editor-dirty-note" hidden>● 有未套用的編輯</span>
+        <div class="editor-toolbar-btns">
+          <button type="button" class="editor-btn" id="editorAddRow">＋ 新增段落</button>
+          <button type="button" class="editor-btn" id="editorResetBtn" title="把所有編輯還原回辨識結果（與「復原上一步」不同）">↺ 還原至辨識結果</button>
+        </div>
       </div>
+      <div class="editor-toolbar-row editor-toolbar-ops">
+        <button type="button" class="editor-btn" id="editorUndoBtn" title="復原上一步結構操作（Alt+Z；文字框內 Ctrl+Z 仍是文字復原）" disabled>↩ 復原上一步</button>
+        <button type="button" class="editor-btn" id="editorRedoBtn" title="重做剛復原的結構操作（Alt+Shift+Z）" disabled>↪ 重做</button>
+        <button type="button" class="editor-btn" id="editorPrevBtn" title="移到上一段（Alt+↑）">‹ 上一段</button>
+        <button type="button" class="editor-btn" id="editorNextBtn" title="移到下一段（Alt+↓）">下一段 ›</button>
+        <button type="button" class="editor-btn" id="editorMergeUpBtn" title="把目前段落合併到上一段（Alt+Shift+↑）">⬆ 往上合併</button>
+        <button type="button" class="editor-btn" id="editorMergeDownBtn" title="把下一段合併進目前段落（Alt+Shift+↓）">⬇ 往下合併</button>
+        <span class="editor-split-wrap">
+          <button type="button" class="editor-btn" id="editorSplitBtn" title="在游標處把目前段落拆成兩段（Alt+S）；游標不在文字中時從中間拆分">✂ 在游標處拆分</button>
+          <button type="button" class="editor-btn" id="editorSplitMenuBtn" title="更多拆分方式" aria-haspopup="menu" aria-expanded="false">▾</button>
+          <span class="editor-split-menu" id="editorSplitMenu" role="menu" hidden>
+            <button type="button" id="editorSplitMidBtn" role="menuitem">從中間拆分（找最近標點）</button>
+            <button type="button" id="editorSplitAtTimeBtn" role="menuitem">指定拆分時間…</button>
+          </span>
+        </span>
+        <label class="editor-threshold-label">過短門檻
+          <select id="editorShortThresholdSel" class="editor-threshold-sel" title="短於此秒數的段落視為過短（列上會標「過短」）">
+            <option value="0.8">0.8 秒</option>
+            <option value="1.0" selected>1.0 秒</option>
+            <option value="1.5">1.5 秒</option>
+            <option value="2.0">2.0 秒</option>
+          </select>
+        </label>
+        <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
+        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
+      </div>
+      <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
+        <div id="editorAutoMergeText"></div>
+        <div class="editor-automerge-btns">
+          <button type="button" class="editor-btn" id="editorAutoMergeExecBtn">執行合併</button>
+          <button type="button" class="editor-btn" id="editorAutoMergeCancelBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorSplitTimePanel" class="editor-automerge-panel" hidden>
+        <label>在 <input type="text" class="editor-end-input" id="editorSplitTimeInput" aria-label="拆分時間"> 處拆分目前段落
+          <span id="editorSplitTimeHint"></span></label>
+        <div class="editor-automerge-btns">
+          <button type="button" class="editor-btn" id="editorSplitTimeExecBtn">執行拆分</button>
+          <button type="button" class="editor-btn" id="editorSplitTimeCancelBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorSearchBar" class="editor-search-bar" hidden>
+        <input type="text" id="editorSearchFind" placeholder="找什麼" aria-label="搜尋文字">
+        <span class="editor-search-count" id="editorSearchCount" aria-live="polite">—</span>
+        <button type="button" class="editor-btn" id="editorSearchPrevBtn">‹ 上一個</button>
+        <button type="button" class="editor-btn" id="editorSearchNextBtn">下一個 ›</button>
+        <input type="text" id="editorSearchReplace" placeholder="取代為（可留空）" aria-label="取代文字">
+        <button type="button" class="editor-btn" id="editorSearchReplaceBtn">取代</button>
+        <button type="button" class="editor-btn" id="editorSearchReplaceAllBtn">全部取代</button>
+        <button type="button" class="editor-btn" id="editorSearchCloseBtn">關閉</button>
+        <div class="editor-search-confirm" id="editorSearchConfirm" hidden>
+          <span id="editorSearchConfirmText"></span>
+          <button type="button" class="editor-btn" id="editorSearchConfirmYesBtn">確定全部取代</button>
+          <button type="button" class="editor-btn" id="editorSearchConfirmNoBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorLive" class="sr-only" aria-live="polite"></div>
     </div>
     <div class="editor-list" id="editorList" style="display:none;"></div>
     <button class="editor-apply-btn" id="editorApplyBtn" style="display:none;">
@@ -2138,6 +2298,10 @@
     <section class="rail-cell" id="railReviewCell" aria-labelledby="railReviewTitle">
       <h2 id="railReviewTitle">待確認清單</h2>
       <div class="rail-review-count" id="railReviewCount">共 0 處，剩 0 處未確認</div>
+      <div class="rail-review-nav">
+        <button type="button" id="railPrevUnconfirmed" disabled>‹ 上一處未確認</button>
+        <button type="button" id="railNextUnconfirmed" disabled>下一處未確認 ›</button>
+      </div>
       <div class="rail-review-list" id="railReviewList">
         <p class="rail-empty">完成辨識後，這裡會列出要確認的段落。</p>
       </div>
@@ -4146,120 +4310,322 @@ function fmtTime(sec) {
 }
 
 // ── 字幕編輯器 ───────────────────────────────────────────────────────
-let _editorChunks = [];   // 編輯器操作的 chunks 副本（與 outputContent 同步）
-let _editorFmt    = 'srt';
+// PR-4 M0 地基修復：
+// 1. 列事件改 #editorList 事件委派（handler 不再閉包捕捉索引），結構操作可局部更新 DOM，
+// 不必整份重繪丟失焦點／游標／捲動。
+// 2. 每段穩定內部 id `_eid`：已編輯段數改 id 比對，合併／拆分後索引位移不再誤計。
+// `_eid` 只活在編輯器副本，同步回 item.chunks 時剝掉。
+// 3. 套用後同步回 item.chunks：預覽 overlay、燒入 ASS、Tier 1 錄製、滑桿重產、
+// 完成摘要讀到的都是套用後的分段（修既有「套用後動滑桿下載退回未編輯版」）。
+// 4. dirty 指示：目前編輯內容與「上次套用（或初始）」不同時亮起，套用後熄滅。
+let _editorChunks = []; // 編輯器操作的 chunks 副本（套用後同步回 item.chunks）
+let _editorFmt = 'srt';
+let _editorOriginal = []; // 原始辨識結果快照（含 _eid），供還原與已編輯段數比對
+let _editorItemId = null; // 編輯器綁定的單檔 item id（同步回寫對象）
+let _editorNextEid = 1;
+let _editorCurrentIndex = 0; // 目前段落（0 起算）；工具列操作作用於它（PR-4 M1）
+let _editorDirty = false;
+let _editorUndoStack = []; // PR-4 M2：結構 undo 快照（上限 50 份）
+let _editorRedoStack = []; // PR-4 Stretch：redo 快照（新結構操作時清空）
+let _editorAutoMergePreview = null; // PR-4 M5：預覽試算結果
+let _editorSearch = { matches: [], pos: -1 }; // PR-4 Stretch：搜尋命中 {index,start,end}
+let _editorShortThreshold = 1.0; // 過短門檻（秒）；M5 自動合併可選四檔，列上「過短」標籤同步
+let _editorAppliedKey = ''; // 上次套用（或初始）內容的序列化，dirty 判準
+let _editorLastSelection = null; // { index, start, end} 最後游標位置（拆分用，PR-4 M4）
+
+/** 深拷貝一個編輯器 chunk（timestamp 陣列獨立；_eid 依參數保留或剝掉）。 */
+function cloneEditorChunk(c, keepEid = true) {
+const out = {...c, timestamp: Array.isArray(c.timestamp)? [...c.timestamp]: [0, null], text: c.text?? ''};
+if (!keepEid) delete out._eid;
+return out;
+}
+/** 段落顯示時長（秒）：結束時間缺失時與匯出一致退回 start+2。 */
+function editorChunkDuration(c) {
+const start = c?.timestamp?.[0]?? 0;
+return Math.max(0, resolveChunkEnd(c) - start);
+}
+/** dirty 判準序列化：只比內容（文字／時間／說話者），不含 _eid。 */
+function editorContentKey(chunks) {
+return JSON.stringify(chunks.map((c) => [c.timestamp?.[0]?? null, c.timestamp?.[1]?? null, c.text?? '', c._speaker?? null]));
+}
+function updateEditorDirtyUi() {
+_editorDirty = editorContentKey(_editorChunks)!== _editorAppliedKey;
+const note = document.getElementById('editorDirtyNote');
+if (note) note.hidden =!_editorDirty;
+const applyBtn = document.getElementById('editorApplyBtn');
+if (applyBtn) applyBtn.textContent = _editorDirty
+? '● 有未套用的編輯——套用並重新產生輸出'
+: '✎ 套用編輯並重新產生輸出';
+}
+/** 編輯內容變動後的統一同步：dirty 指示＋右欄段落導覽（已編輯段數）。 */
+function markEditorEdited() {
+updateEditorDirtyUi();
+if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+}
 
 /** 將秒數格式化為 SRT 時間戳（HH:MM:SS,mmm）
- *  【修正】原本各自實作一套 round() 版本，與 fmtTime() 的 floor() 版本各自維護後產生分歧：
- *  當小數毫秒四捨五入進位到 1000 時（如 12.9997 秒）會吐出格式損毀的 "00:00:12,1000"
- *  （4 位數毫秒），且 displayToSec() 的正則式（\d{1,3}，最多 3 位）無法解析回去。
- *  改為直接委派給 fmtTime()，維持唯一真實來源。 */
+* 原本各自實作一套 round() 版本，與 fmtTime() 的 floor() 版本各自維護後產生分歧：
+* 當小數毫秒四捨五入進位到 1000 時（如 12.9997 秒）會吐出格式損毀的 "00:00:12,1000"
+* （4 位數毫秒），且 displayToSec() 的正則式（\d{1,3}，最多 3 位）無法解析回去。
+* 改為直接委派給 fmtTime()，維持唯一真實來源。 */
 function secToDisplay(sec) {
-  return fmtTime(sec ?? 0);
+return fmtTime(sec?? 0);
 }
 
 /** 將 HH:MM:SS,mmm 或 HH:MM:SS.mmm 解析為秒數 */
 function displayToSec(str) {
-  const m = str.trim().match(/^(\d+):(\d{2}):(\d{2})[,.](\d{1,3})$/);
-  if (!m) return null;
-  return parseInt(m[1]) * 3600 + parseInt(m[2]) * 60 + parseInt(m[3]) + parseInt(m[4].padEnd(3,'0')) / 1000;
+const m = str.trim().match(/^(\d+):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+if (!m) return null;
+return parseInt(m[1]) * 3600 + parseInt(m[2]) * 60 + parseInt(m[3]) + parseInt(m[4].padEnd(3, '0')) / 1000;
 }
 
 /** 自動調整 textarea 高度 */
 function autoResize(ta) {
-  ta.style.height = 'auto';
-  ta.style.height = ta.scrollHeight + 'px';
+ta.style.height = 'auto';
+ta.style.height = ta.scrollHeight + 'px';
 }
 
-/** 建立編輯器列 */
+/** 建立編輯器列（不綁事件；事件由 #editorList 委派，見 bindEditorEvents）。 */
 function buildEditorRow(chunk, idx) {
   const row = document.createElement('div');
   row.className = 'editor-row';
   row.dataset.idx = idx;
-
+  if (chunk._eid != null) row.dataset.eid = chunk._eid;
   // 編輯器僅提供「起始時間」欄位可編輯，故這裡只取 timestamp[0]；結束時間沿用辨識結果，
   // 缺失時由 resolveChunkEnd() 退回 start+2 秒
   const [ts] = chunk.timestamp ?? [0];
-
   const tsEl = document.createElement('input');
   tsEl.className = 'editor-ts';
   tsEl.type = 'text';
   tsEl.value = secToDisplay(ts);
   tsEl.title = '點擊編輯開始時間（格式：HH:MM:SS,mmm）';
-  tsEl.addEventListener('change', () => {
-    const sec = displayToSec(tsEl.value);
-    if (sec === null) { tsEl.style.color = 'var(--err)'; return; }
-    tsEl.style.color = '';
-    const stamp = _editorChunks[idx].timestamp;
-    stamp[0] = sec;
-    // 新起始時間若已不早於既有結束時間（例如「新增段落」的列被改到很後面），舊結束時間會讓該段落
-    // 被 resolveChunkEnd() 夾成只有 1 毫秒；此時改用與「新增段落」相同的預設長度（2 秒）
-    if (stamp[1] == null || stamp[1] <= sec) stamp[1] = sec + 2;
-    railUpdateSegNav();   // PR-2：改時間時同步右欄「已編輯段數」
-  });
-
+  tsEl.setAttribute('aria-label', `第 ${idx + 1} 段開始時間`);
   const textEl = document.createElement('textarea');
   textEl.className = 'editor-text';
-  textEl.value = chunk.text.trim();
+  textEl.value = (chunk.text ?? '').trim();
   textEl.rows = 1;
-  textEl.addEventListener('input', () => {
-    _editorChunks[idx].text = textEl.value;
-    autoResize(textEl);
-    railUpdateSegNav();   // PR-2：改字時同步右欄「已編輯段數」
-  });
-
+  textEl.setAttribute('aria-label', `第 ${idx + 1} 段字幕文字`);
   const delBtn = document.createElement('button');
+  delBtn.type = 'button';
   delBtn.className = 'editor-del';
   delBtn.textContent = '✕';
   delBtn.title = '刪除此段落';
-  delBtn.setAttribute('aria-label', '刪除此段落');
-  delBtn.addEventListener('click', () => {
-    _editorChunks.splice(idx, 1);
-    renderEditor();
-  });
-
-  row.appendChild(tsEl);
+  delBtn.setAttribute('aria-label', `刪除第 ${idx + 1} 段`);
+  // PR-4 M1：左欄改 meta 區（開始時間＋段號／時長／過短標籤），補上結束時間不可見的缺口
+  const meta = document.createElement('div');
+  meta.className = 'editor-meta';
+  const metaSub = document.createElement('div');
+  metaSub.className = 'editor-meta-sub';
+  const metaText = document.createElement('span');
+  metaText.className = 'editor-meta-text';
+  const shortLabel = document.createElement('span');
+  shortLabel.className = 'editor-short-label';
+  shortLabel.textContent = '過短';
+  shortLabel.hidden = true;
+  metaSub.append(metaText, shortLabel);
+  meta.append(tsEl, metaSub);
+  row.appendChild(meta);
   row.appendChild(textEl);
   row.appendChild(delBtn);
+  updateEditorRowMeta(row, idx);
   return row;
 }
 
-/** 渲染整個編輯器列表 */
-function renderEditor() {
+/** 更新單列的索引標記與 aria 標籤（局部更新後 renumber 用，不觸發 layout）。 */
+function updateEditorRowMeta(row, idx) {
+  row.dataset.idx = idx;
+  const tsEl = row.querySelector('.editor-ts');
+  const textEl = row.querySelector('.editor-text');
+  const delBtn = row.querySelector('.editor-del');
+  if (tsEl) tsEl.setAttribute('aria-label', `第 ${idx + 1} 段開始時間`);
+  if (textEl) textEl.setAttribute('aria-label', `第 ${idx + 1} 段字幕文字`);
+  if (delBtn) delBtn.setAttribute('aria-label', `刪除第 ${idx + 1} 段`);
+  // PR-4 M1：段號／時長／過短標籤（不只靠顏色，標籤文字存在）
+  const chunk = _editorChunks[idx];
+  const metaText = row.querySelector('.editor-meta-text');
+  const shortLabel = row.querySelector('.editor-short-label');
+  if (chunk && metaText) metaText.textContent = `#${idx + 1}・${editorChunkDuration(chunk).toFixed(1)} 秒`;
+  if (chunk && shortLabel) shortLabel.hidden = !(editorChunkDuration(chunk) < _editorShortThreshold);
+  row.classList.toggle('editor-row--current', idx === _editorCurrentIndex);
+}
+/** 從 from 起重編列索引（合併／拆分／刪除後；只寫屬性）。 */
+function renumberEditorRows(from = 0) {
   const list = document.getElementById('editorList');
-  const countEl = document.getElementById('editorSegCount');
   if (!list) return;
-  list.innerHTML = '';
-  _editorChunks.forEach((chunk, i) => {
-    const row = buildEditorRow(chunk, i);
-    list.appendChild(row);
-    // 自動調整 textarea 高度（需 DOM 附加後才能取得 scrollHeight）
-    requestAnimationFrame(() => autoResize(row.querySelector('.editor-text')));
-  });
+  for (let i = Math.max(0, from); i < list.children.length; i++) {
+    updateEditorRowMeta(list.children[i], i);
+  }
+}
+/** 把第 idx 段的資料寫回既有列（時間／文字），並調整高度。焦點中的文字框不覆寫值。 */
+function refreshEditorRow(idx) {
+  const list = document.getElementById('editorList');
+  const row = list?.children[idx];
+  const chunk = _editorChunks[idx];
+  if (!row || !chunk) return;
+  if (chunk._eid != null) row.dataset.eid = chunk._eid;
+  const tsEl = row.querySelector('.editor-ts');
+  if (tsEl && document.activeElement !== tsEl) tsEl.value = secToDisplay(chunk.timestamp?.[0] ?? 0);
+  const textEl = row.querySelector('.editor-text');
+  if (textEl && document.activeElement !== textEl) textEl.value = (chunk.text ?? '').trim();
+  if (textEl) requestAnimationFrame(() => autoResize(textEl));
+  updateEditorRowMeta(row, idx);
+}
+function updateEditorSegCount() {
+  const countEl = document.getElementById('editorSegCount');
   if (countEl) countEl.textContent = `${_editorChunks.length} 段落`;
-  railUpdateSegNav();   // PR-2：編輯器列數變化時同步右欄段落導覽計數
 }
 
-/** 初始化編輯器（辨識完成後呼叫）*/
-function initEditor(chunks, fmt) {
-  _editorFmt    = fmt;
-  // 深拷貝 chunks，timestamp 陣列需獨立複製
-  _editorChunks = chunks.map(c => ({
-    ...c,
-    timestamp: Array.isArray(c.timestamp) ? [...c.timestamp] : [0, null],
-    text: c.text,
-  }));
+/** 渲染整個編輯器列表（init／還原／undo／自動合併等整批操作用）。
+ *  opts.preserveScroll：保留清單捲動位置；opts.focusIndex／opts.cursor：還原焦點與游標。 */
+function renderEditor(opts = {}) {
+  const list = document.getElementById('editorList');
+  if (!list) return;
+  const scrollTop = opts.preserveScroll ? list.scrollTop : 0;
+  const frag = document.createDocumentFragment();
+  _editorChunks.forEach((chunk, i) => frag.appendChild(buildEditorRow(chunk, i)));
+  list.replaceChildren(frag);
+  // 自動調整 textarea 高度（需 DOM 附加後才能取得 scrollHeight）
+  requestAnimationFrame(() => {
+    list.querySelectorAll('.editor-text').forEach(autoResize);
+    if (opts.preserveScroll) list.scrollTop = scrollTop;
+    if (opts.focusIndex != null) focusEditorSegment(opts.focusIndex, opts.cursor ?? null, { scroll: opts.scrollFocus !== false });
+  });
+  updateEditorSegCount();
+  updateEditorCurrentUi();
+  if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+}
 
+/** 編輯器播報（aria-live）：結構操作結果讓螢幕閱讀器與使用者都聽得到。 */
+function announceEditor(msg) {
+  const live = document.getElementById('editorLive');
+  if (live) { live.textContent = ''; requestAnimationFrame(() => { live.textContent = msg; }); }
+}
+/** PR-4 M1：目前段落 UI 同步——列高亮、工具列身分行、上一段／下一段 disabled。 */
+function updateEditorCurrentUi() {
+  const list = document.getElementById('editorList');
+  if (list) {
+    list.querySelector('.editor-row--current')?.classList.remove('editor-row--current');
+    list.children[_editorCurrentIndex]?.classList.add('editor-row--current');
+  }
+  const info = document.getElementById('editorCurrentInfo');
+  const chunk = _editorChunks[_editorCurrentIndex];
+  if (info) {
+    if (!chunk) info.textContent = '第 — 段';
+    else {
+      const start = chunk.timestamp?.[0] ?? 0;
+      const end = resolveChunkEnd(chunk);
+      const fmt = (sec) => fmtTime(sec).slice(0, 10).replace(',', '.');
+      const marks = (batchQueue.find(i => i.id === _editorItemId)?.reviewMarks) || [];
+      const hasMark = marks.some(m => m.startSec < end && (m.endSec ?? m.startSec) > start);
+      info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${fmt(start)}–${fmt(end)}（${editorChunkDuration(chunk).toFixed(1)} 秒）${hasMark ? '・含待確認標記' : ''}`;
+    }
+  }
+  const endInput = document.getElementById('editorEndTime');
+  if (endInput && document.activeElement !== endInput) {
+    endInput.value = chunk ? secToDisplay(resolveChunkEnd(chunk)) : '';
+    endInput.disabled = !chunk;
+    endInput.style.color = '';
+  }
+  const prevBtn = document.getElementById('editorPrevBtn');
+  const nextBtn = document.getElementById('editorNextBtn');
+  if (prevBtn) {
+    prevBtn.disabled = _editorCurrentIndex <= 0;
+    prevBtn.title = prevBtn.disabled ? '已經是第一段' : '移到上一段（Alt+↑）';
+  }
+  if (nextBtn) {
+    nextBtn.disabled = _editorCurrentIndex >= _editorChunks.length - 1;
+    nextBtn.title = nextBtn.disabled ? '已經是最後一段' : '移到下一段（Alt+↓）';
+  }
+  const mergeUpBtn = document.getElementById('editorMergeUpBtn');
+  const mergeDownBtn = document.getElementById('editorMergeDownBtn');
+  if (mergeUpBtn) {
+    mergeUpBtn.disabled = _editorCurrentIndex <= 0;
+    mergeUpBtn.title = mergeUpBtn.disabled ? '已經是第一段，沒有上一段可合併' : '把目前段落合併到上一段（Alt+Shift+↑）';
+  }
+  if (mergeDownBtn) {
+    mergeDownBtn.disabled = _editorCurrentIndex >= _editorChunks.length - 1;
+    mergeDownBtn.title = mergeDownBtn.disabled ? '已經是最後一段，沒有下一段可合併' : '把下一段合併進目前段落（Alt+Shift+↓）';
+  }
+  const splitBtn = document.getElementById('editorSplitBtn');
+  const splitMenuBtn = document.getElementById('editorSplitMenuBtn');
+  const dur = chunk ? editorChunkDuration(chunk) : 0;
+  const tooShort = !chunk || dur < 0.6;
+  if (splitBtn) {
+    splitBtn.disabled = tooShort;
+    splitBtn.title = tooShort
+      ? `這一段只有 ${dur.toFixed(1)} 秒，太短無法拆分（至少 0.6 秒）`
+      : '在游標處把目前段落拆成兩段（Alt+S）；游標不在文字中時從中間拆分';
+  }
+  if (splitMenuBtn) splitMenuBtn.disabled = tooShort;
+  updateEditorAutoMergeUi();
+}
+/** PR-4 M5：自動合併按鈕的過短段數隨門檻／內容即時更新。 */
+function updateEditorAutoMergeUi() {
+  const btn = document.getElementById('editorAutoMergeBtn');
+  if (!btn) return;
+  const n = _editorChunks.filter(c => editorChunkDuration(c) < _editorShortThreshold).length;
+  btn.textContent = `自動合併過短段落（共 ${n} 段）`;
+  btn.disabled = n === 0;
+  btn.title = n === 0
+    ? `沒有短於 ${_editorShortThreshold.toFixed(1)} 秒的段落`
+    : '把過短段落併入鄰段；執行前會先預覽';
+}
+
+/** 設定目前段落並同步右欄段號（不移動焦點）。 */
+function setEditorCurrentIndex(idx) {
+  if (!_editorChunks.length) { _editorCurrentIndex = 0; return; }
+  _editorCurrentIndex = Math.max(0, Math.min(idx, _editorChunks.length - 1));
+  if (typeof _rail !== 'undefined') _rail.currentSegIndex = _editorCurrentIndex;
+  updateEditorCurrentUi();
+}
+/** 焦點移到第 idx 段文字框，游標放 cursor（null＝開頭），並捲到可見。 */
+function focusEditorSegment(idx, cursor = null, opts = {}) {
+  const list = document.getElementById('editorList');
+  const row = list?.children[idx];
+  const ta = row?.querySelector('.editor-text');
+  if (!ta) return false;
+  setEditorCurrentIndex(idx);
+  if (opts.scroll !== false) row.scrollIntoView({ block: 'nearest', behavior: typeof railSmooth === 'function' ? railSmooth() : 'auto' });
+  ta.focus({ preventScroll: true });
+  const pos = cursor == null ? 0 : Math.max(0, Math.min(cursor, ta.value.length));
+  try { ta.setSelectionRange(pos, pos); } catch (_) {}
+  _editorLastSelection = { index: idx, start: pos, end: pos };
+  return true;
+}
+
+/** 初始化編輯器（辨識完成後呼叫）。itemId：綁定的單檔 item，供套用後同步回寫。 */
+function initEditor(chunks, fmt, itemId = null) {
+  _editorFmt    = fmt;
+  _editorItemId = itemId;
+  _editorNextEid = 1;
+  // 深拷貝 chunks 並給每段穩定 _eid；原始快照共用同一組 _eid 供 id 比對
+  _editorChunks = chunks.map(c => ({ ...cloneEditorChunk(c, false), _eid: _editorNextEid++ }));
+  _editorOriginal = _editorChunks.map(c => cloneEditorChunk(c, true));
+  _editorAppliedKey = editorContentKey(_editorChunks);
+  _editorUndoStack = [];
+  _editorRedoStack = [];
+  _editorLastSelection = null;
+  setEditorCurrentIndex(0);
   const toolbar  = document.getElementById('editorToolbar');
   const list     = document.getElementById('editorList');
   const applyBtn = document.getElementById('editorApplyBtn');
-
-  if (toolbar)  toolbar.style.display  = 'flex';
+  if (toolbar)  toolbar.style.display  = 'block'; // PR-4 M1：工具列改兩行（身分行＋操作列）
   if (list)     list.style.display     = 'block';
   if (applyBtn) applyBtn.style.display = 'block';
-
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   renderEditor();
+  updateEditorDirtyUi();
+  updateEditorUndoUi();
+}
+
+/** PR-4 M0：套用後把編輯結果同步回 item.chunks（剝 _eid），
+ *  讓預覽／燒入／滑桿重產／完成摘要與下載檔一致。 */
+function syncEditorToItem() {
+  const item = (_editorItemId != null ? batchQueue.find(i => i.id === _editorItemId) : null)
+    || (batchQueue.length === 1 ? batchQueue[0] : null);
+  if (!item) return null;
+  item.chunks = _editorChunks.map(c => cloneEditorChunk(c, false));
+  return item;
 }
 
 /** 從編輯後的 chunks 重新產生 outputContent 並更新下載連結 */
@@ -4267,14 +4633,14 @@ function applyEditorChanges() {
   const fmt2 = _editorFmt;
   let content;
   if      (fmt2 === 'srt') content = _editorChunks.some(c => c._speaker != null) ? chunksToSrtWithSpeakers(_editorChunks) : chunksToSrt(_editorChunks);
-  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks, { linePct: previewStyleLinePct() });
+  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks, { linePct: previewStyleLinePct(), color: _previewStyle.color });
   else if (fmt2 === 'ass') content = chunksToAss(_editorChunks, previewStyleOpts()); // PR-3 M9：修復陷阱——原本不帶 opts，字級回預設 48px、顏色回白色
   else if (fmt2 === 'txt') content = chunksToTxt(_editorChunks);
   else if (fmt2 === 'md')  content = chunksToMarkdown(_editorChunks);
   else                     content = chunksToSrt(_editorChunks);
-
   outputContent = content;
-
+  syncEditorToItem(); // PR-4 M0：預覽／燒入／滑桿重產改讀套用後的分段
+  _editorAppliedKey = editorContentKey(_editorChunks);
   // 更新下載連結
   const dlBtn = document.getElementById('dlBtn');
   if (dlBtn) {
@@ -4282,36 +4648,719 @@ function applyEditorChanges() {
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     dlBtn.href = URL.createObjectURL(blob);
   }
-
   // 更新段落統計
   document.getElementById('statSegs').textContent = _editorChunks.length || '1';
+  updateEditorDirtyUi();
+  if (typeof renderDoneSummary === 'function') renderDoneSummary();
+  if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
   log(`✎ 已套用編輯（${_editorChunks.length} 段落）`, 'ok');
 }
 
-let _editorOriginal = [];  // 原始辨識結果快照，供還原使用
+/**
+ * PR-4 M2 結構 undo：合併／拆分／自動合併（整批一步）／刪除／新增／還原至辨識結果
+ * 操作前存快照（745 段小物件，成本低）。文字打字不進快照（textarea 原生 undo）；
+ * 快照含當下文字，所以「打字→合併→復原」會回到合併前的文字狀態。
+ */
+function editorSnapshot(label) {
+  const list = document.getElementById('editorList');
+  return {
+    chunks: _editorChunks.map(c => cloneEditorChunk(c, true)),
+    currentIndex: _editorCurrentIndex,
+    scrollTop: list ? list.scrollTop : 0,
+    label: label || '結構操作',
+  };
+}
+function pushEditorUndo(label) {
+  _editorUndoStack.push(editorSnapshot(label));
+  if (_editorUndoStack.length > 50) _editorUndoStack.shift();
+  _editorRedoStack = []; // 新的結構操作使 redo 失效
+  updateEditorUndoUi();
+}
+function updateEditorUndoUi() {
+  const btn = document.getElementById('editorUndoBtn');
+  if (btn) btn.disabled = _editorUndoStack.length === 0;
+  const redoBtn = document.getElementById('editorRedoBtn');
+  if (redoBtn) redoBtn.disabled = _editorRedoStack.length === 0;
+}
+function restoreEditorSnapshot(snap) {
+  _editorChunks = snap.chunks.map(c => cloneEditorChunk(c, true));
+  setEditorCurrentIndex(snap.currentIndex);
+  renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
+  const list = document.getElementById('editorList');
+  if (list) requestAnimationFrame(() => { list.scrollTop = snap.scrollTop; });
+  markEditorEdited();
+  updateEditorUndoUi();
+}
+function undoEditor() {
+  const snap = _editorUndoStack.pop();
+  if (!snap) return false;
+  _editorRedoStack.push(editorSnapshot(snap.label));
+  restoreEditorSnapshot(snap);
+  announceEditor(`已復原：${snap.label}（目前 ${_editorChunks.length} 段）`);
+  log(`↩ 已復原：${snap.label}`, 'info');
+  return true;
+}
+function redoEditor() {
+  const snap = _editorRedoStack.pop();
+  if (!snap) return false;
+  _editorUndoStack.push(editorSnapshot(snap.label));
+  restoreEditorSnapshot(snap);
+  announceEditor(`已重做：${snap.label}（目前 ${_editorChunks.length} 段）`);
+  log(`↪ 已重做：${snap.label}`, 'info');
+  return true;
+}
+
+/**
+ * PR-4 M3 合併純函式（不動 DOM，供 round25 直接測）：
+ * 文字接合——中文／全形標點直接相連；兩側英數字補一個空格；標點不重複；不強制換行。
+ * 回傳 { text, joinIndex }，joinIndex 為操作後游標停的接合點。
+ */
+function editorJoinText(aText, bText) {
+  const a = (aText ?? '').trim();
+  const b = (bText ?? '').trim();
+  if (!a) return { text: b, joinIndex: 0 };
+  if (!b) return { text: a, joinIndex: a.length };
+  const last = a[a.length - 1];
+  const first = b[0];
+  const isCjk = (ch) => /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(ch);
+  const isPunct = (ch) => /[，。？！；：、,.!?;:]/.test(ch);
+  const isAlnum = (ch) => /[\p{L}\p{N}]/u.test(ch);
+  const needSpace = !isCjk(last) && !isCjk(first) && !isPunct(last) && !isPunct(first) && isAlnum(last) && isAlnum(first);
+  return { text: a + (needSpace ? ' ' : '') + b, joinIndex: a.length + (needSpace ? 1 : 0) };
+}
+/**
+ * 把第 i 與 i+1 段合併：時間 min start／max end（永不縮小覆蓋，停頓間隔含在顯示時間內）；
+ * 保留前段 _eid 與 _speaker。回傳 { chunks, merged, joinIndex }，不合法回 null。
+ */
+function editorMergePair(chunks, i) {
+  if (!Array.isArray(chunks) || i < 0 || i >= chunks.length - 1) return null;
+  const a = chunks[i], b = chunks[i + 1];
+  const { text, joinIndex } = editorJoinText(a.text, b.text);
+  const merged = {
+    ...cloneEditorChunk(a, true),
+    timestamp: [Math.min(a.timestamp?.[0] ?? 0, b.timestamp?.[0] ?? 0),
+      Math.max(resolveChunkEnd(a), resolveChunkEnd(b))],
+    text,
+  };
+  const out = chunks.slice();
+  out.splice(i, 2, merged);
+  return { chunks: out, merged, joinIndex };
+}
+/** 往上（dir=-1）／往下（dir=1）合併目前段落；跨說話者先跳確認框（Q3 決策）。 */
+function mergeEditorDirection(dir) {
+  const idx = _editorCurrentIndex;
+  const i = dir < 0 ? idx - 1 : idx;
+  if (i < 0 || i >= _editorChunks.length - 1) return false;
+  const a = _editorChunks[i], b = _editorChunks[i + 1];
+  if (a._speaker != null && b._speaker != null && a._speaker !== b._speaker) {
+    if (!confirm('這兩段是不同說話者，合併後只保留第一段的標籤，確定嗎？')) return false;
+  }
+  const gap = (b.timestamp?.[0] ?? 0) - resolveChunkEnd(a);
+  const result = editorMergePair(_editorChunks, i);
+  if (!result) return false;
+  pushEditorUndo(`合併第 ${i + 1}、${i + 2} 段`);
+  _editorChunks = result.chunks;
+  // 局部 DOM 更新：更新合併列、移除被併列、後續列 renumber（不整份重繪）
+  const list = document.getElementById('editorList');
+  const row = list?.children[i];
+  if (row) {
+    const ta = row.querySelector('.editor-text');
+    if (ta) ta.value = result.merged.text;
+    const tsEl = row.querySelector('.editor-ts');
+    if (tsEl) tsEl.value = secToDisplay(result.merged.timestamp[0]);
+    list.children[i + 1]?.remove();
+    renumberEditorRows(i);
+    row.classList.add('editor-row--flash');
+    setTimeout(() => row.classList.remove('editor-row--flash'), 1500);
+  }
+  updateEditorSegCount();
+  setEditorCurrentIndex(i);
+  markEditorEdited();
+  focusEditorSegment(i, result.joinIndex);
+  const dur = editorChunkDuration(result.merged);
+  const warn = dur > 7 ? `，合併後長達 ${dur.toFixed(1)} 秒` : (gap > 3 ? `，兩段間隔 ${gap.toFixed(1)} 秒` : '');
+  announceEditor(`已合併第 ${i + 1}、${i + 2} 段（目前 ${_editorChunks.length} 段${warn}），可按復原上一步`);
+  log(`⬆⬇ 已合併第 ${i + 1}、${i + 2} 段（目前 ${_editorChunks.length} 段）`, 'info');
+  return true;
+}
+
+/**
+ * PR-4 M4 拆分純函式（不動 DOM）：中間拆分找點——最接近文字中點的標點後或空格處。
+ * 回傳左半長度（拆分位置），找不到回 null。
+ */
+function editorSplitPointMid(text) {
+  const t = text ?? '';
+  if (t.length < 2) return null;
+  const mid = t.length / 2;
+  let best = null;
+  for (let i = 1; i < t.length; i++) {
+    const prev = t[i - 1];
+    const isPunct = /[，。？！；：、,.!?;:]/.test(prev);
+    const isSpace = /\s/.test(prev) && !/\s/.test(t[i]);
+    if (!isPunct && !isSpace) continue;
+    const cand = { pos: i, dist: Math.abs(i - mid), punct: isPunct ? 0 : 1 };
+    if (!best || cand.dist < best.dist || (cand.dist === best.dist && cand.punct < best.punct)) best = cand;
+  }
+  return best ? best.pos : null;
+}
+/**
+ * 在 offset 處拆分第 i 段：拆分時間依字元比例，兩側保底 0.3 秒；
+ * 前半保留 _eid／_speaker，後半用 nextEid 並繼承 _speaker。
+ * 時長 <0.6 秒、或任一半拆出空文字時回 null（不執行）。
+ */
+function editorSplitChunk(chunks, i, offset, nextEid, exactTime = null) {
+  if (!Array.isArray(chunks) || i < 0 || i >= chunks.length) return null;
+  const a = chunks[i];
+  const start = a.timestamp?.[0] ?? 0;
+  const end = resolveChunkEnd(a);
+  const dur = end - start;
+  if (dur < 0.6) return null;
+  const text = a.text ?? '';
+  if (text.length < 2) return null;
+  const pos = Math.max(1, Math.min(offset ?? Math.floor(text.length / 2), text.length - 1));
+  const left = text.slice(0, pos).trim();
+  const right = text.slice(pos).trim();
+  if (!left || !right) return null;
+  const t = Math.max(start + 0.3, Math.min(end - 0.3, exactTime != null ? exactTime : start + dur * (pos / text.length)));
+  const first = { ...cloneEditorChunk(a, true), timestamp: [start, t], text: left };
+  const second = { ...cloneEditorChunk(a, true), timestamp: [t, end], text: right };
+  if (nextEid != null) second._eid = nextEid;
+  const out = chunks.slice();
+  out.splice(i, 1, first, second);
+  return { chunks: out, first, second, splitTime: t };
+}
+/** 拆分目前段落：mode='cursor' 游標處為主（無效時退中間）；mode='mid' 從中間。 */
+function splitEditorCurrent(mode = 'cursor') {
+  const idx = _editorCurrentIndex;
+  const chunk = _editorChunks[idx];
+  if (!chunk) return false;
+  const dur = editorChunkDuration(chunk);
+  if (dur < 0.6) {
+    announceEditor(`這一段只有 ${dur.toFixed(1)} 秒，太短無法拆分（至少 0.6 秒）`);
+    return false;
+  }
+  const text = chunk.text ?? '';
+  let offset = null;
+  let fellBack = false;
+  let exactTime = null;
+  if (mode && typeof mode === 'object' && mode.atTime != null) {
+    // 指定拆分時間：文字依比例找最近標點／空格斷開
+    exactTime = mode.atTime;
+    const start = chunk.timestamp?.[0] ?? 0;
+    const approx = Math.round(text.length * ((exactTime - start) / dur));
+    offset = approx;
+    let bestDist = Infinity;
+    for (let i = 1; i < text.length; i++) {
+      if (!/[，。？！；：、,.!?;:]/.test(text[i - 1]) && !/\s/.test(text[i - 1])) continue;
+      const d = Math.abs(i - approx);
+      if (d < bestDist) { bestDist = d; offset = i; }
+    }
+  } else if (mode === 'cursor' && _editorLastSelection && _editorLastSelection.index === idx
+    && _editorLastSelection.start > 0 && _editorLastSelection.start < text.length) {
+    offset = _editorLastSelection.start;
+  } else {
+    offset = editorSplitPointMid(text) ?? Math.floor(text.length / 2);
+    fellBack = mode === 'cursor';
+  }
+  const result = editorSplitChunk(_editorChunks, idx, offset, _editorNextEid, exactTime);
+  if (!result) {
+    announceEditor('拆分點兩側都要有文字，請把游標移到文字中間再拆分');
+    return false;
+  }
+  pushEditorUndo(`拆分第 ${idx + 1} 段`);
+  _editorNextEid++;
+  _editorChunks = result.chunks;
+  const list = document.getElementById('editorList');
+  const row = list?.children[idx];
+  if (row) {
+    const ta = row.querySelector('.editor-text');
+    if (ta) ta.value = result.first.text;
+    row.after(buildEditorRow(result.second, idx + 1));
+    renumberEditorRows(idx);
+    const newRow = list.children[idx + 1];
+    newRow?.classList.add('editor-row--flash');
+    setTimeout(() => newRow?.classList.remove('editor-row--flash'), 1500);
+    requestAnimationFrame(() => list.querySelectorAll('.editor-text').forEach(autoResize));
+  }
+  updateEditorSegCount();
+  setEditorCurrentIndex(idx + 1);
+  markEditorEdited();
+  focusEditorSegment(idx + 1, 0);
+  announceEditor(`${fellBack ? '游標不在文字中，已從中間' : '已'}拆分第 ${idx + 1} 段為兩段（目前 ${_editorChunks.length} 段），可按復原上一步`);
+  log(`✂ 已拆分第 ${idx + 1} 段（目前 ${_editorChunks.length} 段）`, 'info');
+  return true;
+}
+
+/**
+ * PR-4 M5 自動合併過短純函式（預覽試算與執行共用同一函式，預覽即結果）：
+ * 過短＝時長 < threshold；優先併入上一段（第一段往下併），上一段被護欄擋下時改試下一段。
+ * 護欄：與鄰段間隔 >1.0 秒不併、併後時長 >7 秒不併、併後文字 >42 字不併、不跨說話者。
+ * 連續過短逐段處理、每併一次重新判斷。回傳 { chunks, mergedCount, skippedCount, firstMergedIndex, shortCount }。
+ */
+function editorAutoMergeShort(chunks, threshold) {
+  let work = (chunks || []).slice();
+  const shortCount = work.filter(c => editorChunkDuration(c) < threshold).length;
+  let mergedCount = 0;
+  let firstMergedIndex = -1;
+  const skippedEids = new Set();
+  let skippedEvents = 0;
+  const canMerge = (a, b) => {
+    if (a._speaker != null && b._speaker != null && a._speaker !== b._speaker) return false;
+    const gap = (b.timestamp?.[0] ?? 0) - resolveChunkEnd(a);
+    if (gap > 1.0) return false;
+    const mergedDur = Math.max(resolveChunkEnd(a), resolveChunkEnd(b)) - Math.min(a.timestamp?.[0] ?? 0, b.timestamp?.[0] ?? 0);
+    if (mergedDur > 7) return false;
+    if (editorJoinText(a.text, b.text).text.length > 42) return false;
+    return true;
+  };
+  let i = 0;
+  while (i < work.length) {
+    const c = work[i];
+    if (editorChunkDuration(c) >= threshold) { i++; continue; }
+    let pair = -1;
+    if (i > 0 && canMerge(work[i - 1], c)) pair = i - 1;
+    else if (i < work.length - 1 && canMerge(c, work[i + 1])) pair = i;
+    if (pair < 0) {
+      if (c._eid != null) skippedEids.add(c._eid); else skippedEvents++;
+      i++;
+      continue;
+    }
+    const result = editorMergePair(work, pair);
+    if (!result) { i++; continue; }
+    work = result.chunks;
+    mergedCount++;
+    if (firstMergedIndex < 0) firstMergedIndex = pair;
+    i = pair; // 合併後重新判斷該段（可能仍過短）
+  }
+  const skippedCount = skippedEids.size
+    ? work.filter(c => skippedEids.has(c._eid) && editorChunkDuration(c) < threshold).length
+    : skippedEvents;
+  return { chunks: work, mergedCount, skippedCount, firstMergedIndex, shortCount };
+}
+/** 顯示自動合併預覽（頁內面板，不用瀏覽器 confirm）。 */
+function previewEditorAutoMerge() {
+  const panel = document.getElementById('editorAutoMergePanel');
+  const textEl = document.getElementById('editorAutoMergeText');
+  const execBtn = document.getElementById('editorAutoMergeExecBtn');
+  if (!panel || !textEl) return;
+  const dry = editorAutoMergeShort(_editorChunks, _editorShortThreshold);
+  _editorAutoMergePreview = dry;
+  if (dry.mergedCount === 0) {
+    textEl.textContent = `有 ${dry.shortCount} 段短於 ${_editorShortThreshold.toFixed(1)} 秒，但因間隔太長、合併後太長或不同說話者，無法自動合併。可以改用往上／往下合併手動處理。`;
+    if (execBtn) execBtn.hidden = true;
+  } else {
+    textEl.textContent = `將合併 ${dry.mergedCount} 處，總段數 ${_editorChunks.length} → ${dry.chunks.length} 段`
+      + (dry.skippedCount > 0 ? `；另有 ${dry.skippedCount} 段因間隔太長或合併後太長而跳過。` : '。')
+      + '執行後可用「復原上一步」整批還原。';
+    if (execBtn) execBtn.hidden = false;
+  }
+  panel.hidden = false;
+  (execBtn && !execBtn.hidden ? execBtn : document.getElementById('editorAutoMergeCancelBtn'))?.focus();
+}
+function executeEditorAutoMerge() {
+  const panel = document.getElementById('editorAutoMergePanel');
+  // 執行前重算，避免預覽後又改了內容造成預覽與結果不一致
+  const dry = editorAutoMergeShort(_editorChunks, _editorShortThreshold);
+  if (panel) panel.hidden = true;
+  _editorAutoMergePreview = null;
+  if (dry.mergedCount === 0) {
+    announceEditor('目前沒有可自動合併的過短段落');
+    return false;
+  }
+  const before = _editorChunks.length;
+  pushEditorUndo(`自動合併過短段落（${dry.mergedCount} 處）`);
+  _editorChunks = dry.chunks;
+  setEditorCurrentIndex(Math.max(0, dry.firstMergedIndex));
+  renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
+  markEditorEdited();
+  announceEditor(`已自動合併 ${dry.mergedCount} 處（${before} → ${_editorChunks.length} 段`
+    + (dry.skippedCount > 0 ? `，跳過 ${dry.skippedCount} 段` : '') + '），可按復原上一步整批還原');
+  log(`⬆⬇ 已自動合併過短段落 ${dry.mergedCount} 處（${before} → ${_editorChunks.length} 段）`, 'info');
+  return true;
+}
+
+/**
+ * PR-4 Stretch 搜尋／取代：只搜文字、不做 regex；命中捲動定位＋反白選取。
+ * 全部取代先頁內確認處數，整批一步 undo。
+ */
+function editorFindMatches(query) {
+  const out = [];
+  if (!query) return out;
+  _editorChunks.forEach((c, index) => {
+    const text = c.text ?? '';
+    let from = 0;
+    for (;;) {
+      const at = text.indexOf(query, from);
+      if (at < 0) break;
+      out.push({ index, start: at, end: at + query.length });
+      from = at + Math.max(1, query.length);
+    }
+  });
+  return out;
+}
+function updateEditorSearchUi() {
+  const findEl = document.getElementById('editorSearchFind');
+  const countEl = document.getElementById('editorSearchCount');
+  const query = findEl ? findEl.value : '';
+  _editorSearch.matches = editorFindMatches(query);
+  if (_editorSearch.pos >= _editorSearch.matches.length) _editorSearch.pos = _editorSearch.matches.length - 1;
+  if (countEl) {
+    countEl.textContent = !query ? '—'
+      : _editorSearch.matches.length === 0 ? '找不到'
+      : _editorSearch.pos < 0 ? `共 ${_editorSearch.matches.length} 處` : `${_editorSearch.pos + 1}／${_editorSearch.matches.length}`;
+  }
+  const has = _editorSearch.matches.length > 0;
+  for (const id of ['editorSearchPrevBtn', 'editorSearchNextBtn', 'editorSearchReplaceBtn', 'editorSearchReplaceAllBtn']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = !has;
+  }
+}
+function gotoEditorMatch(pos) {
+  const matches = _editorSearch.matches;
+  if (!matches.length) return false;
+  _editorSearch.pos = ((pos % matches.length) + matches.length) % matches.length;
+  const m = matches[_editorSearch.pos];
+  focusEditorSegment(m.index, m.start);
+  const ta = document.getElementById('editorList')?.children[m.index]?.querySelector('.editor-text');
+  if (ta) { try { ta.setSelectionRange(m.start, m.end); } catch (_) {} }
+  _editorLastSelection = { index: m.index, start: m.start, end: m.end };
+  updateEditorSearchUi();
+  return true;
+}
+function editorSearchStep(dir) {
+  updateEditorSearchUi();
+  const matches = _editorSearch.matches;
+  if (!matches.length) { announceEditor('找不到符合的文字'); return; }
+  if (_editorSearch.pos < 0) {
+    // 第一次搜尋：從目前段落往後找第一處（往上則往前）
+    let start = matches.findIndex(m => m.index >= _editorCurrentIndex);
+    if (start < 0) start = 0;
+    gotoEditorMatch(dir > 0 ? start : start - 1);
+  } else {
+    gotoEditorMatch(_editorSearch.pos + dir);
+  }
+}
+function editorReplaceCurrent() {
+  const findEl = document.getElementById('editorSearchFind');
+  const repEl = document.getElementById('editorSearchReplace');
+  const query = findEl?.value ?? '';
+  const replacement = repEl?.value ?? '';
+  updateEditorSearchUi();
+  const m = _editorSearch.matches[_editorSearch.pos];
+  if (!query || !m) return false;
+  const chunk = _editorChunks[m.index];
+  if (!chunk || (chunk.text ?? '').slice(m.start, m.end) !== query) { updateEditorSearchUi(); return false; }
+  pushEditorUndo('取代一處文字');
+  chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
+  refreshEditorRow(m.index);
+  markEditorEdited();
+  const keepPos = _editorSearch.pos;
+  updateEditorSearchUi();
+  if (_editorSearch.matches.length) gotoEditorMatch(Math.min(keepPos, _editorSearch.matches.length - 1));
+  announceEditor(`已取代第 ${m.index + 1} 段的一處文字，可按復原上一步`);
+  return true;
+}
+function editorReplaceAll() {
+  const findEl = document.getElementById('editorSearchFind');
+  const repEl = document.getElementById('editorSearchReplace');
+  const query = findEl?.value ?? '';
+  const replacement = repEl?.value ?? '';
+  if (!query) return 0;
+  const matches = editorFindMatches(query);
+  if (!matches.length) { announceEditor('找不到符合的文字'); return 0; }
+  pushEditorUndo(`全部取代（${matches.length} 處）`);
+  // 由後往前取代，避免同段多處位移
+  for (const m of [...matches].reverse()) {
+    const chunk = _editorChunks[m.index];
+    chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
+  }
+  renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
+  markEditorEdited();
+  _editorSearch.pos = -1;
+  updateEditorSearchUi();
+  announceEditor(`已全部取代 ${matches.length} 處，可按復原上一步整批還原`);
+  log(`🔍 已全部取代 ${matches.length} 處文字`, 'info');
+  return matches.length;
+}
+function toggleEditorSearch(open) {
+  const bar = document.getElementById('editorSearchBar');
+  if (!bar) return;
+  const show = open != null ? open : bar.hidden;
+  bar.hidden = !show;
+  if (show) {
+    document.getElementById('editorSearchFind')?.focus();
+    updateEditorSearchUi();
+  } else {
+    document.getElementById('editorSearchBtn')?.focus();
+  }
+}
+
+/** 刪除第 idx 段（局部 DOM 更新；焦點落到下一段，沒有則上一段）。 */
+function deleteEditorSegment(idx) {
+  if (idx < 0 || idx >= _editorChunks.length) return;
+  pushEditorUndo(`刪除第 ${idx + 1} 段`);
+  _editorChunks.splice(idx, 1);
+  const list = document.getElementById('editorList');
+  list?.children[idx]?.remove();
+  renumberEditorRows(idx);
+  updateEditorSegCount();
+  setEditorCurrentIndex(Math.min(idx, _editorChunks.length - 1));
+  markEditorEdited();
+  announceEditor(`已刪除第 ${idx + 1} 段（目前 ${_editorChunks.length} 段），可按復原上一步`);
+  if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
+}
 
 // ── 編輯器事件繫結（module 腳本在 DOM 就緒後執行，直接繫結即可）──
 function bindEditorEvents() {
+  const list = document.getElementById('editorList');
+  if (list) {
+    // PR-4 M0：事件委派——事件發生時從列的 data-idx 讀當下索引，不閉包捕捉
+    list.addEventListener('focusin', (e) => {
+      const row = e.target.closest?.('.editor-row');
+      if (row) setEditorCurrentIndex(Number(row.dataset.idx));
+    });
+    list.addEventListener('input', (e) => {
+      const row = e.target.closest?.('.editor-row');
+      if (!row) return;
+      const idx = Number(row.dataset.idx);
+      if (e.target.classList.contains('editor-text')) {
+        if (!_editorChunks[idx]) return;
+        _editorChunks[idx].text = e.target.value;
+        autoResize(e.target);
+        _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
+        markEditorEdited(); // 改字時同步 dirty＋右欄「已編輯段數」
+      }
+    });
+    list.addEventListener('change', (e) => {
+      const row = e.target.closest?.('.editor-row');
+      if (!row || !e.target.classList.contains('editor-ts')) return;
+      const idx = Number(row.dataset.idx);
+      const chunk = _editorChunks[idx];
+      if (!chunk) return;
+      const sec = displayToSec(e.target.value);
+      if (sec === null) { e.target.style.color = 'var(--err)'; return; }
+      e.target.style.color = '';
+      const stamp = chunk.timestamp;
+      stamp[0] = sec;
+      // 新起始時間若已不早於既有結束時間（例如「新增段落」的列被改到很後面），舊結束時間會讓該段落
+      // 被 resolveChunkEnd() 夾成只有 1 毫秒；此時改用與「新增段落」相同的預設長度（2 秒）
+      if (stamp[1] == null || stamp[1] <= sec) stamp[1] = sec + 2;
+    updateEditorRowMeta(row, idx);
+    updateEditorCurrentUi();
+      markEditorEdited(); // 改時間時同步 dirty＋右欄「已編輯段數」
+    });
+    list.addEventListener('click', (e) => {
+      const delBtn = e.target.closest?.('.editor-del');
+      if (!delBtn) return;
+      const row = delBtn.closest('.editor-row');
+      if (row) deleteEditorSegment(Number(row.dataset.idx));
+    });
+    // 記錄游標位置（拆分用）：點選／鍵盤移動後更新
+    const noteSelection = (e) => {
+      if (!e.target.classList?.contains('editor-text')) return;
+      const row = e.target.closest('.editor-row');
+      if (row) _editorLastSelection = { index: Number(row.dataset.idx), start: e.target.selectionStart, end: e.target.selectionEnd };
+    };
+    list.addEventListener('keyup', noteSelection);
+    list.addEventListener('click', noteSelection);
+  }
+  document.getElementById('editorUndoBtn')?.addEventListener('click', () => undoEditor());
+  document.getElementById('editorRedoBtn')?.addEventListener('click', () => redoEditor());
+  document.getElementById('editorPrevBtn')?.addEventListener('click', () => {
+    if (_editorCurrentIndex > 0) focusEditorSegment(_editorCurrentIndex - 1, null);
+  });
+  document.getElementById('editorMergeUpBtn')?.addEventListener('click', () => mergeEditorDirection(-1));
+  document.getElementById('editorMergeDownBtn')?.addEventListener('click', () => mergeEditorDirection(1));
+  document.getElementById('editorSplitBtn')?.addEventListener('click', () => splitEditorCurrent('cursor'));
+  const splitMenu = document.getElementById('editorSplitMenu');
+  const splitMenuBtn = document.getElementById('editorSplitMenuBtn');
+  const closeSplitMenu = () => {
+    if (splitMenu) splitMenu.hidden = true;
+    splitMenuBtn?.setAttribute('aria-expanded', 'false');
+  };
+  splitMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = splitMenu.hidden;
+    splitMenu.hidden = !open;
+    splitMenuBtn.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('editorSplitMidBtn')?.focus();
+  });
+  document.getElementById('editorSplitMidBtn')?.addEventListener('click', () => { closeSplitMenu(); splitEditorCurrent('mid'); });
+  document.getElementById('editorSplitAtTimeBtn')?.addEventListener('click', () => {
+    closeSplitMenu();
+    const chunk = _editorChunks[_editorCurrentIndex];
+    if (!chunk) return;
+    const start = chunk.timestamp?.[0] ?? 0;
+    const end = resolveChunkEnd(chunk);
+    const panel = document.getElementById('editorSplitTimePanel');
+    const input = document.getElementById('editorSplitTimeInput');
+    document.getElementById('editorSplitTimeHint').textContent =
+      `（可填 ${secToDisplay(start + 0.3)} ～ ${secToDisplay(end - 0.3)}）`;
+    input.value = secToDisplay((start + end) / 2);
+    panel.hidden = false;
+    input.focus();
+    input.select();
+  });
+  document.getElementById('editorSplitTimeCancelBtn')?.addEventListener('click', () => {
+    document.getElementById('editorSplitTimePanel').hidden = true;
+    document.getElementById('editorSplitBtn')?.focus();
+  });
+  document.getElementById('editorSplitTimeExecBtn')?.addEventListener('click', () => {
+    const chunk = _editorChunks[_editorCurrentIndex];
+    if (!chunk) return;
+    const start = chunk.timestamp?.[0] ?? 0;
+    const end = resolveChunkEnd(chunk);
+    const sec = displayToSec(document.getElementById('editorSplitTimeInput').value);
+    if (sec === null || sec < start + 0.3 || sec > end - 0.3) {
+      announceEditor(`拆分時間必須在 ${secToDisplay(start + 0.3)} 到 ${secToDisplay(end - 0.3)} 之間，未拆分`);
+      return;
+    }
+    document.getElementById('editorSplitTimePanel').hidden = true;
+    splitEditorCurrent({ atTime: sec });
+  });
+  document.addEventListener('click', (e) => {
+    if (splitMenu && !splitMenu.hidden && !e.target.closest?.('.editor-split-wrap')) closeSplitMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && splitMenu && !splitMenu.hidden) { closeSplitMenu(); splitMenuBtn?.focus(); }
+  });
+  document.getElementById('editorShortThresholdSel')?.addEventListener('change', (e) => {
+    _editorShortThreshold = parseFloat(e.target.value) || 1.0;
+    const listEl = document.getElementById('editorList');
+    if (listEl) for (let i = 0; i < listEl.children.length; i++) updateEditorRowMeta(listEl.children[i], i);
+    const panel = document.getElementById('editorAutoMergePanel');
+    if (panel) panel.hidden = true; // 門檻變了，舊預覽作廢
+    updateEditorAutoMergeUi();
+  });
+  document.getElementById('editorAutoMergeBtn')?.addEventListener('click', previewEditorAutoMerge);
+  document.getElementById('editorAutoMergeExecBtn')?.addEventListener('click', executeEditorAutoMerge);
+  document.getElementById('editorAutoMergeCancelBtn')?.addEventListener('click', () => {
+    const panel = document.getElementById('editorAutoMergePanel');
+    if (panel) panel.hidden = true;
+    _editorAutoMergePreview = null;
+    document.getElementById('editorAutoMergeBtn')?.focus();
+  });
+  document.getElementById('editorSearchBtn')?.addEventListener('click', () => toggleEditorSearch());
+  document.getElementById('editorSearchCloseBtn')?.addEventListener('click', () => toggleEditorSearch(false));
+  document.getElementById('editorSearchFind')?.addEventListener('input', () => {
+    _editorSearch.pos = -1;
+    document.getElementById('editorSearchConfirm').hidden = true;
+    updateEditorSearchUi();
+  });
+  document.getElementById('editorSearchFind')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Escape') toggleEditorSearch(false);
+  });
+  document.getElementById('editorSearchPrevBtn')?.addEventListener('click', () => editorSearchStep(-1));
+  document.getElementById('editorSearchNextBtn')?.addEventListener('click', () => editorSearchStep(1));
+  document.getElementById('editorSearchReplaceBtn')?.addEventListener('click', editorReplaceCurrent);
+  document.getElementById('editorSearchReplaceAllBtn')?.addEventListener('click', () => {
+    updateEditorSearchUi();
+    const n = _editorSearch.matches.length;
+    if (!n) return;
+    const confirmEl = document.getElementById('editorSearchConfirm');
+    document.getElementById('editorSearchConfirmText').textContent =
+      `將取代全部 ${n} 處，執行後可用「復原上一步」整批還原。`;
+    confirmEl.hidden = false;
+    document.getElementById('editorSearchConfirmYesBtn')?.focus();
+  });
+  document.getElementById('editorSearchConfirmYesBtn')?.addEventListener('click', () => {
+    document.getElementById('editorSearchConfirm').hidden = true;
+    editorReplaceAll();
+  });
+  document.getElementById('editorSearchConfirmNoBtn')?.addEventListener('click', () => {
+    document.getElementById('editorSearchConfirm').hidden = true;
+    document.getElementById('editorSearchReplaceAllBtn')?.focus();
+  });
+  // PR-4 Stretch：目前段結束時間編輯（驗證：>開始+0.1 秒、不得超過下一段開始）
+  document.getElementById('editorEndTime')?.addEventListener('change', (e) => {
+    const idx = _editorCurrentIndex;
+    const chunk = _editorChunks[idx];
+    if (!chunk) return;
+    const start = chunk.timestamp?.[0] ?? 0;
+    const nextStart = _editorChunks[idx + 1]?.timestamp?.[0] ?? null;
+    const sec = displayToSec(e.target.value);
+    const invalid = sec === null || sec <= start + 0.1 || (nextStart != null && sec > nextStart);
+    if (invalid) {
+      e.target.style.color = 'var(--err)';
+      announceEditor(sec === null
+        ? '結束時間格式不正確（HH:MM:SS,mmm），未修改'
+        : `結束時間必須晚於開始時間${nextStart != null ? '且不得超過下一段開始' : ''}，未修改`);
+      e.target.value = secToDisplay(resolveChunkEnd(chunk));
+      setTimeout(() => { e.target.style.color = ''; }, 1500);
+      return;
+    }
+    pushEditorUndo(`修改第 ${idx + 1} 段結束時間`);
+    chunk.timestamp[1] = sec;
+    const row = document.getElementById('editorList')?.children[idx];
+    if (row) updateEditorRowMeta(row, idx);
+    updateEditorCurrentUi();
+    markEditorEdited();
+    announceEditor(`第 ${idx + 1} 段結束時間已改為 ${secToDisplay(sec)}`);
+  });
+  document.getElementById('editorNextBtn')?.addEventListener('click', () => {
+    if (_editorCurrentIndex < _editorChunks.length - 1) focusEditorSegment(_editorCurrentIndex + 1, null);
+  });
+  // PR-4 M1 快捷鍵：Alt+↑／Alt+↓ 移段（只在編輯器範圍內；IME 組字中不觸發）
+  const editorKeydown = (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // IME 組字中不觸發
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault();
+      toggleEditorSearch(true);
+      return;
+    }
+    const inText = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName || '') || e.target.isContentEditable;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+      if (inText) return; // 文字框內保留瀏覽器原生文字 undo，不搶
+      e.preventDefault();
+      if (e.shiftKey) redoEditor(); else undoEditor();
+      return;
+    }
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); if (e.shiftKey) redoEditor(); else undoEditor(); return; }
+    if ((e.key === 's' || e.key === 'S' || e.code === 'KeyS') && !e.shiftKey) { e.preventDefault(); splitEditorCurrent('cursor'); return; }
+    if (e.key === 'ArrowUp' && e.shiftKey) { e.preventDefault(); mergeEditorDirection(-1); }
+    else if (e.key === 'ArrowDown' && e.shiftKey) { e.preventDefault(); mergeEditorDirection(1); }
+    else if (e.key === 'ArrowUp' && !e.shiftKey) {
+      e.preventDefault();
+      if (_editorCurrentIndex > 0) focusEditorSegment(_editorCurrentIndex - 1, null);
+    } else if (e.key === 'ArrowDown' && !e.shiftKey) {
+      e.preventDefault();
+      if (_editorCurrentIndex < _editorChunks.length - 1) focusEditorSegment(_editorCurrentIndex + 1, null);
+    }
+  };
+  list?.addEventListener('keydown', editorKeydown);
+  document.getElementById('editorToolbar')?.addEventListener('keydown', editorKeydown);
   document.getElementById('editorApplyBtn')?.addEventListener('click', applyEditorChanges);
-
   document.getElementById('editorResetBtn')?.addEventListener('click', () => {
     if (!confirm('確定要還原所有編輯嗎？')) return;
     if (_editorOriginal.length) {
-      _editorChunks = _editorOriginal.map(c => ({
-        ...c, timestamp: [...c.timestamp], text: c.text,
-      }));
-      renderEditor();
+      pushEditorUndo('還原至辨識結果');
+      _editorChunks = _editorOriginal.map(c => cloneEditorChunk(c, true));
+      setEditorCurrentIndex(0);
+      renderEditor({ preserveScroll: true });
+      markEditorEdited();
       log('↺ 已還原至辨識結果', 'info');
     }
   });
-
   document.getElementById('editorAddRow')?.addEventListener('click', () => {
+    pushEditorUndo('新增段落');
     const last     = _editorChunks[_editorChunks.length - 1];
     const newStart = last ? (last.timestamp[1] ?? last.timestamp[0] + 2) : 0;
-    _editorChunks.push({ timestamp: [newStart, newStart + 2], text: '' });
-    renderEditor();
-    const list = document.getElementById('editorList');
-    if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+    const chunk = { timestamp: [newStart, newStart + 2], text: '', _eid: _editorNextEid++ };
+    _editorChunks.push(chunk);
+    const listEl = document.getElementById('editorList');
+    if (listEl) {
+      const row = buildEditorRow(chunk, _editorChunks.length - 1);
+      listEl.appendChild(row);
+      requestAnimationFrame(() => {
+        autoResize(row.querySelector('.editor-text'));
+        listEl.scrollTop = listEl.scrollHeight;
+      });
+    }
+    updateEditorSegCount();
+    setEditorCurrentIndex(_editorChunks.length - 1);
+    markEditorEdited();
   });
 }
 
@@ -4333,6 +5382,7 @@ const _rail = {
   stage: 'prep',                 // prep | running | review
   sumOpen: { output: true, post: false, recog: false },  // 設定摘要各行展開狀態
   lastProgressAt: 0,             // 進度文字節流用（每秒最多一次）
+  lastMarkKey: null,             // PR-4 Stretch：最後跳轉的待確認鍵（上一處／下一處未確認的起點）
 };
 
 const railEl = (id) => document.getElementById(id);
@@ -4358,6 +5408,9 @@ function syncStage() {
   //   辨識中（isRunning）一律不收合；加檔後（有 pending）恢復完整操作列，否則
   //   「重新加入檔案再辨識」會點不到開始鍵（R-03 回歸）。
   if (actionBar) actionBar.classList.toggle('is-done', !isRunning && doneCount > 0 && pendingCount === 0 && !_runWasCancelled);
+  // PR-4 M6：跳轉連結誠實化——批次模式沒有編輯器，隱藏「前往編輯器」
+  const jumpEditor = document.getElementById('btnJumpEditor');
+  if (jumpEditor) jumpEditor.hidden = !(_rail.editorActive && _editorChunks.length);
   if (stage !== _pr3Stage) {
     const prev = _pr3Stage;
     _pr3Stage = stage;
@@ -4397,7 +5450,10 @@ function renderDoneSummary() {
   let maxEnd = 0;
   done.forEach((i) => { (i.chunks || []).forEach((c) => { const e = c.timestamp?.[1] ?? c.end ?? 0; if (e > maxEnd) maxEnd = e; }); });
   const label = document.getElementById('progLabel');
-  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認`;
+  // PR-4 Stretch S3：完成摘要加用時（牆鐘，含模型載入與暫停；批次為各檔加總）
+  const elapsed = done.reduce((n, i) => n + (i.elapsedSec || 0), 0);
+  const elapsedText = elapsed > 0 ? `・用時${plainDuration(elapsed)}` : '';
+  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認${elapsedText}`;
 }
 
 /** 收集所有已完成檔案的待確認項目（保留原始 index，供跳轉與打勾使用）。 */
@@ -4413,14 +5469,19 @@ function railCollectMarks() {
 function railUnconfirmedCount() {
   return railCollectMarks().filter(({ item, markIndex }) => !_rail.reviewed.has(`${item.id}:${markIndex}`)).length;
 }
-/** 已編輯段數：比對 _editorChunks 與 _editorOriginal（文字或起始時間不同即算）。 */
+/** 已編輯段數：以 _eid 對照 _editorOriginal（PR-4 M0；合併／拆分後索引位移不誤計）。
+ *  新增段（無對應 _eid）算已編輯；文字／起訖時間／說話者任一不同算已編輯。 */
 function railEditedCount() {
   if (!_rail.editorActive || !_editorOriginal.length) return 0;
+  const origByEid = new Map(_editorOriginal.map((c) => [c._eid, c]));
   let n = 0;
-  for (let i = 0; i < _editorChunks.length; i++) {
-    const cur = _editorChunks[i], orig = _editorOriginal[i];
+  for (const cur of _editorChunks) {
+    const orig = cur._eid != null ? origByEid.get(cur._eid) : null;
     if (!orig) { n++; continue; }   // 新增的段落算已編輯
-    if (cur.text !== orig.text || (cur.timestamp?.[0] ?? null) !== (orig.timestamp?.[0] ?? null)) n++;
+    if (cur.text !== orig.text
+      || (cur.timestamp?.[0] ?? null) !== (orig.timestamp?.[0] ?? null)
+      || (cur.timestamp?.[1] ?? null) !== (orig.timestamp?.[1] ?? null)
+      || (cur._speaker ?? null) !== (orig._speaker ?? null)) n++;
   }
   return n;
 }
@@ -4452,11 +5513,12 @@ function railJumpToMark(itemId, markIndex) {
   if (!mark) return;
   const t = mark.startSec;
   _rail.activeItemId = itemId;
+  _rail.lastMarkKey = `${itemId}:${markIndex}`;
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length) {
     // 流程 A：編輯器定位（主）＋預覽播放器跳轉（副）；播放器失敗不影響編輯器定位
     const { index, outOfRange } = findSegmentIndexForTime(t);
-    _rail.currentSegIndex = index;
+    setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
     railScrollEditorTo(index, outOfRange);
     railUpdateSegNav();
     if (live) live.textContent = outOfRange
@@ -4623,6 +5685,31 @@ function railUpdateReviewCount() {
   el.textContent = total > 0 && un === 0
     ? `共 ${total} 處，剩 0 處未確認 — 全部已確認 ✓（仍建議快速瀏覽一次）`
     : `共 ${total} 處，剩 ${un} 處未確認`;
+  for (const id of ['railPrevUnconfirmed', 'railNextUnconfirmed']) {
+    const btn = railEl(id);
+    if (btn) {
+      btn.disabled = un === 0;
+      btn.title = un === 0 ? '沒有未確認的待確認項目' : '';
+    }
+  }
+}
+
+/** PR-4 Stretch：跳到上一處／下一處未確認（繞回；不自動打勾）。 */
+function railJumpUnconfirmed(dir) {
+  const marks = railCollectMarks();
+  if (!marks.length) return false;
+  const cur = marks.findIndex(({ item, markIndex }) => `${item.id}:${markIndex}` === _rail.lastMarkKey);
+  for (let step = 1; step <= marks.length; step++) {
+    const idx = ((cur + dir * step) % marks.length + marks.length) % marks.length;
+    const { item, markIndex } = marks[idx];
+    if (!_rail.reviewed.has(`${item.id}:${markIndex}`)) {
+      railJumpToMark(item.id, markIndex);
+      return true;
+    }
+  }
+  const live = railEl('railLive');
+  if (live) live.textContent = '全部待確認項目都已確認';
+  return false;
 }
 
 /** ③ 段落導覽：單檔顯示「第 k／N 段、已編輯段數、未確認段數」；批次誠實說明。 */
@@ -4804,6 +5891,8 @@ function railInit() {
   bindSum('railSumOutput', 'output');
   bindSum('railSumPost', 'post');
   bindSum('railSumRecog', 'recog');
+  railEl('railPrevUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(-1));
+  railEl('railNextUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(1));
   const previewLine = railEl('railPreviewLine');
   if (previewLine) previewLine.addEventListener('click', () => {
     const item = railActivePreviewItem();
@@ -4845,12 +5934,19 @@ function fmtTimeVtt(sec) {
 function chunksToVtt(chunks, opts) {
   const linePct = opts && opts.linePct != null ? Math.round(opts.linePct) : null;
   const lineSetting = linePct != null ? ` line:${linePct}%` : '';
+  // PR-4 Stretch S5：顏色寫入 VTT（STYLE ::cue(.hl)＋<c.hl>）；預設白字不寫，維持既有輸出。
+  // 誠實面：多數外部播放器可能不顯示 VTT 顏色，格式提示已寫明。
+  const color = opts && typeof opts.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.color)
+    && opts.color.toLowerCase() !== '#ffffff' ? opts.color.toLowerCase() : null;
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const cues = chunks.filter(c => c.timestamp && c.timestamp[0] != null).map((c, i) => {
     const start  = fmtTimeVtt(c.timestamp[0]);
     const end    = fmtTimeVtt(resolveChunkEnd(c));
-    return `${i + 1}\n${start} --> ${end}${lineSetting}\n${c.text.trim()}`;
+    const text = esc(c.text.trim());
+    return `${i + 1}\n${start} --> ${end}${lineSetting}\n${color ? `<c.hl>${text}</c>` : text}`;
   });
-  return 'WEBVTT\n\n' + cues.join('\n\n') + '\n';
+  const style = color ? `STYLE\n::cue(.hl) { color: ${color}; }\n\n` : '';
+  return 'WEBVTT\n\n' + style + cues.join('\n\n') + '\n';
 }
 
 function chunksToTxt(chunks) {
@@ -5048,21 +6144,22 @@ const logLines = []; // { ts, type, msg }
 function logLinePush(ts, type, msg) {
   logLines.push({ ts, type, msg });
   if (logLines.length > LOG_MAX_LINES) logLines.splice(0, logLines.length - LOG_MAX_LINES);
-  const btn = document.getElementById('btnExportLog');
-  if (btn) btn.disabled = false;
+  for (const id of ['btnExportLog', 'btnCopyLog']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = false;
+  }
 }
 function logLinesClear() {
   logLines.length = 0;
-  const btn = document.getElementById('btnExportLog');
-  if (btn) btn.disabled = true;
+  for (const id of ['btnExportLog', 'btnCopyLog']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = true;
+  }
 }
 
-/** PR-3 M7：匯出處理紀錄為 .txt（檔頭＋逐行＋頁尾），複用詞典匯出的 Blob 臨時連結模式。 */
-function exportLog() {
-  if (!logLines.length) { showToast('目前沒有處理紀錄可匯出'); return; }
-  const pad = (n) => String(n).padStart(2, '0');
+/** PR-4 Stretch S4：處理紀錄全文（匯出與複製共用同一份，內容一致）。 */
+function buildLogText() {
   const now = new Date();
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const modelBtn = document.querySelector('.model-btn.active');
   const model = modelBtn ? modelBtn.textContent.trim() : '—';
   const fmt = (document.getElementById('outFormat')?.value || 'srt').toUpperCase();
@@ -5078,7 +6175,22 @@ function exportLog() {
   ].join('\n');
   const body = logLines.map((l) => `[${l.ts}]${l.type ? ` [${l.type}]` : ''} ${l.msg}`).join('\n');
   const foot = `\n\n── 共 ${logLines.length} 行，匯出於 ${now.toLocaleString('zh-TW')} ──\n`;
-  const blob = new Blob([head + body + foot], { type: 'text/plain;charset=utf-8' });
+  return head + body + foot;
+}
+/** PR-4 Stretch S4：一鍵複製處理紀錄（回報問題時免下載檔案）。 */
+async function copyLog() {
+  if (!logLines.length) { showToast('目前沒有處理紀錄可複製'); return; }
+  const ok = await copyText(buildLogText());
+  showToast(ok ? `已複製處理紀錄（共 ${logLines.length} 行）` : '複製失敗，請改用匯出處理紀錄');
+}
+
+/** PR-3 M7：匯出處理紀錄為 .txt（檔頭＋逐行＋頁尾），複用詞典匯出的 Blob 臨時連結模式。 */
+function exportLog() {
+  if (!logLines.length) { showToast('目前沒有處理紀錄可匯出'); return; }
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const blob = new Blob([buildLogText()], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -5527,7 +6639,7 @@ function getPreviewFormatNotice(fmt) {
   const names = { srt: 'SRT', vtt: 'WebVTT', ass: 'ASS', txt: '純文字 TXT', md: 'Markdown' };
   const label = names[fmt] || String(fmt).toUpperCase();
   if (fmt === 'ass') return { show: false, text: '' };
-  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，僅垂直位置會寫入匯出檔案，字級與顏色調整僅供預覽。` };
+  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，垂直位置與顏色會寫入匯出檔案，字級調整僅供預覽（多數外部播放器可能不顯示 VTT 顏色）。` };
   return { show: true, text: `⚠ 目前匯出格式為 ${label}，不支援樣式資訊，字級、位置與顏色調整僅供預覽，不會寫入匯出檔案。` };
 }
 
@@ -5951,7 +7063,7 @@ function regenerateItemOutput(item) {
   if (fmt === 'ass') {
     content = chunksToAss(item.chunks, previewStyleOpts());
   } else if (fmt === 'vtt') {
-    content = chunksToVtt(item.chunks, { linePct: previewStyleLinePct() });
+    content = chunksToVtt(item.chunks, { linePct: previewStyleLinePct(), color: _previewStyle.color });
   } else {
     return;
   }
@@ -6442,6 +7554,19 @@ async function runVadForPlan(samples, sampleRate = SR) {
  *  大檔（IndexedDB）路徑使用 decodeAudio 存檔前就算好的 speechSegs（r10b c2；原本大檔完全沒跑 VAD）。 */
 const VAD_PACK_MAX_GAP_SEC = 2;   // 覆核 r1 M4：VAD 打包只合併停頓 ≤2 秒的相鄰語音段
 const _planSegsCache = new WeakMap();   // 大檔存 IndexedDB 失敗、降級記憶體模式時，帶下來的 VAD 結果
+/**
+ * PR-4 Stretch S2：辨識進度的工作量比例（純函式）。
+ * 分子＝第 i 窗之前所有視窗的工作秒數（前綴和），分母＝全部視窗工作秒數。
+ * 分子分母同一口徑（VAD 打包後實際要辨識的語音秒數，含重疊窗）；
+ * 斷點續跑時 i 從 skipCount 起算，已跳過的工作量自動計入，進度不倒退。
+ */
+function workProgress(windows, i) {
+  const total = (windows || []).reduce((a, w) => a + Math.max(0, w.endSec - w.startSec), 0);
+  if (!(total > 0)) return { doneWorkSec: 0, totalWorkSec: 0, ratio: 1 };
+  const done = windows.slice(0, Math.max(0, i)).reduce((a, w) => a + Math.max(0, w.endSec - w.startSec), 0);
+  return { doneWorkSec: done, totalWorkSec: total, ratio: Math.min(1, done / total) };
+}
+
 async function prepareChunkPlan(audioOrDesc, sampleRate = SR, chunkSec = 30, strideSec = 5) {
   const isMem = audioOrDesc instanceof Float32Array;
   const totalSamples = isMem ? audioOrDesc.length : audioOrDesc.totalSamples;
@@ -7345,10 +8470,11 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       // 跳過已完成段落
       if (skipCount > 0) { skipCount--; continue; }
 
-      const processedSec = seg.startSec;
-      const pct = 60 + Math.min((processedSec / totalAudSec) * 35, 35);
-      // PR-3 M12：寫明單位（秒／秒音訊）＋第幾窗，畫面只留一個 %（右側 #progAreaPct 與 sticky 列）
-      setProgress(pct, `辨識中 · 已處理 ${seg.startSec.toFixed(0)} 秒／共 ${totalAudSec.toFixed(0)} 秒音訊 · 第 ${i + 1}／${windows.length} 窗`);
+      // PR-4 Stretch S2：分子分母改同一口徑——實際要辨識的語音工作秒數
+      // （VAD 靜音段不計入，進度不再被長靜音拖住；斷點續跑不倒退）
+      const wp = workProgress(windows, i);
+      const pct = 60 + wp.ratio * 35;
+      setProgress(pct, `辨識中 · 已處理 ${wp.doneWorkSec.toFixed(0)} 秒／共 ${wp.totalWorkSec.toFixed(0)} 秒要辨識的語音 · 第 ${i + 1}／${windows.length} 窗`);
       const remainWork = windows.slice(i).reduce((a, w) => a + (w.endSec - w.startSec), 0);
       updateEta(estimateRemaining(segTimes, remainWork));
 
@@ -7713,7 +8839,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       }
     }
 
-    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks };
+    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000 };
 
   } catch(e) {
     if (e.message === 'CANCELLED') {
@@ -8257,6 +9383,8 @@ startBtn.addEventListener('click', async () => {
   document.getElementById('editorList')?.replaceChildren();
   _editorChunks  = [];
   _editorOriginal = [];
+  _editorItemId = null; _editorDirty = false; _editorAppliedKey = '';
+  _editorCurrentIndex = 0; _editorLastSelection = null; _editorUndoStack = []; _editorRedoStack = [];
   railReset();         // PR-2：辨識開始時重置右欄編輯器狀態（打勾不清除，等新結果產生）
   _runWasCancelled = false; // PR-3 M2：新一輪開始，清除上一輪的取消旗標
   renderRightRail();   // PR-2：辨識開始時同步右欄（狀態卡切為辨識中、設定摘要收合）
@@ -8322,7 +9450,7 @@ startBtn.addEventListener('click', async () => {
       // 須在 setBatchItemStatus() 觸發的重繪之前完成賦值，否則該次重繪會缺少 chunks 而不顯示預覽按鈕
       {
         const qItemForPreview = batchQueue.find(qi => qi.id === item.id);
-        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; }
+        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; qItemForPreview.elapsedSec = result.elapsedSec ?? null; }
       }
       setBatchItemStatus(item.id, 'done');
       doneCount++;
@@ -8346,7 +9474,7 @@ startBtn.addEventListener('click', async () => {
         _editorOriginal = result.chunks.map(c => ({
           ...c, timestamp: Array.isArray(c.timestamp) ? [...c.timestamp] : [0, null],
         }));
-        initEditor(result.chunks, result.ext);
+        initEditor(result.chunks, result.ext, item.id); // PR-4 M0：綁定 item，套用後同步回 item.chunks
 
         const btnSaveToFolder = document.getElementById('btnSaveToFolder');
         btnSaveToFolder.disabled = !outFolderHandle;
@@ -9885,6 +11013,17 @@ function pr3Init() {
     if (startBtn) startBtn.focus();
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
+  // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）
+  document.getElementById('btnJumpEditor')?.addEventListener('click', () => {
+    const toolbar = document.getElementById('editorToolbar');
+    toolbar?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
+  });
+  document.getElementById('btnJumpReview')?.addEventListener('click', () => {
+    const cell = document.getElementById('railReviewCell');
+    cell?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    cell?.querySelector('button, [tabindex]')?.focus({ preventScroll: true });
+  });
   document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
     const open = document.body.classList.toggle('stage-settings-open');
     const btn = document.getElementById('btnStageSettingsToggle');
@@ -9895,6 +11034,7 @@ function pr3Init() {
   });
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+  document.getElementById('btnCopyLog')?.addEventListener('click', copyLog);
   document.getElementById('btnToggleLog')?.addEventListener('click', () => {
     const area = document.getElementById('progArea');
     const btn = document.getElementById('btnToggleLog');
