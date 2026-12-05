@@ -1181,7 +1181,8 @@
   .preview-media-wrap video, .preview-media-wrap audio { display: block; width: 100%; }
   /* r10b：鬼打牆重試後仍可疑的段落——只在網頁預覽標出（淡黃底），匯出字幕不加記號 */
   .preview-review { margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: var(--radius); background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.45); font-size: 0.9rem; color: var(--text); }
-  .preview-review-title { font-weight: 600; margin-bottom: 0.35rem; }
+  /* 核對連動：桌面左欄清單預設收合（右欄為主清單）、手機展開；標題列是 summary 可點展開 */
+  .preview-review-title { font-weight: 600; margin-bottom: 0.35rem; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
   .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 44px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .preview-review-item:hover, .preview-review-item:focus-visible { background: rgba(250, 204, 21, 0.2); }
   .preview-review-time { font-family: 'IBM Plex Mono', monospace; font-weight: 600; white-space: nowrap; }
@@ -7058,9 +7059,14 @@ function buildPreviewPanel(item) {
   // r10b：待確認清單（點一下跳到該時間播放）
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
   if (marks.length) {
-    const box = document.createElement('div');
+    // 核對連動：左欄清單改 <details>——桌面（≥1024px）預設收合（右欄 sticky 清單為主，
+    // 避免左右兩份重複清單拉長左欄）、手機預設展開（沒有右欄，左欄是唯一清單）。
+    // 使用者手動展開／收合後記在 item 上，重繪不重置他的選擇。
+    const box = document.createElement('details');
     box.className = 'preview-review';
-    const title = document.createElement('div');
+    box.open = item._reviewListOpen ?? !window.matchMedia('(min-width: 1024px)').matches;
+    box.addEventListener('toggle', () => { item._reviewListOpen = box.open; });
+    const title = document.createElement('summary');
     title.className = 'preview-review-title';
     // PR-3 M4：計數只留右欄待確認清單，左欄標題改為不含計數的短句（去重）
     title.textContent = '待確認段落：點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）';

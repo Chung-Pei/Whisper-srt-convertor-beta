@@ -292,6 +292,8 @@ test.describe('r10b 主程式與畫面', () => {
     await expect(page.locator('#railReviewCount')).toContainText('共 1 處');
     await expect(panel.locator('.preview-review-item')).toHaveCount(1);
     await expect(panel.locator('.preview-review-item')).toContainText('這段一直重複同一句話或同一個詞，已自動截掉，可能漏字');
+    // 核對連動：桌面左欄清單預設收合（右欄為主清單），先點標題展開再量測／點擊
+    await panel.locator('.preview-review-title').click();
     const box = await panel.locator('.preview-review-item').boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(24);
     await panel.locator('.preview-review-item').click();
