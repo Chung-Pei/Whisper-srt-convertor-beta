@@ -4633,7 +4633,7 @@ function applyEditorChanges() {
   const fmt2 = _editorFmt;
   let content;
   if      (fmt2 === 'srt') content = _editorChunks.some(c => c._speaker != null) ? chunksToSrtWithSpeakers(_editorChunks) : chunksToSrt(_editorChunks);
-  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks, { linePct: previewStyleLinePct() });
+  else if (fmt2 === 'vtt') content = chunksToVtt(_editorChunks, { linePct: previewStyleLinePct(), color: _previewStyle.color });
   else if (fmt2 === 'ass') content = chunksToAss(_editorChunks, previewStyleOpts()); // PR-3 M9：修復陷阱——原本不帶 opts，字級回預設 48px、顏色回白色
   else if (fmt2 === 'txt') content = chunksToTxt(_editorChunks);
   else if (fmt2 === 'md')  content = chunksToMarkdown(_editorChunks);
@@ -5934,12 +5934,19 @@ function fmtTimeVtt(sec) {
 function chunksToVtt(chunks, opts) {
   const linePct = opts && opts.linePct != null ? Math.round(opts.linePct) : null;
   const lineSetting = linePct != null ? ` line:${linePct}%` : '';
+  // PR-4 Stretch S5：顏色寫入 VTT（STYLE ::cue(.hl)＋<c.hl>）；預設白字不寫，維持既有輸出。
+  // 誠實面：多數外部播放器可能不顯示 VTT 顏色，格式提示已寫明。
+  const color = opts && typeof opts.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.color)
+    && opts.color.toLowerCase() !== '#ffffff' ? opts.color.toLowerCase() : null;
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const cues = chunks.filter(c => c.timestamp && c.timestamp[0] != null).map((c, i) => {
     const start  = fmtTimeVtt(c.timestamp[0]);
     const end    = fmtTimeVtt(resolveChunkEnd(c));
-    return `${i + 1}\n${start} --> ${end}${lineSetting}\n${c.text.trim()}`;
+    const text = esc(c.text.trim());
+    return `${i + 1}\n${start} --> ${end}${lineSetting}\n${color ? `<c.hl>${text}</c>` : text}`;
   });
-  return 'WEBVTT\n\n' + cues.join('\n\n') + '\n';
+  const style = color ? `STYLE\n::cue(.hl) { color: ${color}; }\n\n` : '';
+  return 'WEBVTT\n\n' + style + cues.join('\n\n') + '\n';
 }
 
 function chunksToTxt(chunks) {
@@ -6632,7 +6639,7 @@ function getPreviewFormatNotice(fmt) {
   const names = { srt: 'SRT', vtt: 'WebVTT', ass: 'ASS', txt: '純文字 TXT', md: 'Markdown' };
   const label = names[fmt] || String(fmt).toUpperCase();
   if (fmt === 'ass') return { show: false, text: '' };
-  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，僅垂直位置會寫入匯出檔案，字級與顏色調整僅供預覽。` };
+  if (fmt === 'vtt') return { show: true, text: `⚠ 目前匯出格式為 ${label}，垂直位置與顏色會寫入匯出檔案，字級調整僅供預覽（多數外部播放器可能不顯示 VTT 顏色）。` };
   return { show: true, text: `⚠ 目前匯出格式為 ${label}，不支援樣式資訊，字級、位置與顏色調整僅供預覽，不會寫入匯出檔案。` };
 }
 
@@ -7056,7 +7063,7 @@ function regenerateItemOutput(item) {
   if (fmt === 'ass') {
     content = chunksToAss(item.chunks, previewStyleOpts());
   } else if (fmt === 'vtt') {
-    content = chunksToVtt(item.chunks, { linePct: previewStyleLinePct() });
+    content = chunksToVtt(item.chunks, { linePct: previewStyleLinePct(), color: _previewStyle.color });
   } else {
     return;
   }
