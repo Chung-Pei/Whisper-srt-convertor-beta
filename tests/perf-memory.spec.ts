@@ -7,21 +7,23 @@ const FX = '/tests/fixtures/generated/';
 async function peakMB(browser: any, which: 'old' | 'new', file: string) {
   const page = await openWithHook(await newCtx(browser), ['decodeAudio'], which);
   try {
-    return await page.evaluate(async (url) => {
-      const T = (window as any).__t;
-      (document.getElementById('tog_diarization') as HTMLInputElement | null) && ((document.getElementById('tog_diarization') as HTMLInputElement).checked = false);
-      const blob = await (await fetch(url)).blob();
-      const f = new File([blob], 'x.wav', { lastModified: 1 });
-      await new Promise((r) => setTimeout(r, 300));
-      const base = (performance as any).memory.usedJSHeapSize; let peak = base;
-      const iv = setInterval(() => { peak = Math.max(peak, (performance as any).memory.usedJSHeapSize); }, 10);
-      const t0 = performance.now();
-      const { audio } = await T.decodeAudio(f);
-      const ms = performance.now() - t0;
-      clearInterval(iv); peak = Math.max(peak, (performance as any).memory.usedJSHeapSize);
-      return { peakMB: Math.round((peak - base) / 1048576), ms: Math.round(ms), samples: audio.type === 'idb' ? audio.totalSamples : audio.length };
-    }, FX + file);
-  } finally { await page.close(); }
+    try {
+      return await page.evaluate(async (url) => {
+        const T = (window as any).__t;
+        (document.getElementById('tog_diarization') as HTMLInputElement | null) && ((document.getElementById('tog_diarization') as HTMLInputElement).checked = false);
+        const blob = await (await fetch(url)).blob();
+        const f = new File([blob], 'x.wav', { lastModified: 1 });
+        await new Promise((r) => setTimeout(r, 300));
+        const base = (performance as any).memory.usedJSHeapSize; let peak = base;
+        const iv = setInterval(() => { peak = Math.max(peak, (performance as any).memory.usedJSHeapSize); }, 10);
+        const t0 = performance.now();
+        const { audio } = await T.decodeAudio(f);
+        const ms = performance.now() - t0;
+        clearInterval(iv); peak = Math.max(peak, (performance as any).memory.usedJSHeapSize);
+        return { peakMB: Math.round((peak - base) / 1048576), ms: Math.round(ms), samples: audio.type === 'idb' ? audio.totalSamples : audio.length };
+      }, FX + file);
+    } finally { await page.close(); }
+  } finally { await page.context().close(); }
 }
 
 test.describe('TM-05 解碼峰值（新／舊）', () => {
