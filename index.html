@@ -259,9 +259,16 @@
     background: var(--panel);
     border: 1px solid var(--border2);
     border-radius: var(--radius);
-    padding: 1rem;
+    padding: 0.5rem 0.75rem;
     margin-bottom: 1rem;
   }
+  .folders-panel .folder-row { margin-bottom: 0.4rem; }
+  .folders-panel .folder-row:last-of-type { margin-bottom: 0; }
+  .folder-label { flex-shrink: 0; font-size: 0.78rem; font-weight: 600; color: var(--text); min-width: 7.5em; }
+  .folders-panel .btn-sm { min-height: 44px; }
+  .folders-panel .folder-path-display { padding: 0.6rem 0.75rem; }
+  .model-cache-status:empty { display: none; }
+  @media (max-width: 560px) { .folder-label { min-width: 0; } .folders-panel .folder-row { flex-wrap: wrap; } .folders-panel .folder-path-display { flex-basis: 100%; order: 3; } }
 
   .folder-row {
     display: flex;
@@ -316,7 +323,7 @@
   .drop-zone {
     border: 1.5px dashed var(--border2);
     border-radius: var(--radius-lg);
-    padding: 1.4rem 1.5rem;
+    padding: 0.75rem 1rem;
     text-align: center;
     cursor: pointer;
     transition: all 0.2s;
@@ -340,7 +347,10 @@
     position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
   }
 
-  .drop-icon { font-size: 2.5rem; margin-bottom: 0.75rem; opacity: 0.6; }
+  .drop-icon { display: inline-block; font-size: 1.25rem; margin: 0 0.4rem 0 0; opacity: 0.6; vertical-align: middle; }
+  .drop-title { display: inline-block; vertical-align: middle; }
+  .drop-zone.has-files { padding: 0.5rem 1rem; }
+  .drop-zone.has-files .drop-icon, .drop-zone.has-files .drop-hint { display: none; }
   .drop-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.3rem; }
   /* r9 覆核 N11：小問號說明（預設收起，主畫面只留一句） */
   .mini-help { display: inline; }
@@ -1048,6 +1058,47 @@
   body[data-stage="review"]:not(.stage-settings-open) .stage-hide-review,
   body[data-stage="review"]:not(.stage-settings-open) #audioEnhancePanel,
   body[data-stage="review"]:not(.stage-settings-open) #postPanel { display: none !important; }
+  /* 第一步骨架：補齊漏網（提示詞整組已掛 stage-hide-review；infoBox／ramWarn／自測提示結果／檔案群組）
+     ＋辨識中設定全隱藏（Q6 不給逃生門，改了不影響本輪）＋編輯路徑零無作用區塊。 */
+  body[data-stage="review"]:not(.stage-settings-open) #infoBox,
+  body[data-stage="review"]:not(.stage-settings-open) #ramWarn,
+  body[data-stage="review"]:not(.stage-settings-open) #selfTestPrompt,
+  body[data-stage="review"]:not(.stage-settings-open) #selfTestResult,
+  body[data-stage="review"] .files-title,
+  body[data-stage="review"] #dropZone { display: none !important; }
+  body[data-stage="running"] .files-title,
+  body[data-stage="running"] #dropZone,
+  body[data-stage="running"] .model-folder-panel,
+  body[data-stage="running"] .stage-hide-review,
+  body[data-stage="running"] #audioEnhancePanel,
+  body[data-stage="running"] #postPanel,
+  body[data-stage="running"] .model-strip,
+  body[data-stage="running"] .selftest-row,
+  body[data-stage="running"] #selfTestPrompt,
+  body[data-stage="running"] #selfTestResult,
+  body[data-stage="running"] #infoBox,
+  body[data-stage="running"] #ramWarn,
+  body[data-stage="running"] #resumeBanner { display: none !important; }
+  /* 編輯時：結果標題／統計不擋播放器→編輯器路徑（右欄狀態卡已有段數）；完成區在編輯器之後 */
+  body[data-stage="review"] #resultCard .result-header,
+  body[data-stage="review"] #resultCard .stats { display: none !important; }
+  body[data-stage="review"] #resultCard { padding: 0.75rem; }
+  .completion-zone { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+  .completion-zone-title { font-size: 0.8rem; font-weight: 700; color: var(--text); margin-bottom: 0.5rem; }
+  /* 加檔案入口只在編輯階段出現（辨識前用拖放區、辨識中不加檔擋路） */
+  #btnAddFiles { display: none; min-height: 44px; margin-left: auto; }
+  body[data-stage="review"] #btnAddFiles { display: inline-flex; align-items: center; }
+  /* 預覽面板收合列：外觀／燒入各一行（並排），左清單收合總覽內捲上限 */
+  .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+  .preview-style-details, .burnin-details { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); padding: 0 0.6rem; }
+  .preview-style-details > summary, .burnin-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text); }
+  .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
+  .preview-review-list { max-height: 240px; overflow-y: auto; }
+  /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
+  @media (min-width: 1024px) {
+    body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
+    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap { max-width: 480px; }
+  }
   /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
      收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
      完成後說明，r9 要求在畫面上說明（不只寫日誌），P-07 回歸。 */
@@ -1063,10 +1114,6 @@
   body[data-stage="prep"] .prog-eta,
   body[data-stage="prep"] .mem-bar-wrap { display: none !important; }
   /* 核對階段：拖放區縮為細列（仍可加檔）、log 縮短、結果統計縮為一行小字、匯出列視覺降級 */
-  body[data-stage="review"] #dropZone { padding: 0.5rem 0.75rem; }
-  body[data-stage="review"] #dropZone .drop-icon,
-  body[data-stage="review"] #dropZone .drop-hint { display: none; }
-  body[data-stage="review"] #dropZone .drop-title { font-size: 0.8rem; }
   body[data-stage="review"] .log-box { max-height: 90px; }
   .prog-area.log-expanded .log-box { max-height: 320px; }
   body[data-stage="review"] #resultCard .stats { font-size: 0.8rem; }
@@ -4685,6 +4732,16 @@ function setEditorCurrentIndex(idx) {
   if (typeof _rail !== 'undefined') _rail.currentSegIndex = _editorCurrentIndex;
   updateEditorCurrentUi();
 }
+/** 第一步骨架：只捲編輯器清單內部、不捲整頁（播放器不被捲出畫面）。 */
+function scrollEditorRowIntoList(row, center) {
+  const list = document.getElementById('editorList');
+  if (!list || !row) return;
+  const lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  const delta = center
+    ? (rr.top - lr.top) - (list.clientHeight - row.offsetHeight) / 2
+    : (rr.top < lr.top ? rr.top - lr.top : rr.bottom > lr.bottom ? rr.bottom - lr.bottom : 0);
+  if (delta) list.scrollTo({ top: list.scrollTop + delta, behavior: typeof railSmooth === 'function' ? railSmooth() : 'auto' });
+}
 /** 焦點移到第 idx 段文字框，游標放 cursor（null＝開頭），並捲到可見。 */
 function focusEditorSegment(idx, cursor = null, opts = {}) {
   const list = document.getElementById('editorList');
@@ -4692,7 +4749,7 @@ function focusEditorSegment(idx, cursor = null, opts = {}) {
   const ta = row?.querySelector('.editor-text');
   if (!ta) return false;
   setEditorCurrentIndex(idx);
-  if (opts.scroll !== false) row.scrollIntoView({ block: 'nearest', behavior: typeof railSmooth === 'function' ? railSmooth() : 'auto' });
+  if (opts.scroll !== false) scrollEditorRowIntoList(row, false);
   ta.focus({ preventScroll: true });
   const pos = cursor == null ? 0 : Math.max(0, Math.min(cursor, ta.value.length));
   try { ta.setSelectionRange(pos, pos); } catch (_) {}
@@ -5542,6 +5599,21 @@ function syncStage() {
       const tgl = document.getElementById('btnStageSettingsToggle');
       if (tgl) tgl.textContent = '展開設定';
     }
+    // 第一步骨架 Q10：預覽 details 展開記憶限單次 review——進出 review 都清除，
+    // 下次進編輯路徑乾淨（左清單永久記憶抵銷預設的教訓）。
+    if (prev === 'review' || stage === 'review') {
+      batchQueue.forEach((i) => { i._previewOpen = null; i._reviewListOpen = undefined; });
+      document.querySelectorAll('.preview-style-details, .burnin-details, details.preview-review')
+        .forEach((d) => { d.open = false; });
+    }
+    // 第一步骨架：焦點安全——焦點落在被階段隱藏的子樹時，移到該階段主要控制
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && ae.offsetParent === null) {
+      const target = stage === 'running' ? document.getElementById('pauseBtn')
+        : stage === 'review' ? (document.querySelector('.editor-row--current .editor-text') || document.getElementById('btnRerun'))
+        : document.getElementById('fileInput');
+      if (target) target.focus({ preventScroll: true });
+    }
     // M5：階段切換播報一次（#railLive，aria-live="polite"）
     const live = document.getElementById('railLive');
     if (live) {
@@ -5752,7 +5824,7 @@ function railScrollEditorTo(index, outOfRange) {
   const list = railEl('editorList');
   const row = list?.querySelector(`.editor-row[data-idx="${index}"]`);
   if (!row) return;
-  row.scrollIntoView({ block: 'center', behavior: railSmooth() });
+  scrollEditorRowIntoList(row, true); // 只捲清單內部，播放器留在畫面上
   const ta = row.querySelector('.editor-text');
   if (ta) ta.focus({ preventScroll: true });
   row.classList.add('editor-row--flash');
@@ -6147,7 +6219,11 @@ function railInit() {
   const previewLine = railEl('railPreviewLine');
   if (previewLine) previewLine.addEventListener('click', () => {
     const item = railActivePreviewItem();
-    if (item) railOpenPreviewPanel(item);
+    if (item) {
+      const panel = railOpenPreviewPanel(item);
+      const d = panel?.querySelector('.preview-style-details');
+      if (d) d.open = true;
+    }
   });
   // 設定控制改動時同步摘要（不動既有 handler，只多掛一個監聽）
   ['outFormat', 'outFilename', 'outFolderPath', 'language', 'task'].forEach((id) => {
@@ -6499,11 +6575,7 @@ async function updateModelFolderStatus() {
     modelFolderPathEl.textContent = '未指定（使用瀏覽器 IndexedDB）';
     modelFolderPathEl.classList.remove('selected');
     btnClearModelFolder.style.display = 'none';
-    modelCacheStatus.textContent = '';
-    const sp = document.createElement('span');
-    sp.className = 'info';
-    sp.textContent = 'ℹ 指定資料夾後，模型會優先下載至該資料夾。';
-    modelCacheStatus.appendChild(sp);
+    modelCacheStatus.textContent = ''; // 路徑列已寫明 IndexedDB，不再常駐說明句（精簡列）
     return;
   }
 
@@ -6808,6 +6880,15 @@ function renderBatchQueue() {
   _previewNoticeCleanups.forEach(fn => fn());
   _previewNoticeCleanups = [];
   batchListEl.innerHTML = '';
+  // 第一步骨架：已選檔後拖放區收成一行（佇列本身就是檔案清單）
+  const dz = document.getElementById('dropZone');
+  if (dz) {
+    dz.classList.toggle('has-files', batchQueue.length > 0);
+    const dt = dz.querySelector('.drop-title');
+    if (dt) dt.textContent = batchQueue.length > 0
+      ? `已選 ${batchQueue.length} 檔，點擊或拖放加檔案`
+      : '拖放媒體檔案或點擊選取（支援多選）';
+  }
   if (batchQueue.length === 0) {
     batchQueueEl.classList.remove('show');
     return;
@@ -7133,6 +7214,9 @@ function buildPreviewPanel(item) {
       ${mediaTag}
       <div class="preview-overlay"></div>
     </div>
+    <div class="preview-collapse-row">
+    <details class="preview-style-details">
+      <summary>字幕外觀：字級／位置／顏色</summary>
     <div class="preview-slider-row">
       <label>字級</label>
       <input type="range" class="preview-fontsize-slider" min="12" max="48" step="1" value="${item.previewFontSize}">
@@ -7150,7 +7234,10 @@ function buildPreviewPanel(item) {
       <span class="preview-slider-val preview-color-val">${(item.previewColor || PREVIEW_DEFAULT_COLOR).toUpperCase()}</span>
     </div>
     <div class="preview-format-notice"></div>
+    </details>
     ${isVideo ? `
+    <details class="burnin-details">
+      <summary>🎬 把字幕燒進影片</summary>
     <!-- PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 短片錄製；僅影片面板） -->
     <div class="burnin-card">
       <div class="burnin-title">🎬 把字幕燒進影片</div>
@@ -7165,23 +7252,39 @@ function buildPreviewPanel(item) {
         <button type="button" class="btn-sm burnin-record-btn">● 錄製含字幕影片（短片專用）</button>
         <span class="burnin-record-note"></span>
       </div>
-    </div>` : ''}
+    </div>
+    </details>` : ''}
+    </div>
   `;
+  // 第一步骨架：外觀／燒入 details 預設關，展開記憶限單次 review（syncStage 切換時清除）
+  panel.querySelectorAll('.preview-style-details, .burnin-details').forEach((d) => {
+    const k = d.classList.contains('burnin-details') ? 'burnin' : 'style';
+    d.open = !!(item._previewOpen && item._previewOpen[k]);
+    d.addEventListener('toggle', () => {
+      item._previewOpen = item._previewOpen || {};
+      item._previewOpen[k] = d.open;
+    });
+  });
   // r10b：待確認清單（點一下跳到該時間播放）
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
   if (marks.length) {
-    // 核對連動：左欄清單改 <details>——桌面（≥1024px）預設收合（右欄 sticky 清單為主，
-    // 避免左右兩份重複清單拉長左欄）、手機預設展開（沒有右欄，左欄是唯一清單）。
-    // 使用者手動展開／收合後記在 item 上，重繪不重置他的選擇。
+    // 第一步骨架：左清單改收合總覽——桌機手機預設皆收合（右欄／焦點節奏為主，整票不擋路），
+    // 展開後內捲上限 240px；展開記憶限單次 review（syncStage 切換清除，不再永久記住）。
     const box = document.createElement('details');
     box.className = 'preview-review';
-    box.open = item._reviewListOpen ?? !window.matchMedia('(min-width: 1024px)').matches;
-    box.addEventListener('toggle', () => { item._reviewListOpen = box.open; });
+    box.open = !!(item._previewOpen && item._previewOpen.review);
+    box.addEventListener('toggle', () => {
+      item._previewOpen = item._previewOpen || {};
+      item._previewOpen.review = box.open;
+    });
     const title = document.createElement('summary');
     title.className = 'preview-review-title';
     // PR-3 M4：計數只留右欄待確認清單，左欄標題改為不含計數的短句（去重）
     title.textContent = '待確認段落：點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）';
     box.appendChild(title);
+    const listBox = document.createElement('div');
+    listBox.className = 'preview-review-list';
+    box.appendChild(listBox);
     marks.forEach((m, k) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'preview-review-item'; b.dataset.idx = String(k);
@@ -7196,7 +7299,7 @@ function buildPreviewPanel(item) {
       const r = document.createElement('span'); r.className = 'preview-review-reason'; r.textContent = m.reason;
       main.append(textEl, r);
       b.append(t, main);
-      box.appendChild(b);
+      listBox.appendChild(b);
     });
     panel.appendChild(box);
   }
@@ -7355,6 +7458,7 @@ function checkReady() {
   startBtn.disabled = batchQueue.filter(i => i.status === 'pending').length === 0 || isRunning;
 }
 
+document.getElementById('btnAddFiles')?.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', e => {
   if (e.target.files.length) addFilesToBatch(Array.from(e.target.files));
   fileInput.value = '';
