@@ -665,6 +665,13 @@
     border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
   }
   .editor-short-label[hidden] { display: none; }
+  /* CPS 品質檢查：每段顯示字速；超標只上色標籤（琥珀邊框＋「太快」字樣，不動列底色，
+     避免與目前段／待確認底色打架）；未超標淡色沿用 meta 次行色。 */
+  .editor-cps-label { white-space: nowrap; }
+  .editor-cps-label--fast {
+    color: var(--editor-warn); border: 1px solid rgba(250, 204, 21, 0.45);
+    border-radius: 4px; padding: 0 0.25rem;
+  }
   /* 核對連動 (c)：待確認常駐標記——未確認琥珀底色＋左邊框＋「待確認」標籤（不只靠顏色）；
      打勾後底色消失、保留「✓ 已確認」淡標籤（不完全消失，免得懷疑漏處理）。
      與目前段高亮疊加：左框保留 accent、底色以琥珀為準。 */
@@ -1677,6 +1684,7 @@
   .rail-status-note { color: var(--rail-warn); margin-top: 0.25rem; }
   .rail-review-count { font-size: 0.78rem; color: var(--rail-muted); margin-bottom: 0.5rem; }
   .rail-review-nav { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+  .rail-review-nav[hidden] { display: none; } /* CPS：太快導覽批次／準備階段隱藏（display:flex 會蓋掉 hidden） */
   .rail-review-nav button {
     flex: 1 1 0; min-height: 44px; padding: 0.45rem 0.6rem;
     background: var(--panel2); color: var(--text);
@@ -2264,6 +2272,14 @@
             <option value="2.0">2.0 秒</option>
           </select>
         </label>
+        <label class="editor-threshold-label">太快門檻
+          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻的段落會標「太快」（只影響編輯器標記，不改變待確認清單、不自動修正）">
+            <option value="7">7 字/秒（兒童）</option>
+            <option value="9">9 字/秒（Netflix 成人）</option>
+            <option value="12" selected>12 字/秒（醫學講課）</option>
+            <option value="15">15 字/秒（寬鬆）</option>
+          </select>
+        </label>
         <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
         <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
       </div>
@@ -2338,6 +2354,10 @@
     <section class="rail-cell" id="railSegNavCell" aria-labelledby="railSegNavTitle">
       <h2 id="railSegNavTitle">段落導覽</h2>
       <div class="rail-seg-body" id="railSegNavBody">尚未有字幕段落。</div>
+      <div class="rail-review-nav" id="railTooFastNav" hidden>
+        <button type="button" id="railPrevTooFast" disabled>‹ 上一處太快</button>
+        <button type="button" id="railNextTooFast" disabled>下一處太快 ›</button>
+      </div>
     </section>
     <section class="rail-cell" id="railPreviewCell" aria-labelledby="railPreviewTitle" hidden>
       <h2 id="railPreviewTitle">預覽摘要</h2>
@@ -4358,6 +4378,30 @@ let _editorRedoStack = []; // PR-4 Stretch：redo 快照（新結構操作時清
 let _editorAutoMergePreview = null; // PR-4 M5：預覽試算結果
 let _editorSearch = { matches: [], pos: -1 }; // PR-4 Stretch：搜尋命中 {index,start,end}
 let _editorShortThreshold = 1.0; // 過短門檻（秒）；M5 自動合併可選四檔，列上「過短」標籤同步
+// CPS 品質檢查：太快門檻（字/秒）四檔，預設 12（醫學講課密度；Netflix 成人 9 會標出過多段）。
+// 只影響編輯器標記，與待確認字速門檻 p_halluc_speed 獨立——改它永不改變已產出的待確認清單。
+const EDITOR_CPS_THRESHOLDS = [7, 9, 12, 15];
+function loadEditorCpsThreshold() {
+  try {
+    const v = Number(localStorage.getItem('whisper-cps-threshold'));
+    return EDITOR_CPS_THRESHOLDS.includes(v) ? v : 12;
+  } catch (_) { return 12; }
+}
+let _editorCpsThreshold = loadEditorCpsThreshold();
+/** 單段 CPS：與待確認共用 speechUnits 計字；分母下限 0.5 秒（同 detectHallucinations，
+ *  避免 end≤start 夾成 0.001 秒算出天文數字）；字數 <4 不標太快（同待確認判定）。
+ *  顯示與判定共用此函式，數字不會互相矛盾。 */
+function editorCps(chunk) {
+  const chars = speechUnits(chunk?.text ?? '');
+  const cps = chars / Math.max(editorChunkDuration(chunk), 0.5);
+  return { chars, cps, tooFast: chars >= 4 && cps > _editorCpsThreshold };
+}
+/** 目前編輯器全部太快段索引（右欄計數／導覽用；745 段逐段計字為毫秒級）。 */
+function editorTooFastIndexes() {
+  const out = [];
+  _editorChunks.forEach((c, i) => { if (editorCps(c).tooFast) out.push(i); });
+  return out;
+}
 let _editorAppliedKey = ''; // 上次套用（或初始）內容的序列化，dirty 判準
 let _editorLastSelection = null; // { index, start, end} 最後游標位置（拆分用，PR-4 M4）
 
@@ -4452,11 +4496,14 @@ function buildEditorRow(chunk, idx) {
   shortLabel.className = 'editor-short-label';
   shortLabel.textContent = '過短';
   shortLabel.hidden = true;
+  // CPS 標籤（每段都顯示，updateEditorRowMeta 填值；順序：過短 → 太快 → 待確認）
+  const cpsLabel = document.createElement('span');
+  cpsLabel.className = 'editor-cps-label';
   // 核對連動 (c)：待確認常駐標籤（狀態由 updateEditorRowMeta 依時間重疊判定填入）
   const markLabel = document.createElement('span');
   markLabel.className = 'editor-mark-label';
   markLabel.hidden = true;
-  metaSub.append(metaText, shortLabel, markLabel);
+  metaSub.append(metaText, shortLabel, cpsLabel, markLabel);
   meta.append(tsEl, metaSub);
   row.appendChild(meta);
   row.appendChild(textEl);
@@ -4480,6 +4527,17 @@ function updateEditorRowMeta(row, idx) {
   const shortLabel = row.querySelector('.editor-short-label');
   if (chunk && metaText) metaText.textContent = `#${idx + 1}・${editorChunkDuration(chunk).toFixed(1)} 秒`;
   if (chunk && shortLabel) shortLabel.hidden = !(editorChunkDuration(chunk) < _editorShortThreshold);
+  // CPS：每段顯示字速，超標標「太快」上色（只動標籤不動列底色）
+  const cpsLabel = row.querySelector('.editor-cps-label');
+  if (chunk && cpsLabel) {
+    const { cps, tooFast } = editorCps(chunk);
+    const num = cps > 99 ? '>99' : cps.toFixed(1);
+    cpsLabel.textContent = tooFast ? `太快 ${num}` : `${num} 字/秒`;
+    cpsLabel.classList.toggle('editor-cps-label--fast', tooFast);
+    cpsLabel.title = tooFast
+      ? `每秒 ${num} 字，超過太快門檻 ${_editorCpsThreshold} 字/秒——可考慮合併、延長結束時間或拆分（僅提示，不自動修正）`
+      : `每秒 ${num} 字（太快門檻 ${_editorCpsThreshold} 字/秒）`;
+  }
   // 核對連動 (c)：待確認常駐標記（判定放這裡，建列／renumber／refresh／打勾同步都經過）
   const markState = chunk && typeof editorMarkStateForChunk === 'function' ? editorMarkStateForChunk(chunk) : null;
   row.classList.toggle('editor-row--mark-unconfirmed', markState === 'unconfirmed');
@@ -5174,7 +5232,8 @@ function bindEditorEvents() {
         _editorChunks[idx].text = e.target.value;
         autoResize(e.target);
         _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
-        markEditorEdited(); // 改字時同步 dirty＋右欄「已編輯段數」
+        updateEditorRowMeta(row, idx); // CPS：打字即時重算該列字速標籤
+        markEditorEdited(); // 改字時同步 dirty＋右欄「已編輯段數」（含太快計數）
       }
     });
     list.addEventListener('change', (e) => {
@@ -5278,6 +5337,19 @@ function bindEditorEvents() {
     if (panel) panel.hidden = true; // 門檻變了，舊預覽作廢
     updateEditorAutoMergeUi();
   });
+  const cpsSel = document.getElementById('editorCpsThresholdSel');
+  if (cpsSel) {
+    cpsSel.value = String(_editorCpsThreshold); // 還原持久化門檻（HTML 預設 12）
+    cpsSel.addEventListener('change', (e) => {
+      const v = Number(e.target.value);
+      if (!EDITOR_CPS_THRESHOLDS.includes(v)) return;
+      _editorCpsThreshold = v;
+      try { localStorage.setItem('whisper-cps-threshold', String(v)); } catch (_) {}
+      const listEl = document.getElementById('editorList');
+      if (listEl) for (let i = 0; i < listEl.children.length; i++) updateEditorRowMeta(listEl.children[i], i);
+      if (typeof railUpdateSegNav === 'function') railUpdateSegNav(); // 太快計數同步
+    });
+  }
   document.getElementById('editorAutoMergeBtn')?.addEventListener('click', previewEditorAutoMerge);
   document.getElementById('editorAutoMergeExecBtn')?.addEventListener('click', executeEditorAutoMerge);
   document.getElementById('editorAutoMergeCancelBtn')?.addEventListener('click', () => {
@@ -5856,15 +5928,49 @@ function railJumpUnconfirmed(dir) {
 function railUpdateSegNav() {
   const body = railEl('railSegNavBody');
   if (!body) return;
+  const nav = railEl('railTooFastNav');
   if (_rail.editorActive && _editorChunks.length) {
     const total = _editorChunks.length;
     const cur = _rail.currentSegIndex == null ? '—' : String(_rail.currentSegIndex + 1);
-    body.innerHTML = `第 ${cur}／${total} 段<br>已編輯 ${railEditedCount()} 段<br>未確認 ${railUnconfirmedCount()} 處`;
+    // CPS：太快計數（markEditorEdited／改門檻／renderEditor 都經這裡重算）
+    const fastN = editorTooFastIndexes().length;
+    body.innerHTML = `第 ${cur}／${total} 段<br>已編輯 ${railEditedCount()} 段<br>未確認 ${railUnconfirmedCount()} 處<br>太快 ${fastN} 段（門檻 ${_editorCpsThreshold} 字/秒）`;
+    if (nav) nav.hidden = false;
+    for (const id of ['railPrevTooFast', 'railNextTooFast']) {
+      const btn = railEl(id);
+      if (btn) {
+        btn.disabled = fastN === 0;
+        btn.title = fastN === 0 ? '沒有超過太快門檻的段落' : '';
+      }
+    }
   } else if (batchQueue.some((i) => i.status === 'done')) {
+    // 批次沒有編輯器、無法修正，誠實不顯示 CPS 計數與導覽
     body.textContent = '批次模式沒有字幕編輯器。這裡可以逐檔重聽核對；如需改字，請單獨加入該檔案重新辨識（單檔模式才有編輯器）。';
+    if (nav) nav.hidden = true;
   } else {
     body.textContent = '尚未有字幕段落。';
+    if (nav) nav.hidden = true;
   }
+}
+
+/** CPS：跳到上一處／下一處太快（繞回；比照未確認導覽，落點聚焦編輯器該列）。 */
+function railJumpTooFast(dir) {
+  const idxs = editorTooFastIndexes();
+  if (!idxs.length) return false;
+  const cur = _editorCurrentIndex;
+  let target = null;
+  for (let step = 1; step <= _editorChunks.length; step++) {
+    const i = ((cur + dir * step) % _editorChunks.length + _editorChunks.length) % _editorChunks.length;
+    if (idxs.includes(i)) { target = i; break; }
+  }
+  if (target == null) return false;
+  focusEditorSegment(target, null);
+  const live = railEl('railLive');
+  if (live) {
+    const { cps } = editorCps(_editorChunks[target]);
+    live.textContent = `已跳到第 ${target + 1} 段（太快，每秒 ${cps > 99 ? '>99' : cps.toFixed(1)} 字）`;
+  }
+  return true;
 }
 
 /** ④ 預覽摘要（唯讀）：有展開的預覽才顯示，點一下捲動到該預覽面板。 */
@@ -6033,6 +6139,8 @@ function railInit() {
   bindSum('railSumRecog', 'recog');
   railEl('railPrevUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(-1));
   railEl('railNextUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(1));
+  railEl('railPrevTooFast')?.addEventListener('click', () => railJumpTooFast(-1));
+  railEl('railNextTooFast')?.addEventListener('click', () => railJumpTooFast(1));
   const previewLine = railEl('railPreviewLine');
   if (previewLine) previewLine.addEventListener('click', () => {
     const item = railActivePreviewItem();
@@ -10671,7 +10779,8 @@ const HALLU_PHRASE_RE = /(謝謝(大家)?(收看|觀看)|請不吝|點贊|點讚
 const HALLU_ISOLATED_MAX = 4;   // 覆核 S1＋r10c 上線後覆核 S-B：孤立句只標極短的（≤4 字，如「嗯」「好」；「好，有沒有問題？」不標），停頓後正常開講的句子不標
 /** 說話量單位：中日韓文字一字＝1、英文單字或數字（連續）＝1，標點與空白不算 */
 function speechUnits(text) {
-  const t = String(text ?? '');
+  // NFKC：全形英數字（ＡＢＣ１２３）正規化為半形，否則會被算成 0（CPS 與待確認共用此修正）
+  const t = String(text ?? '').normalize('NFKC');
   const cjk = (t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) || []).length;
   const words = (t.match(/[A-Za-z0-9\u00C0-\u024F]+/g) || []).length;
   return cjk + words;
