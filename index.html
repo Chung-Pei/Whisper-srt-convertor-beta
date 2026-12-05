@@ -5130,7 +5130,10 @@ function renderDoneSummary() {
   let maxEnd = 0;
   done.forEach((i) => { (i.chunks || []).forEach((c) => { const e = c.timestamp?.[1] ?? c.end ?? 0; if (e > maxEnd) maxEnd = e; }); });
   const label = document.getElementById('progLabel');
-  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認`;
+  // PR-4 Stretch S3：完成摘要加用時（牆鐘，含模型載入與暫停；批次為各檔加總）
+  const elapsed = done.reduce((n, i) => n + (i.elapsedSec || 0), 0);
+  const elapsedText = elapsed > 0 ? `・用時${plainDuration(elapsed)}` : '';
+  if (label) label.textContent = `✓ 完成・${segs} 段・${fmtTime(maxEnd).slice(0, 8)}・剩 ${railUnconfirmedCount()} 處未確認${elapsedText}`;
 }
 
 /** 收集所有已完成檔案的待確認項目（保留原始 index，供跳轉與打勾使用）。 */
@@ -8467,7 +8470,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       }
     }
 
-    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks };
+    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000 };
 
   } catch(e) {
     if (e.message === 'CANCELLED') {
@@ -9078,7 +9081,7 @@ startBtn.addEventListener('click', async () => {
       // 須在 setBatchItemStatus() 觸發的重繪之前完成賦值，否則該次重繪會缺少 chunks 而不顯示預覽按鈕
       {
         const qItemForPreview = batchQueue.find(qi => qi.id === item.id);
-        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; }
+        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; qItemForPreview.elapsedSec = result.elapsedSec ?? null; }
       }
       setBatchItemStatus(item.id, 'done');
       doneCount++;

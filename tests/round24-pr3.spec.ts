@@ -124,7 +124,7 @@ test.describe('PR-3 辨識後整理', () => {
     await expect(page.locator('#stageSettingsNote')).toBeVisible();
     // M6：完成摘要行（段數・總時長・剩餘待確認數），與右欄計數一致
     const label = await page.locator('#progLabel').innerText();
-    expect(label).toMatch(/^✓ 完成・\d+ 段・\d{2}:\d{2}:\d{2}・剩 \d+ 處未確認$/);
+    expect(label).toMatch(/^✓ 完成・\d+ 段・\d{2}:\d{2}:\d{2}・剩 \d+ 處未確認(・用時.+)?$/); // PR-4 S3 用時尾綴
     const railCount = await page.locator('#railReviewCount').innerText();
     const m = railCount.match(/剩 (\d+) 處未確認/);
     expect(m).not.toBeNull();
