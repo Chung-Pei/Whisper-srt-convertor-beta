@@ -5575,8 +5575,11 @@ function railJumpToMark(itemId, markIndex) {
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length) {
-    // 流程 A：編輯器定位（主）＋預覽播放器跳轉（副）；播放器失敗不影響編輯器定位
+    // 流程 A：編輯器定位（主捲動）＋預覽播放器跳轉（副，只 seek+play）。
+    // 核對連動 (b)：先開預覽面板並 seek（不捲畫面），再定位編輯器——
+    // 舊順序在編輯器捲動後又把預覽面板 scrollIntoView，視線被拉回預覽（捲動打架）。
     const { index, outOfRange } = findSegmentIndexForTime(t);
+    railJumpPreview(item, t, { scrollPanel: false });
     setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
     railScrollEditorTo(index, outOfRange);
     railUpdateSegNav();
@@ -5588,8 +5591,8 @@ function railJumpToMark(itemId, markIndex) {
     _rail.currentSegIndex = null;
     railUpdateSegNav();
     if (live) live.textContent = `已跳到 ${item.file.name} 的預覽`;
+    railJumpPreview(item, t, { scrollPanel: true });
   }
-  railJumpPreview(item, t);
 }
 
 /** 編輯器定位：該列置中、焦點落在文字框、短暫高亮 1.5 秒。 */
@@ -5614,18 +5617,19 @@ function railScrollEditorTo(index, outOfRange) {
   }
 }
 
-/** 展開該檔預覽面板並捲動到它（不動播放器）。回傳面板元素或 null。 */
-function railOpenPreviewPanel(item) {
+/** 展開該檔預覽面板（不動播放器）。opts.scroll=false 時只展開不捲畫面
+ *  （單檔跳轉以編輯器定位為主捲動，避免捲動打架）。回傳面板元素或 null。 */
+function railOpenPreviewPanel(item, opts = {}) {
   if (!item.previewOpen) togglePreviewPanel(item.id);   // 同一支展開函式；會重繪批次列表
   const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
-  if (panel) panel.scrollIntoView({ block: 'center', behavior: railSmooth() });
+  if (panel && opts.scroll !== false) panel.scrollIntoView({ block: 'center', behavior: railSmooth() });
   return panel;
 }
 
 /** 預覽播放器跳轉：跳到 max(0, t - 1) 並播放。播放器失敗不影響編輯器定位。 */
-function railJumpPreview(item, t) {
+function railJumpPreview(item, t, opts = {}) {
   try {
-    const panel = railOpenPreviewPanel(item);
+    const panel = railOpenPreviewPanel(item, { scroll: opts.scrollPanel !== false });
     const media = panel?.querySelector('.preview-media-el');
     if (!media) return;
     const target = Math.max(0, t - 1);
@@ -7052,11 +7056,9 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
-    b.addEventListener('click', () => {
-      const m = marks[Number(b.dataset.idx)];
-      if (!m) return;
-      try { mediaEl.currentTime = Math.max(0, m.startSec); const pp = mediaEl.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {}
-    });
+    // 核對連動 (b)：左欄與右欄同一條跳轉路徑（預捲 1 秒、目前段、反白、播報；
+    // 單檔捲到編輯器該列、批次捲到預覽面板），不再只跳播放器。
+    b.addEventListener('click', () => railJumpToMark(item.id, Number(b.dataset.idx)));
   });
 
   fsSlider.addEventListener('input', () => {
