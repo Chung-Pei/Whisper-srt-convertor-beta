@@ -65,6 +65,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例2a：video 檔案展開面板時顯示 <video> 且非 audio-mode', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
 
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     await expect(panel).toBeVisible();
@@ -75,6 +77,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例2b：audio 檔案展開面板時顯示純色占位（audio-mode），不做波形視覺化', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_AUDIO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
 
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     await expect(panel.locator('.preview-media-wrap')).toHaveClass(/audio-mode/);
@@ -87,6 +91,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例3：字級滑桿即時變更疊圖 font-size', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     const overlay = panel.locator('.preview-overlay');
     const slider = panel.locator('.preview-fontsize-slider');
@@ -100,6 +106,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例4：垂直位置滑桿即時變更疊圖 bottom', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     const overlay = panel.locator('.preview-overlay');
     const slider = panel.locator('.preview-pos-slider');
@@ -113,6 +121,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例5：切換匯出格式時限制提示文字依規則顯示/隱藏', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     const notice = panel.locator('.preview-format-notice');
     const outFormat = page.locator('#outFormat');
@@ -139,6 +149,8 @@ test.describe('字幕即時預覽面板', () => {
   test('案例6：拖動播放進度時疊圖文字同步切換', async ({ page }) => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     const overlay = panel.locator('.preview-overlay');
     const media = panel.locator('video.preview-media-el, audio.preview-media-el');
@@ -161,6 +173,8 @@ test.describe('字幕即時預覽面板', () => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator('#outFormat').selectOption('ass');
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
 
     await panel.locator('.preview-fontsize-slider').fill('30');
@@ -183,6 +197,8 @@ test.describe('字幕即時預覽面板', () => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator('#outFormat').selectOption('vtt');
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     await panel.locator('.preview-pos-slider').fill('75');
 
@@ -201,6 +217,8 @@ test.describe('字幕即時預覽面板', () => {
     const id = await uploadAndWaitForDone(page, SAMPLE_VIDEO);
     await page.locator('#outFormat').selectOption('srt');
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 第一步骨架：字幕外觀收合一行，操作滑桿前先展開
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-style-details > summary`).click();
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     await panel.locator('.preview-fontsize-slider').fill('44');
     await panel.locator('.preview-pos-slider').fill('10');

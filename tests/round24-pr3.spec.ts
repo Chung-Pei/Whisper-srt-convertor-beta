@@ -216,6 +216,7 @@ test.describe('PR-3 辨識後整理', () => {
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     const panel = await openPreview(page);
     // M8：顏色選擇器存在，改紅色 → overlay 即時變紅、右欄預覽摘要同步
+    await panel.locator('.preview-style-details > summary').click(); // 第一步骨架：外觀收合一行，先展開
     await expect(panel.locator('.preview-color-picker')).toBeVisible();
     await panel.locator('.preview-color-picker').evaluate((el: HTMLInputElement) => {
       el.value = '#ff0000';
@@ -254,6 +255,7 @@ test.describe('PR-3 辨識後整理', () => {
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     const panel = await openPreview(page);
     // Tier 0 卡存在，指令正確（雙引號包檔名、subtitles 單引號包 ASS、輸出加 _含字幕）
+    await panel.locator('.burnin-details > summary').click(); // 第一步骨架：燒入收合一行，先展開
     await expect(panel.locator('.burnin-card')).toBeVisible();
     const cmd = await panel.locator('.burnin-cmd-text').innerText();
     expect(cmd).toBe(`ffmpeg -i "sample.mp4" -vf "subtitles='sample.ass'" -c:a copy "sample_含字幕.mp4"`);
@@ -284,6 +286,7 @@ test.describe('PR-3 辨識後整理', () => {
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     const panel = await openPreview(page);
     // 6 秒短片：錄製鍵可用
+    await panel.locator('.burnin-details > summary').click(); // 第一步骨架：燒入收合一行，先展開
     const recBtn = panel.locator('.burnin-record-btn');
     await expect(recBtn).toBeEnabled();
     const [dl] = await Promise.all([

@@ -231,7 +231,7 @@ test.describe('PR-2 右欄核對工作檯', () => {
     await ctx.close();
   });
 
-  test('R-07 Tab 順序：開始鍵第 18 個停點（與 PR-1 原碼同條件實測相同），右欄控制緊接在後', async ({ browser }) => {
+  test('R-07 Tab 順序：開始鍵第 19 個停點（第一步骨架 DOM 重排後實測，Tab＝DOM＝視覺），右欄控制緊接在後', async ({ browser }) => {
     test.setTimeout(60_000);
     const ctx = await ctxWith(browser, 1440, 900);
     const page = await ctx.newPage();
@@ -244,14 +244,14 @@ test.describe('PR-2 右欄核對工作檯', () => {
     };
     let id = '';
     while (n < 12) { id = await tabOnce(); if (id === 'Xenova/whisper-base') break; }
-    expect(n).toBe(3);
+    expect(n).toBe(7); // theme→選檔→兩資料夾→提示詞→說明→base 模型
     await page.keyboard.press('Space');
     await page.locator('#fileInput').setInputFiles({ name: 'tab.wav', mimeType: 'audio/wav', buffer: wav(2) });
     while (n < 45) { id = await tabOnce(); if (id === 'startBtn') break; }
-    expect(n).toBe(18);
-    // 繼續 Tab：第一個右欄控制（輸出設定摘要行）緊接在開始鍵之後，第 19 個停點
-    id = await tabOnce();
     expect(n).toBe(19);
+    // 繼續 Tab：第一個右欄控制（輸出設定摘要行）緊接在開始鍵之後，第 20 個停點
+    id = await tabOnce();
+    expect(n).toBe(20);
     expect(id).toBe('railSumOutput');
     await ctx.close();
   });

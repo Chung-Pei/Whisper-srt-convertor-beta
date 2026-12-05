@@ -101,6 +101,9 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		const page = await ctx.newPage();
 		await setupSingle(page);
 		await page.locator('.preview-review-title').click();
+		// 第一步骨架：跳轉只捲清單內部、不捲整頁——先捲到編輯位置再點，scrollY 應不變
+		await page.evaluate(() => { const m = document.querySelector('.preview-media-wrap')!; scrollTo(0, m.getBoundingClientRect().top + scrollY - 8); });
+		const y0 = await page.evaluate(() => scrollY);
 		await page.locator('.preview-review-item').nth(0).click();
 		await expect(page.locator('#editorCurrentInfo')).toContainText('第 2／4 段');
 		await expect(page.locator('#railLive')).toContainText('已跳到第 2 段');
@@ -109,9 +112,14 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		expect(focusedIdx).toBe(1);
 		// 捲動不打架：等捲動結束後，編輯器該列仍在畫面內（沒有被預覽面板拉走）
 		await page.waitForTimeout(800);
+		expect(Math.abs(await page.evaluate(() => scrollY) - y0)).toBeLessThanOrEqual(2);
 		const rowBox = (await page.locator('.editor-row').nth(1).boundingBox())!;
+		// 第一步骨架：跳轉不捲整頁，該列在編輯器清單可視範圍內且與播放器同屏（左清單展開時列底可略超視窗底）
 		expect(rowBox.y).toBeGreaterThanOrEqual(0);
-		expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(900);
+		expect(rowBox.y).toBeLessThan(900);
+		const mediaBox = (await page.locator('.preview-media-wrap').boundingBox())!;
+		expect(mediaBox.y).toBeGreaterThanOrEqual(0);
+		expect(mediaBox.y).toBeLessThan(900);
 		await ctx.close();
 	});
 
@@ -284,7 +292,7 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		await ctx.close();
 	});
 
-	test('L-08 左欄桌面收合／手機展開；五寬度無橫捲；按鈕 ≥44px；對比 ≥4.5:1', async ({ browser }) => {
+	test('L-08 左欄桌面／手機皆收合總覽；五寬度無橫捲；按鈕 ≥44px；對比 ≥4.5:1', async ({ browser }) => {
 		test.setTimeout(120_000);
 		for (const [w, h, dsf] of [[375, 800, 1], [768, 1024, 1], [1024, 768, 1], [1440, 900, 1], [1366, 768, 1.25]] as const) {
 			const ctx = await ctxWith(browser, w, h, dsf);
@@ -360,11 +368,13 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 			}
 		}
 		await ctx.close();
-		// 手機：左欄清單預設展開（唯一清單）、無橫捲
+		// 手機：左欄清單預設收合總覽（第一步骨架，整票不擋路）、點標題展開、無橫捲
 		const mctx = await ctxWith(browser, 375, 800);
 		const mpage = await mctx.newPage();
 		await setupSingle(mpage);
-		expect(await mpage.locator('details.preview-review').evaluate((el: HTMLDetailsElement) => el.open)).toBe(true);
+		expect(await mpage.locator('details.preview-review').evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+		await expect(mpage.locator('.preview-review-item').first()).toBeHidden();
+		await mpage.locator('.preview-review-title').click();
 		await expect(mpage.locator('.preview-review-item').first()).toBeVisible();
 		expect(await mpage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 		await mctx.close();
