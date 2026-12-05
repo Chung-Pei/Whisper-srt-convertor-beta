@@ -470,47 +470,48 @@ test.describe('dist CSP：UVR Worker＋真實 onnxruntime-web', () => {
     test.skip(!REAL_ORT_AVAILABLE, '需要 npm install（onnxruntime-web 1.30.0）與 tests/fixtures/uvr/half-model.onnx');
     // 取得受測的 UVR_WORKER_CODE（原始碼頁無 CSP，只用來讀字串）
     const srcCtx = await newCtx(browser);
-    const srcPage = await openWithHook(srcCtx, ['UVR_WORKER_CODE'], 'new');
-    const workerCode: string = await srcPage.evaluate(() => (window as any).__t.UVR_WORKER_CODE);
-    await srcCtx.close();
+    try {
+      const srcPage = await openWithHook(srcCtx, ['UVR_WORKER_CODE'], 'new');
+      const workerCode: string = await srcPage.evaluate(() => (window as any).__t.UVR_WORKER_CODE);
 
-    const served: string[] = [];
-    await routeRealOrt(page, served);
-    const w = await attachWatchers(page);
-    await gotoSettled(page, DIST_URL);
-    const model = Array.from(fs.readFileSync(HALF_MODEL_PATH));
-    const r = await page.evaluate(async ({ code, model }) => {
-      const full = code + "\nself.addEventListener('securitypolicyviolation', (ev) => self.postMessage({ type: 'CSPV', payload: { directive: ev.violatedDirective, blocked: ev.blockedURI } }));";
-      const wk = new Worker(URL.createObjectURL(new Blob([full], { type: 'text/javascript' })), { name: 'uvr' });
-      const viol: any[] = [];
-      const wait = (until: string, ms: number) => new Promise<any>((resolve) => {
-        const t = setTimeout(() => resolve({ type: 'TIMEOUT' }), ms);
-        const h = (m: MessageEvent) => {
-          if (m.data.type === 'CSPV') { viol.push(m.data.payload); return; }
-          if (m.data.type === until || m.data.type === 'ERROR') { clearTimeout(t); wk.removeEventListener('message', h); resolve(m.data); }
-        };
-        wk.addEventListener('message', h);
-      });
-      const bytes = Uint8Array.from(model).buffer;
-      const ready = wait('READY', 90_000);
-      wk.postMessage({ type: 'INIT', payload: { model: bytes, threads: 1 } }, [bytes]);
-      const rd = await ready;
-      if (rd.type !== 'READY') { wk.terminate(); return { stage: 'INIT', rd, viol }; }
-      const n = 44100, left = new Float32Array(n), right = new Float32Array(n);
-      for (let i = 0; i < n; i++) { left[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / 44100); right[i] = 0.4 * Math.sin(2 * Math.PI * 523.25 * i / 44100); }
-      const done = wait('DONE', 90_000);
-      wk.postMessage({ type: 'SEPARATE', payload: { left, right } }, [left.buffer, right.buffer]);
-      const dn = await done;
-      wk.terminate();
-      return { stage: 'SEPARATE', type: dn.type, rmsIn: dn.payload?.rmsIn, rmsOut: dn.payload?.rmsOut, err: dn.type === 'ERROR' ? dn.payload : undefined, viol };
-    }, { code: workerCode, model });
-    expect(r.err, JSON.stringify(r)).toBeUndefined();
-    expect(r.type, JSON.stringify(r)).toBe('DONE');
-    expect(r.rmsOut / r.rmsIn).toBeGreaterThan(0.47);
-    expect(r.rmsOut / r.rmsIn).toBeLessThan(0.53);
-    expect(r.viol).toEqual([]);                                   // Worker 內零 CSP 違規
-    expect(served.some((f) => f.endsWith('.wasm')), `實際取用：${served.join(', ')}`).toBe(true);
-    expect(await w.violations()).toEqual([]);
-    expect(w.consoleCsp).toEqual([]);
+      const served: string[] = [];
+      await routeRealOrt(page, served);
+      const w = await attachWatchers(page);
+      await gotoSettled(page, DIST_URL);
+      const model = Array.from(fs.readFileSync(HALF_MODEL_PATH));
+      const r = await page.evaluate(async ({ code, model }) => {
+        const full = code + "\nself.addEventListener('securitypolicyviolation', (ev) => self.postMessage({ type: 'CSPV', payload: { directive: ev.violatedDirective, blocked: ev.blockedURI } }));";
+        const wk = new Worker(URL.createObjectURL(new Blob([full], { type: 'text/javascript' })), { name: 'uvr' });
+        const viol: any[] = [];
+        const wait = (until: string, ms: number) => new Promise<any>((resolve) => {
+          const t = setTimeout(() => resolve({ type: 'TIMEOUT' }), ms);
+          const h = (m: MessageEvent) => {
+            if (m.data.type === 'CSPV') { viol.push(m.data.payload); return; }
+            if (m.data.type === until || m.data.type === 'ERROR') { clearTimeout(t); wk.removeEventListener('message', h); resolve(m.data); }
+          };
+          wk.addEventListener('message', h);
+        });
+        const bytes = Uint8Array.from(model).buffer;
+        const ready = wait('READY', 90_000);
+        wk.postMessage({ type: 'INIT', payload: { model: bytes, threads: 1 } }, [bytes]);
+        const rd = await ready;
+        if (rd.type !== 'READY') { wk.terminate(); return { stage: 'INIT', rd, viol }; }
+        const n = 44100, left = new Float32Array(n), right = new Float32Array(n);
+        for (let i = 0; i < n; i++) { left[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / 44100); right[i] = 0.4 * Math.sin(2 * Math.PI * 523.25 * i / 44100); }
+        const done = wait('DONE', 90_000);
+        wk.postMessage({ type: 'SEPARATE', payload: { left, right } }, [left.buffer, right.buffer]);
+        const dn = await done;
+        wk.terminate();
+        return { stage: 'SEPARATE', type: dn.type, rmsIn: dn.payload?.rmsIn, rmsOut: dn.payload?.rmsOut, err: dn.type === 'ERROR' ? dn.payload : undefined, viol };
+      }, { code: workerCode, model });
+      expect(r.err, JSON.stringify(r)).toBeUndefined();
+      expect(r.type, JSON.stringify(r)).toBe('DONE');
+      expect(r.rmsOut / r.rmsIn).toBeGreaterThan(0.47);
+      expect(r.rmsOut / r.rmsIn).toBeLessThan(0.53);
+      expect(r.viol).toEqual([]);                                   // Worker 內零 CSP 違規
+      expect(served.some((f) => f.endsWith('.wasm')), `實際取用：${served.join(', ')}`).toBe(true);
+      expect(await w.violations()).toEqual([]);
+      expect(w.consoleCsp).toEqual([]);
+    } finally { await srcCtx.close(); }
   });
 });

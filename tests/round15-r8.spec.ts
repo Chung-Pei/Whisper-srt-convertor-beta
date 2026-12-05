@@ -39,43 +39,47 @@ test.describe('r8：純函式', () => {
 
   test('R8-01 UVR separate(inPlace) 與一般版逐位元相同；輸出寫回輸入陣列', async ({ browser }) => {
     const page = await openWithHook(await newCtx(browser), ['uvrCreateDsp'], 'new');
-    const r = await page.evaluate(async () => {
-      const T = (window as any).__t, out: any[] = [];
-      const model = async (x: Float32Array) => { const o = new Float32Array(x.length); for (let k = 0; k < x.length; k++) o[k] = x[k] * 0.5 + 0.01 * Math.tanh(x[k]); return o; };
-      for (const [cfg, lens] of [[[7680, 1024, 3072, 256], [1000, 253440, 253441, 600000]], [[64, 8, 30, 40], [5, 100, 301, 1000]]] as any) {
-        const dsp = T.uvrCreateDsp(...cfg);
-        for (const n of lens) {
-          const L = new Float32Array(n), R = new Float32Array(n); let seed = 7;
-          for (let i = 0; i < n; i++) { seed = (seed * 1103515245 + 12345) >>> 0; L[i] = Math.sin(i * 0.01) + (seed / 4294967296 - 0.5) * 0.3; R[i] = Math.cos(i * 0.013) * 0.5; }
-          const a = await dsp.separate(L.slice(), R.slice(), model, null);
-          const L2 = L.slice(), R2 = R.slice();
-          const b = await dsp.separate(L2, R2, model, null, { inPlace: true });
-          let diff = 0; for (let i = 0; i < n; i++) if (a.left[i] !== b.left[i] || a.right[i] !== b.right[i]) diff++;
-          out.push({ n, diff, same: b.left === L2 && b.right === R2, rms: a.rmsIn === b.rmsIn && a.rmsOut === b.rmsOut, count: a.count === b.count });
+    try {
+      const r = await page.evaluate(async () => {
+        const T = (window as any).__t, out: any[] = [];
+        const model = async (x: Float32Array) => { const o = new Float32Array(x.length); for (let k = 0; k < x.length; k++) o[k] = x[k] * 0.5 + 0.01 * Math.tanh(x[k]); return o; };
+        for (const [cfg, lens] of [[[7680, 1024, 3072, 256], [1000, 253440, 253441, 600000]], [[64, 8, 30, 40], [5, 100, 301, 1000]]] as any) {
+          const dsp = T.uvrCreateDsp(...cfg);
+          for (const n of lens) {
+            const L = new Float32Array(n), R = new Float32Array(n); let seed = 7;
+            for (let i = 0; i < n; i++) { seed = (seed * 1103515245 + 12345) >>> 0; L[i] = Math.sin(i * 0.01) + (seed / 4294967296 - 0.5) * 0.3; R[i] = Math.cos(i * 0.013) * 0.5; }
+            const a = await dsp.separate(L.slice(), R.slice(), model, null);
+            const L2 = L.slice(), R2 = R.slice();
+            const b = await dsp.separate(L2, R2, model, null, { inPlace: true });
+            let diff = 0; for (let i = 0; i < n; i++) if (a.left[i] !== b.left[i] || a.right[i] !== b.right[i]) diff++;
+            out.push({ n, diff, same: b.left === L2 && b.right === R2, rms: a.rmsIn === b.rmsIn && a.rmsOut === b.rmsOut, count: a.count === b.count });
+          }
         }
-      }
-      return out;
-    });
-    for (const x of r) { expect(x, JSON.stringify(x)).toEqual({ n: x.n, diff: 0, same: true, rms: true, count: true }); }
+        return out;
+      });
+      for (const x of r) { expect(x, JSON.stringify(x)).toEqual({ n: x.n, diff: 0, same: true, rms: true, count: true }); }
+    } finally { await page.context().close(); }
   });
 
   test('R8-02 mixToMono 就地降混：與舊演算法逐位元相同、回傳第 0 聲道本身；單聲道原樣回傳', async ({ browser }) => {
     const page = await openWithHook(await newCtx(browser), ['mixToMono'], 'new');
-    const r = await page.evaluate(() => {
-      const T = (window as any).__t, res: any[] = [];
-      for (const nCh of [1, 2, 3, 6]) {
-        const n = 4097, buf = new AudioBuffer({ length: n, numberOfChannels: nCh, sampleRate: 16000 });
-        for (let c = 0; c < nCh; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = Math.sin(i * 0.37 * (c + 1)) * 0.3 + c * 1e-3; }
-        const ref = new Float32Array(n);                     // 舊版：另配陣列、從 0 累加
-        for (let c = 0; c < nCh; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) ref[i] += d[i]; }
-        for (let i = 0; i < n; i++) ref[i] /= nCh;
-        const m = T.mixToMono(buf);
-        let diff = 0; for (let i = 0; i < n; i++) if (m[i] !== ref[i]) diff++;
-        res.push({ nCh, diff, isCh0: m === buf.getChannelData(0) });
-      }
-      return res;
-    });
-    for (const x of r) expect(x, JSON.stringify(x)).toEqual({ nCh: x.nCh, diff: 0, isCh0: true });
+    try {
+      const r = await page.evaluate(() => {
+        const T = (window as any).__t, res: any[] = [];
+        for (const nCh of [1, 2, 3, 6]) {
+          const n = 4097, buf = new AudioBuffer({ length: n, numberOfChannels: nCh, sampleRate: 16000 });
+          for (let c = 0; c < nCh; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = Math.sin(i * 0.37 * (c + 1)) * 0.3 + c * 1e-3; }
+          const ref = new Float32Array(n);                     // 舊版：另配陣列、從 0 累加
+          for (let c = 0; c < nCh; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) ref[i] += d[i]; }
+          for (let i = 0; i < n; i++) ref[i] /= nCh;
+          const m = T.mixToMono(buf);
+          let diff = 0; for (let i = 0; i < n; i++) if (m[i] !== ref[i]) diff++;
+          res.push({ nCh, diff, isCh0: m === buf.getChannelData(0) });
+        }
+        return res;
+      });
+      for (const x of r) expect(x, JSON.stringify(x)).toEqual({ nCh: x.nCh, diff: 0, isCh0: true });
+    } finally { await page.context().close(); }
   });
 });
 
@@ -84,21 +88,22 @@ test('R8-03 預設是否試 WebGPU：低記憶體＋medium／large 不試；GPU 
   const res: any = {};
   for (const mem of [8, 2]) {
     const ctx = await newCtx(browser);
-    await ctx.addInitScript((m) => {
-      Object.defineProperty(navigator, 'deviceMemory', { get: () => m, configurable: true });
-      Object.defineProperty(navigator, 'gpu', { get: () => ({ requestAdapter: async () => ({}) }), configurable: true });
-    }, mem);
-    const page = await openWithHook(ctx, ['buildLoadModelPayload', 'markGpuFailed', 'detectMemoryTier'], 'new');
-    res[mem] = await page.evaluate(() => {
-      const T = (window as any).__t, p = (id: string) => T.buildLoadModelPayload(id, 'q8').preferGpu;
-      const before = { tier: T.detectMemoryTier().tier, base: p('Xenova/whisper-base'), medium: p('Xenova/whisper-medium'), large: p('onnx-community/whisper-large-v3-turbo') };
-      T.markGpuFailed('Xenova/whisper-base', 'test');
-      T.markGpuFailed('Xenova/whisper-base', 'test');        // 第二次不重複記錄
-      const after = { base: p('Xenova/whisper-base'), small: p('Xenova/whisper-small'), explicit: T.buildLoadModelPayload('Xenova/whisper-base', 'q8', { preferGpu: true }).preferGpu };
-      const logs = (document.getElementById('logBox')!.textContent || '').split('顯示卡加速無法使用').length - 1;
-      return { before, after, logs };
-    });
-    await ctx.close();
+    try {
+      await ctx.addInitScript((m) => {
+        Object.defineProperty(navigator, 'deviceMemory', { get: () => m, configurable: true });
+        Object.defineProperty(navigator, 'gpu', { get: () => ({ requestAdapter: async () => ({}) }), configurable: true });
+      }, mem);
+      const page = await openWithHook(ctx, ['buildLoadModelPayload', 'markGpuFailed', 'detectMemoryTier'], 'new');
+      res[mem] = await page.evaluate(() => {
+        const T = (window as any).__t, p = (id: string) => T.buildLoadModelPayload(id, 'q8').preferGpu;
+        const before = { tier: T.detectMemoryTier().tier, base: p('Xenova/whisper-base'), medium: p('Xenova/whisper-medium'), large: p('onnx-community/whisper-large-v3-turbo') };
+        T.markGpuFailed('Xenova/whisper-base', 'test');
+        T.markGpuFailed('Xenova/whisper-base', 'test');        // 第二次不重複記錄
+        const after = { base: p('Xenova/whisper-base'), small: p('Xenova/whisper-small'), explicit: T.buildLoadModelPayload('Xenova/whisper-base', 'q8', { preferGpu: true }).preferGpu };
+        const logs = (document.getElementById('logBox')!.textContent || '').split('顯示卡加速無法使用').length - 1;
+        return { before, after, logs };
+      });
+    } finally { await ctx.close(); }
   }
   expect(res[8].before).toEqual({ tier: 'standard', base: true, medium: true, large: true });
   expect(res[2].before).toEqual({ tier: 'low', base: true, medium: false, large: false });
@@ -251,52 +256,56 @@ async function setupUvr(page: Page, gpu: GpuMode) {
 test('R8-05 開啟人聲分離：UVR Worker 在 Whisper Worker 建立（載入模型）之前就已建立並結束', async ({ browser }) => {
   test.setTimeout(180_000);
   const ctx = await newCtx(browser); const page = await ctx.newPage();
-  await page.addInitScript(() => { (window as any).__RealWorker = window.Worker; });
-  const segs = await buildSegments(ctx, { segments: 2, linesPerSegment: 3, charsPerLine: 14, termRate: 0.1, seed: 3 });
-  await installScriptedWorker(page, { segments: segs });
-  await page.addInitScript(() => {
-    const Fake = window.Worker as any, Real = (window as any).__RealWorker, w = window as any; w.__order = [];
-    w.Worker = class { constructor(u: any, o: any) {
-      if (o && o.name === 'uvr') { const r = new Real(u, o); w.__order.push('uvr:new'); const t = r.terminate.bind(r); r.terminate = () => { w.__order.push('uvr:end'); t(); }; return r; }
-      w.__order.push('whisper:new'); return new Fake(u, o);
-    } };
-  });
-  await setupUvr(page, 'none');
-  await page.evaluate(() => (window as any).__t.evalIn((window as any).__USE_FAKE));
-  await page.locator('.model-btn[data-model="Xenova/whisper-base"]').click();
-  await setToggles(page, ['tog_uvr'], ['tog_vad']);
-  await page.locator('#fileInput').setInputFiles({ name: 'lecture.wav', mimeType: 'audio/wav', buffer: makeWav(14) });
-  await page.locator('#startBtn').click();
-  await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 120_000 });
-  const order: string[] = await page.evaluate(() => (window as any).__order);
-  expect(order.slice(0, 3), order.join(',')).toEqual(['uvr:new', 'uvr:end', 'whisper:new']);
-  expect(await page.locator('#logBox').textContent()).toContain('人聲分離完成');
+  try {
+    await page.addInitScript(() => { (window as any).__RealWorker = window.Worker; });
+    const segs = await buildSegments(ctx, { segments: 2, linesPerSegment: 3, charsPerLine: 14, termRate: 0.1, seed: 3 });
+    await installScriptedWorker(page, { segments: segs });
+    await page.addInitScript(() => {
+      const Fake = window.Worker as any, Real = (window as any).__RealWorker, w = window as any; w.__order = [];
+      w.Worker = class { constructor(u: any, o: any) {
+        if (o && o.name === 'uvr') { const r = new Real(u, o); w.__order.push('uvr:new'); const t = r.terminate.bind(r); r.terminate = () => { w.__order.push('uvr:end'); t(); }; return r; }
+        w.__order.push('whisper:new'); return new Fake(u, o);
+      } };
+    });
+    await setupUvr(page, 'none');
+    await page.evaluate(() => (window as any).__t.evalIn((window as any).__USE_FAKE));
+    await page.locator('.model-btn[data-model="Xenova/whisper-base"]').click();
+    await setToggles(page, ['tog_uvr'], ['tog_vad']);
+    await page.locator('#fileInput').setInputFiles({ name: 'lecture.wav', mimeType: 'audio/wav', buffer: makeWav(14) });
+    await page.locator('#startBtn').click();
+    await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 120_000 });
+    const order: string[] = await page.evaluate(() => (window as any).__order);
+    expect(order.slice(0, 3), order.join(',')).toEqual(['uvr:new', 'uvr:end', 'whisper:new']);
+    expect(await page.locator('#logBox').textContent()).toContain('人聲分離完成');
+  } finally { await ctx.close(); }
 });
 
 test('R8-09 離線＋開啟人聲分離＋本機沒有 Whisper 模型 → 人聲分離前就停止並白話說明；不建 UVR Worker', async ({ browser }) => {
   test.setTimeout(180_000);
   const ctx = await newCtx(browser); const page = await ctx.newPage();
-  await page.addInitScript(() => { (window as any).__RealWorker = window.Worker; });
-  const segs = await buildSegments(ctx, { segments: 2, linesPerSegment: 3, charsPerLine: 14, termRate: 0.1, seed: 3 });
-  await installScriptedWorker(page, { segments: segs });
-  await page.addInitScript(() => {
-    const Fake = window.Worker as any, Real = (window as any).__RealWorker, w = window as any; w.__order = [];
-    w.Worker = class { constructor(u: any, o: any) {
-      if (o && o.name === 'uvr') { const r = new Real(u, o); w.__order.push('uvr:new'); const t = r.terminate.bind(r); r.terminate = () => { w.__order.push('uvr:end'); t(); }; return r; }
-      w.__order.push('whisper:new'); return new Fake(u, o);
-    } };
-  });
-  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }));
-  await setupUvr(page, 'none');
-  await page.evaluate(() => (window as any).__t.evalIn((window as any).__USE_FAKE));
-  await page.locator('.model-btn[data-model="Xenova/whisper-base"]').click();
-  await setToggles(page, ['tog_uvr'], ['tog_vad']);
-  await page.locator('#fileInput').setInputFiles({ name: 'lecture.wav', mimeType: 'audio/wav', buffer: makeWav(14) });
-  await page.locator('#startBtn').click();
-  await expect(page.locator('.batch-item.error')).toHaveCount(1, { timeout: 60_000 });
-  const order: string[] = await page.evaluate(() => (window as any).__order);
-  expect(order).not.toContain('uvr:new');
-  expect(await page.locator('#logBox').textContent()).toContain('目前離線，且找不到');
+  try {
+    await page.addInitScript(() => { (window as any).__RealWorker = window.Worker; });
+    const segs = await buildSegments(ctx, { segments: 2, linesPerSegment: 3, charsPerLine: 14, termRate: 0.1, seed: 3 });
+    await installScriptedWorker(page, { segments: segs });
+    await page.addInitScript(() => {
+      const Fake = window.Worker as any, Real = (window as any).__RealWorker, w = window as any; w.__order = [];
+      w.Worker = class { constructor(u: any, o: any) {
+        if (o && o.name === 'uvr') { const r = new Real(u, o); w.__order.push('uvr:new'); const t = r.terminate.bind(r); r.terminate = () => { w.__order.push('uvr:end'); t(); }; return r; }
+        w.__order.push('whisper:new'); return new Fake(u, o);
+      } };
+    });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }));
+    await setupUvr(page, 'none');
+    await page.evaluate(() => (window as any).__t.evalIn((window as any).__USE_FAKE));
+    await page.locator('.model-btn[data-model="Xenova/whisper-base"]').click();
+    await setToggles(page, ['tog_uvr'], ['tog_vad']);
+    await page.locator('#fileInput').setInputFiles({ name: 'lecture.wav', mimeType: 'audio/wav', buffer: makeWav(14) });
+    await page.locator('#startBtn').click();
+    await expect(page.locator('.batch-item.error')).toHaveCount(1, { timeout: 60_000 });
+    const order: string[] = await page.evaluate(() => (window as any).__order);
+    expect(order).not.toContain('uvr:new');
+    expect(await page.locator('#logBox').textContent()).toContain('目前離線，且找不到');
+  } finally { await ctx.close(); }
 });
 
 // ── R8-06：UVR WebGPU 與 WASM 後備 ──────────────────────────────────────
@@ -312,26 +321,28 @@ test.describe('r8：UVR WebGPU', () => {
   for (const c of cases) {
     test(`R8-06 ${c.gpu}：後端 ${c.backend}、人聲＝輸入×0.5（與純 WASM 相同）`, async ({ browser }) => {
       const ctx = await newCtx(browser); const page = await ctx.newPage();
-      await setupUvr(page, c.gpu);
-      const b64 = makeWav(8).toString('base64');
-      const r: any = await page.evaluate(async (b64) => {
-        const T = (window as any).__t; T.evalIn((window as any).__USE_FAKE);
-        const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-        const res = await T.runVocalSeparation(new File([bytes], 'a.wav', { type: 'audio/wav' }));
-        const log = document.getElementById('logBox')!.textContent || '';
-        if (!res) return { ok: false, log };
-        const v = new DataView(await res.wavBlob.arrayBuffer()); let e = 0;
-        // r9：人聲 WAV 為 16 kHz 單聲道＝左右聲道人聲（各為輸入×0.5）的平均
-        for (let i = 3300; i < 110000; i += 37) e = Math.max(e, Math.abs(v.getInt16(44 + i * 2, true) / 32768 - (0.125 * Math.sin(2 * Math.PI * 440 * i / 16000) + 0.1 * Math.sin(2 * Math.PI * 523.25 * i / 16000))));
-        return { ok: true, e, log, uvr: (window as any).__uvr };
-      }, b64);
-      expect(r.ok, r.log).toBe(true);
-      expect(r.e).toBeLessThan(3e-3);
-      const done = r.uvr.find((x: any) => x.type === 'DONE');
-      expect(done.backend).toBe(c.backend);
-      expect(r.log).toContain(c.gpu === 'ok' ? '人聲分離後端：⚡ WebGPU' : c.gpu === 'run-fail' || c.gpu === 'mismatch' ? '人聲分離後端：⚡ WebGPU' : '人聲分離後端：CPU（WASM）');
-      expect(r.log.includes('模型：Kim_Vocal_2.onnx')).toBe(c.failed);
-      if (c.gpu === 'mismatch') expect(r.log).toContain('SNR');
+      try {
+        await setupUvr(page, c.gpu);
+        const b64 = makeWav(8).toString('base64');
+        const r: any = await page.evaluate(async (b64) => {
+          const T = (window as any).__t; T.evalIn((window as any).__USE_FAKE);
+          const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+          const res = await T.runVocalSeparation(new File([bytes], 'a.wav', { type: 'audio/wav' }));
+          const log = document.getElementById('logBox')!.textContent || '';
+          if (!res) return { ok: false, log };
+          const v = new DataView(await res.wavBlob.arrayBuffer()); let e = 0;
+          // r9：人聲 WAV 為 16 kHz 單聲道＝左右聲道人聲（各為輸入×0.5）的平均
+          for (let i = 3300; i < 110000; i += 37) e = Math.max(e, Math.abs(v.getInt16(44 + i * 2, true) / 32768 - (0.125 * Math.sin(2 * Math.PI * 440 * i / 16000) + 0.1 * Math.sin(2 * Math.PI * 523.25 * i / 16000))));
+          return { ok: true, e, log, uvr: (window as any).__uvr };
+        }, b64);
+        expect(r.ok, r.log).toBe(true);
+        expect(r.e).toBeLessThan(3e-3);
+        const done = r.uvr.find((x: any) => x.type === 'DONE');
+        expect(done.backend).toBe(c.backend);
+        expect(r.log).toContain(c.gpu === 'ok' ? '人聲分離後端：⚡ WebGPU' : c.gpu === 'run-fail' || c.gpu === 'mismatch' ? '人聲分離後端：⚡ WebGPU' : '人聲分離後端：CPU（WASM）');
+        expect(r.log.includes('模型：Kim_Vocal_2.onnx')).toBe(c.failed);
+        if (c.gpu === 'mismatch') expect(r.log).toContain('SNR');
+      } finally { await ctx.close(); }
     });
   }
 });
@@ -339,18 +350,20 @@ test.describe('r8：UVR WebGPU', () => {
 // ── R8-07：讀不出長度的大檔 ─────────────────────────────────────────────
 test('R8-07 UVR：讀不出長度且檔案 > 長度上限×128 kbps → 略過；不下載模型、不建 Worker', async ({ browser }) => {
   const ctx = await newCtx(browser); const page = await ctx.newPage();
-  const hits = await setupUvr(page, 'none');
-  const r = await page.evaluate(async () => {
-    const T = (window as any).__t;
-    T.evalIn('probeMediaDuration = async () => NaN');
-    const big = await T.runVocalSeparation(new File([new Uint8Array(20 * 1024 * 1024)], 'x.m4a'));
-    return { big, log: document.getElementById('logBox')!.textContent || '', limit: T.evalIn('UVR_MAX_UNKNOWN_BYTES') };
-  });
-  expect(r.big).toBeNull();
-  expect(r.limit).toBe(1200 * 16000);
-  expect(r.log).toContain('無法判斷長度且檔案過大');
-  // r9：畫面上也要有白話提示（不只日誌）
-  await expect(page.locator('#uvrNotice')).toBeVisible();
-  await expect(page.locator('#uvrNotice')).toContainText('字幕照常產生');
-  expect(hits.model).toBe(0);
+  try {
+    const hits = await setupUvr(page, 'none');
+    const r = await page.evaluate(async () => {
+      const T = (window as any).__t;
+      T.evalIn('probeMediaDuration = async () => NaN');
+      const big = await T.runVocalSeparation(new File([new Uint8Array(20 * 1024 * 1024)], 'x.m4a'));
+      return { big, log: document.getElementById('logBox')!.textContent || '', limit: T.evalIn('UVR_MAX_UNKNOWN_BYTES') };
+    });
+    expect(r.big).toBeNull();
+    expect(r.limit).toBe(1200 * 16000);
+    expect(r.log).toContain('無法判斷長度且檔案過大');
+    // r9：畫面上也要有白話提示（不只日誌）
+    await expect(page.locator('#uvrNotice')).toBeVisible();
+    await expect(page.locator('#uvrNotice')).toContainText('字幕照常產生');
+    expect(hits.model).toBe(0);
+  } finally { await ctx.close(); }
 });
