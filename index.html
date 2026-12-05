@@ -1168,9 +1168,15 @@
   /* r10b：鬼打牆重試後仍可疑的段落——只在網頁預覽標出（淡黃底），匯出字幕不加記號 */
   .preview-review { margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: var(--radius); background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.45); font-size: 0.9rem; color: var(--text); }
   .preview-review-title { font-weight: 600; margin-bottom: 0.35rem; }
-  .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 40px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 44px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .preview-review-item:hover, .preview-review-item:focus-visible { background: rgba(250, 204, 21, 0.2); }
   .preview-review-time { font-family: 'IBM Plex Mono', monospace; font-weight: 600; white-space: nowrap; }
+  /* 核對連動 (a)：清單項目三層——時間＋該段辨識文字（主行，最多兩行）＋原因（次行） */
+  .preview-review-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .preview-review-text { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .preview-review-reason { font-size: 0.8rem; color: color-mix(in srgb, var(--muted) 62%, var(--text)); overflow-wrap: anywhere; }
+  .preview-review-item.reviewed { opacity: 0.55; }
+  .preview-review-item.reviewed .preview-review-reason { text-decoration: line-through; }
   .preview-overlay.needs-check::after { content: '此段可能漏字，建議重聽'; display: block; margin: 0.3em auto 0; width: fit-content; padding: 0.1em 0.5em; font-size: max(12px, 0.6em); border-radius: 4px; background: rgba(250, 204, 21, 0.9); color: #222; text-shadow: none; }
   .preview-overlay {
     position: absolute;
@@ -1674,7 +1680,9 @@
   .rail-review-row.reviewed .rail-review-reason { text-decoration: line-through; }
   .rail-review-time { font-family: 'IBM Plex Mono', monospace; color: var(--rail-warn); flex-shrink: 0; }
   .rail-review-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .rail-review-reason { overflow-wrap: anywhere; }
+  /* 核對連動 (a)：辨識文字主行（最多兩行截斷、title 放全文）＋原因次行 */
+  .rail-review-text { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rail-review-reason { font-size: 0.75rem; color: var(--rail-muted); overflow-wrap: anywhere; }
   .rail-review-file { font-size: 0.75rem; color: var(--rail-muted); overflow-wrap: anywhere; }
   .rail-review-kind { flex-shrink: 0; font-size: 0.75rem; color: var(--rail-warn); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 4px; padding: 0.1rem 0.3rem; align-self: center; }
   .rail-seg-body { font-size: 0.78rem; line-height: 1.7; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); }
@@ -4366,6 +4374,8 @@ if (applyBtn) applyBtn.textContent = _editorDirty
 function markEditorEdited() {
 updateEditorDirtyUi();
 if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+// 核對連動 (a)：未套用的編輯也要即時反映到左右待確認清單的辨識文字
+if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
 }
 
 /** 將秒數格式化為 SRT 時間戳（HH:MM:SS,mmm）
@@ -4498,6 +4508,8 @@ function renderEditor(opts = {}) {
   updateEditorSegCount();
   updateEditorCurrentUi();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+  // 核對連動 (a)：整批重繪（init／undo／自動合併）後清單文字同步最新分段
+  if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
 }
 
 /** 編輯器播報（aria-live）：結構操作結果讓螢幕閱讀器與使用者都聽得到。 */
@@ -5474,6 +5486,48 @@ function railCollectMarks() {
 function railUnconfirmedCount() {
   return railCollectMarks().filter(({ item, markIndex }) => !_rail.reviewed.has(`${item.id}:${markIndex}`)).length;
 }
+
+/** 核對連動 (a)：待確認標記對應的辨識文字（左右清單共用同一支，不長第二套查表）。
+ *  單檔編輯器綁定的那一檔優先讀 _editorChunks——使用者改過但未套用的文字也要即時反映；
+ *  批次（或非編輯器綁定的檔）讀 item.chunks。seam 標記指的那段時間本來就沒有字幕，
+ *  不拿鄰段文字冒充，回空字串由呼叫端誠實顯示「（這段時間沒有辨識出字幕）」。 */
+function reviewMarkText(item, mark) {
+  if (!item || !mark || mark.kind === 'seam') return '';
+  const chunks = (_rail.editorActive && item.id === _editorItemId && _editorChunks.length)
+    ? _editorChunks : (item.chunks || []);
+  const markEnd = mark.endSec ?? mark.startSec;
+  const texts = [];
+  for (const c of chunks) {
+    const s = c.timestamp?.[0];
+    if (s == null) continue;
+    const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
+    if (s < markEnd && e > mark.startSec) {
+      const t = (c.text || '').trim();
+      if (t) texts.push(t);
+    }
+  }
+  return texts.join(' ');
+}
+/** 清單文字的顯示值：查不到文字時誠實明說，不留空白。 */
+function reviewMarkDisplayText(item, mark) {
+  return reviewMarkText(item, mark) || '（這段時間沒有辨識出字幕）';
+}
+
+/** 編輯器內容變動（改字／合併／拆分／undo…）後，左右清單的辨識文字跟著更新。
+ *  右欄整份重渲染（項目少）；左欄只就地更新文字節點，不重建預覽面板（播放器不斷）。 */
+function refreshReviewMarkTexts() {
+  if (document.getElementById('railReviewList')) railRenderReview();
+  document.querySelectorAll('.preview-review-item[data-review-key]').forEach((b) => {
+    const [itemId, markIndex] = b.dataset.reviewKey.split(':').map(Number);
+    const item = batchQueue.find((i) => i.id === itemId);
+    const mark = item?.reviewMarks?.[markIndex];
+    if (!item || !mark) return;
+    const text = reviewMarkDisplayText(item, mark);
+    const textEl = b.querySelector('.preview-review-text');
+    if (textEl) textEl.textContent = text;
+    b.title = text;
+  });
+}
 /** 已編輯段數：以 _eid 對照 _editorOriginal（PR-4 M0；合併／拆分後索引位移不誤計）。
  *  新增段（無對應 _eid）算已編輯；文字／起訖時間／說話者任一不同算已編輯。 */
 function railEditedCount() {
@@ -5669,11 +5723,12 @@ function railRenderReview() {
       const key = `${item.id}:${origIdx}`;
       const checked = _rail.reviewed.has(key);
       const kindLabel = m.kind === 'seam' ? '接縫' : '可疑';
+      const markText = reviewMarkDisplayText(item, m);
       html += `<div class="rail-review-row${checked ? ' reviewed' : ''}" data-rail-row="${key}">`
         + `<label class="rail-review-check" title="標記為已確認"><input type="checkbox" data-rail-check data-item-id="${item.id}" data-mark-index="${origIdx}"${checked ? ' checked' : ''} aria-label="標記 ${fmtTime(m.startSec).slice(0, 8)} 為已確認"></label>`
-        + `<button type="button" class="rail-review-item" data-rail-jump data-item-id="${item.id}" data-mark-index="${origIdx}">`
+        + `<button type="button" class="rail-review-item" data-rail-jump data-item-id="${item.id}" data-mark-index="${origIdx}" title="${escapeHtml(markText)}">`
         + `<span class="rail-review-time">${fmtTime(m.startSec).slice(0, 8)}</span>`
-        + `<span class="rail-review-main"><span class="rail-review-reason">${escapeHtml(m.reason || '')}</span>${grouped ? `<span class="rail-review-file">${escapeHtml(item.file.name)}</span>` : ''}</span>`
+        + `<span class="rail-review-main"><span class="rail-review-text">${escapeHtml(markText)}</span><span class="rail-review-reason">${escapeHtml(m.reason || '')}</span>${grouped ? `<span class="rail-review-file">${escapeHtml(item.file.name)}</span>` : ''}</span>`
         + `<span class="rail-review-kind">${kindLabel}</span>`
         + `</button></div>`;
     }
@@ -6934,9 +6989,17 @@ function buildPreviewPanel(item) {
     marks.forEach((m, k) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'preview-review-item'; b.dataset.idx = String(k);
+      // 核對連動 (a)(d)：與右欄同一把鍵，文字三層顯示、打勾狀態渲染時讀 _rail.reviewed
+      b.dataset.reviewKey = `${item.id}:${k}`;
+      if (_rail.reviewed.has(b.dataset.reviewKey)) b.classList.add('reviewed');
+      const markText = reviewMarkDisplayText(item, m);
+      b.title = markText;
       const t = document.createElement('span'); t.className = 'preview-review-time'; t.textContent = fmtTime(m.startSec).slice(0, 8);
-      const r = document.createElement('span'); r.textContent = m.reason;
-      b.append(t, r);
+      const main = document.createElement('span'); main.className = 'preview-review-main';
+      const textEl = document.createElement('span'); textEl.className = 'preview-review-text'; textEl.textContent = markText;
+      const r = document.createElement('span'); r.className = 'preview-review-reason'; r.textContent = m.reason;
+      main.append(textEl, r);
+      b.append(t, main);
       box.appendChild(b);
     });
     panel.appendChild(box);
