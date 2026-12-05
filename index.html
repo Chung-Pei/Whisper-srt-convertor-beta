@@ -1632,6 +1632,14 @@
   .rail-status-line strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
   .rail-status-note { color: var(--rail-warn); margin-top: 0.25rem; }
   .rail-review-count { font-size: 0.78rem; color: var(--rail-muted); margin-bottom: 0.5rem; }
+  .rail-review-nav { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+  .rail-review-nav button {
+    flex: 1 1 0; min-height: 44px; padding: 0.45rem 0.6rem;
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 0.78rem; cursor: pointer;
+  }
+  .rail-review-nav button:disabled { opacity: 0.45; cursor: not-allowed; }
   .rail-review-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; min-height: 132px; }
   .rail-review-group { font-size: 0.75rem; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); padding: 0.5rem 0.25rem 0.25rem; overflow-wrap: anywhere; }
   .rail-review-row { display: flex; gap: 0.25rem; align-items: stretch; margin-top: 0.25rem; }
@@ -2238,6 +2246,10 @@
     <section class="rail-cell" id="railReviewCell" aria-labelledby="railReviewTitle">
       <h2 id="railReviewTitle">待確認清單</h2>
       <div class="rail-review-count" id="railReviewCount">共 0 處，剩 0 處未確認</div>
+      <div class="rail-review-nav">
+        <button type="button" id="railPrevUnconfirmed" disabled>‹ 上一處未確認</button>
+        <button type="button" id="railNextUnconfirmed" disabled>下一處未確認 ›</button>
+      </div>
       <div class="rail-review-list" id="railReviewList">
         <p class="rail-empty">完成辨識後，這裡會列出要確認的段落。</p>
       </div>
@@ -5063,6 +5075,7 @@ const _rail = {
   stage: 'prep',                 // prep | running | review
   sumOpen: { output: true, post: false, recog: false },  // 設定摘要各行展開狀態
   lastProgressAt: 0,             // 進度文字節流用（每秒最多一次）
+  lastMarkKey: null,             // PR-4 Stretch：最後跳轉的待確認鍵（上一處／下一處未確認的起點）
 };
 
 const railEl = (id) => document.getElementById(id);
@@ -5193,6 +5206,7 @@ function railJumpToMark(itemId, markIndex) {
   if (!mark) return;
   const t = mark.startSec;
   _rail.activeItemId = itemId;
+  _rail.lastMarkKey = `${itemId}:${markIndex}`;
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length) {
     // 流程 A：編輯器定位（主）＋預覽播放器跳轉（副）；播放器失敗不影響編輯器定位
@@ -5364,6 +5378,31 @@ function railUpdateReviewCount() {
   el.textContent = total > 0 && un === 0
     ? `共 ${total} 處，剩 0 處未確認 — 全部已確認 ✓（仍建議快速瀏覽一次）`
     : `共 ${total} 處，剩 ${un} 處未確認`;
+  for (const id of ['railPrevUnconfirmed', 'railNextUnconfirmed']) {
+    const btn = railEl(id);
+    if (btn) {
+      btn.disabled = un === 0;
+      btn.title = un === 0 ? '沒有未確認的待確認項目' : '';
+    }
+  }
+}
+
+/** PR-4 Stretch：跳到上一處／下一處未確認（繞回；不自動打勾）。 */
+function railJumpUnconfirmed(dir) {
+  const marks = railCollectMarks();
+  if (!marks.length) return false;
+  const cur = marks.findIndex(({ item, markIndex }) => `${item.id}:${markIndex}` === _rail.lastMarkKey);
+  for (let step = 1; step <= marks.length; step++) {
+    const idx = ((cur + dir * step) % marks.length + marks.length) % marks.length;
+    const { item, markIndex } = marks[idx];
+    if (!_rail.reviewed.has(`${item.id}:${markIndex}`)) {
+      railJumpToMark(item.id, markIndex);
+      return true;
+    }
+  }
+  const live = railEl('railLive');
+  if (live) live.textContent = '全部待確認項目都已確認';
+  return false;
 }
 
 /** ③ 段落導覽：單檔顯示「第 k／N 段、已編輯段數、未確認段數」；批次誠實說明。 */
@@ -5545,6 +5584,8 @@ function railInit() {
   bindSum('railSumOutput', 'output');
   bindSum('railSumPost', 'post');
   bindSum('railSumRecog', 'recog');
+  railEl('railPrevUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(-1));
+  railEl('railNextUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(1));
   const previewLine = railEl('railPreviewLine');
   if (previewLine) previewLine.addEventListener('click', () => {
     const item = railActivePreviewItem();
