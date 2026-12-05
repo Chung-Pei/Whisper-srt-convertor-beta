@@ -665,6 +665,20 @@
     border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
   }
   .editor-short-label[hidden] { display: none; }
+  /* 核對連動 (c)：待確認常駐標記——未確認琥珀底色＋左邊框＋「待確認」標籤（不只靠顏色）；
+     打勾後底色消失、保留「✓ 已確認」淡標籤（不完全消失，免得懷疑漏處理）。
+     與目前段高亮疊加：左框保留 accent、底色以琥珀為準。 */
+  .editor-row--mark-unconfirmed, .editor-row--mark-unconfirmed:hover { background: rgba(250, 204, 21, 0.14); box-shadow: inset 3px 0 0 rgba(250, 204, 21, 0.85); }
+  .editor-row--mark-unconfirmed.editor-row--current { background: rgba(250, 204, 21, 0.14); box-shadow: inset 3px 0 0 var(--accent); }
+  .editor-mark-label {
+    color: var(--editor-warn); border: 1px solid rgba(250, 204, 21, 0.45);
+    border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
+  }
+  .editor-mark-label[hidden] { display: none; }
+  .editor-mark-label--confirmed {
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
+    border-color: var(--border2);
+  }
 
   .editor-text {
     padding: 0.45rem 0.65rem;
@@ -1167,10 +1181,17 @@
   .preview-media-wrap video, .preview-media-wrap audio { display: block; width: 100%; }
   /* r10b：鬼打牆重試後仍可疑的段落——只在網頁預覽標出（淡黃底），匯出字幕不加記號 */
   .preview-review { margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: var(--radius); background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.45); font-size: 0.9rem; color: var(--text); }
-  .preview-review-title { font-weight: 600; margin-bottom: 0.35rem; }
-  .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 40px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  /* 核對連動：桌面左欄清單預設收合（右欄為主清單）、手機展開；標題列是 summary 可點展開 */
+  .preview-review-title { font-weight: 600; margin-bottom: 0.35rem; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .preview-review-item { display: flex; gap: 0.5rem; align-items: center; width: 100%; min-height: 44px; padding: 0.35rem 0.5rem; margin-top: 0.2rem; background: transparent; border: 1px solid rgba(250, 204, 21, 0.35); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .preview-review-item:hover, .preview-review-item:focus-visible { background: rgba(250, 204, 21, 0.2); }
   .preview-review-time { font-family: 'IBM Plex Mono', monospace; font-weight: 600; white-space: nowrap; }
+  /* 核對連動 (a)：清單項目三層——時間＋該段辨識文字（主行，最多兩行）＋原因（次行） */
+  .preview-review-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .preview-review-text { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .preview-review-reason { font-size: 0.8rem; color: color-mix(in srgb, var(--muted) 62%, var(--text)); overflow-wrap: anywhere; }
+  .preview-review-item.reviewed { opacity: 0.55; }
+  .preview-review-item.reviewed .preview-review-reason { text-decoration: line-through; }
   .preview-overlay.needs-check::after { content: '此段可能漏字，建議重聽'; display: block; margin: 0.3em auto 0; width: fit-content; padding: 0.1em 0.5em; font-size: max(12px, 0.6em); border-radius: 4px; background: rgba(250, 204, 21, 0.9); color: #222; text-shadow: none; }
   .preview-overlay {
     position: absolute;
@@ -1674,7 +1695,9 @@
   .rail-review-row.reviewed .rail-review-reason { text-decoration: line-through; }
   .rail-review-time { font-family: 'IBM Plex Mono', monospace; color: var(--rail-warn); flex-shrink: 0; }
   .rail-review-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .rail-review-reason { overflow-wrap: anywhere; }
+  /* 核對連動 (a)：辨識文字主行（最多兩行截斷、title 放全文）＋原因次行 */
+  .rail-review-text { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rail-review-reason { font-size: 0.75rem; color: var(--rail-muted); overflow-wrap: anywhere; }
   .rail-review-file { font-size: 0.75rem; color: var(--rail-muted); overflow-wrap: anywhere; }
   .rail-review-kind { flex-shrink: 0; font-size: 0.75rem; color: var(--rail-warn); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 4px; padding: 0.1rem 0.3rem; align-self: center; }
   .rail-seg-body { font-size: 0.78rem; line-height: 1.7; font-family: 'IBM Plex Mono', monospace; color: var(--rail-muted); }
@@ -1698,8 +1721,13 @@
        放寬 .wrap 上限在此寬度無效（被 body padding 卡住），≥1280px 維持 360px */
     @media (max-width: 1279px) { .wrap { grid-template-columns: minmax(0, 1fr) 320px; } }
     .wrap > * { grid-column: 1; min-width: 0; }
-    .wrap > header, .wrap > .theme-toggle-row, .wrap > #actionBar { grid-column: 1 / -1; }
-    #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px; }
+    .wrap > header, .wrap > .theme-toggle-row { grid-column: 1 / -1; }
+    /* 核對連動小 PR 第 1 項：桌面操作列只佔左欄寬（沿用 .wrap > * 的 grid-column: 1），
+       不再全寬橫跨右欄核對工作檯；手機（<1024px）維持全寬堆疊。 */
+    /* 右欄比視窗高時自己捲（扣掉 sticky 操作列高與上下間距），底部匯出格永遠到得了，
+       且右欄底部不再被操作列壓住（操作列已不橫跨右欄）。 */
+    #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px;
+      max-height: calc(100dvh - var(--actionbar-h, 10rem) - 24px); overflow-y: auto; overscroll-behavior: contain; }
     /* 桌面編輯器放寬到 min(560px, 60vh)，手機維持 380px */
     .editor-list { max-height: min(560px, 60vh); }
   }
@@ -4361,6 +4389,8 @@ if (applyBtn) applyBtn.textContent = _editorDirty
 function markEditorEdited() {
 updateEditorDirtyUi();
 if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+// 核對連動 (a)：未套用的編輯也要即時反映到左右待確認清單的辨識文字
+if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
 }
 
 /** 將秒數格式化為 SRT 時間戳（HH:MM:SS,mmm）
@@ -4422,7 +4452,11 @@ function buildEditorRow(chunk, idx) {
   shortLabel.className = 'editor-short-label';
   shortLabel.textContent = '過短';
   shortLabel.hidden = true;
-  metaSub.append(metaText, shortLabel);
+  // 核對連動 (c)：待確認常駐標籤（狀態由 updateEditorRowMeta 依時間重疊判定填入）
+  const markLabel = document.createElement('span');
+  markLabel.className = 'editor-mark-label';
+  markLabel.hidden = true;
+  metaSub.append(metaText, shortLabel, markLabel);
   meta.append(tsEl, metaSub);
   row.appendChild(meta);
   row.appendChild(textEl);
@@ -4446,6 +4480,16 @@ function updateEditorRowMeta(row, idx) {
   const shortLabel = row.querySelector('.editor-short-label');
   if (chunk && metaText) metaText.textContent = `#${idx + 1}・${editorChunkDuration(chunk).toFixed(1)} 秒`;
   if (chunk && shortLabel) shortLabel.hidden = !(editorChunkDuration(chunk) < _editorShortThreshold);
+  // 核對連動 (c)：待確認常駐標記（判定放這裡，建列／renumber／refresh／打勾同步都經過）
+  const markState = chunk && typeof editorMarkStateForChunk === 'function' ? editorMarkStateForChunk(chunk) : null;
+  row.classList.toggle('editor-row--mark-unconfirmed', markState === 'unconfirmed');
+  row.classList.toggle('editor-row--mark-confirmed', markState === 'confirmed');
+  const markLabel = row.querySelector('.editor-mark-label');
+  if (markLabel) {
+    markLabel.hidden = !markState;
+    markLabel.textContent = markState === 'unconfirmed' ? '待確認' : '✓ 已確認';
+    markLabel.classList.toggle('editor-mark-label--confirmed', markState === 'confirmed');
+  }
   row.classList.toggle('editor-row--current', idx === _editorCurrentIndex);
 }
 /** 從 from 起重編列索引（合併／拆分／刪除後；只寫屬性）。 */
@@ -4493,6 +4537,8 @@ function renderEditor(opts = {}) {
   updateEditorSegCount();
   updateEditorCurrentUi();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+  // 核對連動 (a)：整批重繪（init／undo／自動合併）後清單文字同步最新分段
+  if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
 }
 
 /** 編輯器播報（aria-live）：結構操作結果讓螢幕閱讀器與使用者都聽得到。 */
@@ -5469,6 +5515,96 @@ function railCollectMarks() {
 function railUnconfirmedCount() {
   return railCollectMarks().filter(({ item, markIndex }) => !_rail.reviewed.has(`${item.id}:${markIndex}`)).length;
 }
+
+/** 核對連動 (a)：待確認標記對應的辨識文字（左右清單共用同一支，不長第二套查表）。
+ *  單檔編輯器綁定的那一檔優先讀 _editorChunks——使用者改過但未套用的文字也要即時反映；
+ *  批次（或非編輯器綁定的檔）讀 item.chunks。seam 標記指的那段時間本來就沒有字幕，
+ *  不拿鄰段文字冒充，回空字串由呼叫端誠實顯示「（這段時間沒有辨識出字幕）」。 */
+function reviewMarkText(item, mark) {
+  if (!item || !mark || mark.kind === 'seam') return '';
+  const chunks = (_rail.editorActive && item.id === _editorItemId && _editorChunks.length)
+    ? _editorChunks : (item.chunks || []);
+  const markEnd = mark.endSec ?? mark.startSec;
+  const texts = [];
+  for (const c of chunks) {
+    const s = c.timestamp?.[0];
+    if (s == null) continue;
+    const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
+    if (s < markEnd && e > mark.startSec) {
+      const t = (c.text || '').trim();
+      if (t) texts.push(t);
+    }
+  }
+  return texts.join(' ');
+}
+/** 清單文字的顯示值：查不到文字時誠實明說，不留空白。 */
+function reviewMarkDisplayText(item, mark) {
+  return reviewMarkText(item, mark) || '（這段時間沒有辨識出字幕）';
+}
+
+/** 編輯器內容變動（改字／合併／拆分／undo…）後，左右清單的辨識文字跟著更新。
+ *  右欄整份重渲染（項目少）；左欄只就地更新文字節點，不重建預覽面板（播放器不斷）。 */
+function refreshReviewMarkTexts() {
+  if (document.getElementById('railReviewList')) railRenderReview();
+  document.querySelectorAll('.preview-review-item[data-review-key]').forEach((b) => {
+    const [itemId, markIndex] = b.dataset.reviewKey.split(':').map(Number);
+    const item = batchQueue.find((i) => i.id === itemId);
+    const mark = item?.reviewMarks?.[markIndex];
+    if (!item || !mark) return;
+    const text = reviewMarkDisplayText(item, mark);
+    const textEl = b.querySelector('.preview-review-text');
+    if (textEl) textEl.textContent = text;
+    b.title = text;
+  });
+}
+
+/** 核對連動 (c)：某編輯器段落的待確認狀態（時間重疊判定；標記是時間型資料，
+ *  合併／拆分後索引位移不失效）。任一涵蓋標記未打勾 → 'unconfirmed'；
+ *  涵蓋標記全部打勾 → 'confirmed'；無涵蓋標記 → null。 */
+function editorMarkStateForChunk(chunk) {
+  if (!chunk || _editorItemId == null) return null;
+  const item = batchQueue.find((i) => i.id === _editorItemId);
+  const marks = Array.isArray(item?.reviewMarks) ? item.reviewMarks : [];
+  if (!marks.length) return null;
+  const s = chunk.timestamp?.[0];
+  if (s == null) return null;
+  const e = chunk.timestamp[1] != null ? chunk.timestamp[1] : s + 2;
+  let covered = false;
+  for (let k = 0; k < marks.length; k++) {
+    const m = marks[k];
+    if (m.startSec < e && (m.endSec ?? m.startSec) > s) {
+      covered = true;
+      if (!_rail.reviewed.has(`${item.id}:${k}`)) return 'unconfirmed';
+    }
+  }
+  return covered ? 'confirmed' : null;
+}
+
+/** 核對連動 (d)：打勾三處同步的單一入口——右欄列、左欄對應項、編輯器重疊列標記。
+ *  編輯器列經 updateEditorRowMeta 重算（建列／renumber／refresh 也走同一判定，
+ *  重繪後標記還在）；左欄重繪時 buildPreviewPanel 讀 _rail.reviewed 重套樣式。 */
+function syncReviewedUi(itemId, markIndex) {
+  const key = `${itemId}:${markIndex}`;
+  const checked = _rail.reviewed.has(key);
+  const railRow = railEl('railReviewList')?.querySelector(`[data-rail-row="${key}"]`);
+  if (railRow) railRow.classList.toggle('reviewed', checked);
+  document.querySelectorAll(`.preview-review-item[data-review-key="${key}"]`)
+    .forEach((b) => b.classList.toggle('reviewed', checked));
+  if (_rail.editorActive && itemId === _editorItemId) {
+    const item = batchQueue.find((i) => i.id === itemId);
+    const mark = item?.reviewMarks?.[markIndex];
+    const list = document.getElementById('editorList');
+    if (mark && list) {
+      const markEnd = mark.endSec ?? mark.startSec;
+      _editorChunks.forEach((c, idx) => {
+        const s = c.timestamp?.[0];
+        if (s == null) return;
+        const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
+        if (mark.startSec < e && markEnd > s && list.children[idx]) updateEditorRowMeta(list.children[idx], idx);
+      });
+    }
+  }
+}
 /** 已編輯段數：以 _eid 對照 _editorOriginal（PR-4 M0；合併／拆分後索引位移不誤計）。
  *  新增段（無對應 _eid）算已編輯；文字／起訖時間／說話者任一不同算已編輯。 */
 function railEditedCount() {
@@ -5516,8 +5652,11 @@ function railJumpToMark(itemId, markIndex) {
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length) {
-    // 流程 A：編輯器定位（主）＋預覽播放器跳轉（副）；播放器失敗不影響編輯器定位
+    // 流程 A：編輯器定位（主捲動）＋預覽播放器跳轉（副，只 seek+play）。
+    // 核對連動 (b)：先開預覽面板並 seek（不捲畫面），再定位編輯器——
+    // 舊順序在編輯器捲動後又把預覽面板 scrollIntoView，視線被拉回預覽（捲動打架）。
     const { index, outOfRange } = findSegmentIndexForTime(t);
+    railJumpPreview(item, t, { scrollPanel: false });
     setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
     railScrollEditorTo(index, outOfRange);
     railUpdateSegNav();
@@ -5529,8 +5668,8 @@ function railJumpToMark(itemId, markIndex) {
     _rail.currentSegIndex = null;
     railUpdateSegNav();
     if (live) live.textContent = `已跳到 ${item.file.name} 的預覽`;
+    railJumpPreview(item, t, { scrollPanel: true });
   }
-  railJumpPreview(item, t);
 }
 
 /** 編輯器定位：該列置中、焦點落在文字框、短暫高亮 1.5 秒。 */
@@ -5555,18 +5694,19 @@ function railScrollEditorTo(index, outOfRange) {
   }
 }
 
-/** 展開該檔預覽面板並捲動到它（不動播放器）。回傳面板元素或 null。 */
-function railOpenPreviewPanel(item) {
+/** 展開該檔預覽面板（不動播放器）。opts.scroll=false 時只展開不捲畫面
+ *  （單檔跳轉以編輯器定位為主捲動，避免捲動打架）。回傳面板元素或 null。 */
+function railOpenPreviewPanel(item, opts = {}) {
   if (!item.previewOpen) togglePreviewPanel(item.id);   // 同一支展開函式；會重繪批次列表
   const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
-  if (panel) panel.scrollIntoView({ block: 'center', behavior: railSmooth() });
+  if (panel && opts.scroll !== false) panel.scrollIntoView({ block: 'center', behavior: railSmooth() });
   return panel;
 }
 
 /** 預覽播放器跳轉：跳到 max(0, t - 1) 並播放。播放器失敗不影響編輯器定位。 */
-function railJumpPreview(item, t) {
+function railJumpPreview(item, t, opts = {}) {
   try {
-    const panel = railOpenPreviewPanel(item);
+    const panel = railOpenPreviewPanel(item, { scroll: opts.scrollPanel !== false });
     const media = panel?.querySelector('.preview-media-el');
     if (!media) return;
     const target = Math.max(0, t - 1);
@@ -5576,12 +5716,11 @@ function railJumpPreview(item, t) {
   } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ }
 }
 
-/** 打勾：只存在右欄顯示層（不寫進字幕檔）；只更新該列樣式與計數，不整欄重渲染。 */
+/** 打勾：只存在顯示層（不寫進字幕檔）；三處同步（右欄列／左欄項／編輯器標記），不整欄重渲染。 */
 function railToggleReviewed(itemId, markIndex, checked) {
   const key = `${itemId}:${markIndex}`;
   if (checked) _rail.reviewed.add(key); else _rail.reviewed.delete(key);
-  const row = railEl('railReviewList')?.querySelector(`[data-rail-row="${key}"]`);
-  if (row) row.classList.toggle('reviewed', checked);
+  syncReviewedUi(itemId, markIndex);
   railUpdateReviewCount();
   railUpdateSegNav();
 }
@@ -5664,11 +5803,12 @@ function railRenderReview() {
       const key = `${item.id}:${origIdx}`;
       const checked = _rail.reviewed.has(key);
       const kindLabel = m.kind === 'seam' ? '接縫' : '可疑';
+      const markText = reviewMarkDisplayText(item, m);
       html += `<div class="rail-review-row${checked ? ' reviewed' : ''}" data-rail-row="${key}">`
         + `<label class="rail-review-check" title="標記為已確認"><input type="checkbox" data-rail-check data-item-id="${item.id}" data-mark-index="${origIdx}"${checked ? ' checked' : ''} aria-label="標記 ${fmtTime(m.startSec).slice(0, 8)} 為已確認"></label>`
-        + `<button type="button" class="rail-review-item" data-rail-jump data-item-id="${item.id}" data-mark-index="${origIdx}">`
+        + `<button type="button" class="rail-review-item" data-rail-jump data-item-id="${item.id}" data-mark-index="${origIdx}" title="${escapeHtml(markText)}">`
         + `<span class="rail-review-time">${fmtTime(m.startSec).slice(0, 8)}</span>`
-        + `<span class="rail-review-main"><span class="rail-review-reason">${escapeHtml(m.reason || '')}</span>${grouped ? `<span class="rail-review-file">${escapeHtml(item.file.name)}</span>` : ''}</span>`
+        + `<span class="rail-review-main"><span class="rail-review-text">${escapeHtml(markText)}</span><span class="rail-review-reason">${escapeHtml(m.reason || '')}</span>${grouped ? `<span class="rail-review-file">${escapeHtml(item.file.name)}</span>` : ''}</span>`
         + `<span class="rail-review-kind">${kindLabel}</span>`
         + `</button></div>`;
     }
@@ -6919,9 +7059,14 @@ function buildPreviewPanel(item) {
   // r10b：待確認清單（點一下跳到該時間播放）
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
   if (marks.length) {
-    const box = document.createElement('div');
+    // 核對連動：左欄清單改 <details>——桌面（≥1024px）預設收合（右欄 sticky 清單為主，
+    // 避免左右兩份重複清單拉長左欄）、手機預設展開（沒有右欄，左欄是唯一清單）。
+    // 使用者手動展開／收合後記在 item 上，重繪不重置他的選擇。
+    const box = document.createElement('details');
     box.className = 'preview-review';
-    const title = document.createElement('div');
+    box.open = item._reviewListOpen ?? !window.matchMedia('(min-width: 1024px)').matches;
+    box.addEventListener('toggle', () => { item._reviewListOpen = box.open; });
+    const title = document.createElement('summary');
     title.className = 'preview-review-title';
     // PR-3 M4：計數只留右欄待確認清單，左欄標題改為不含計數的短句（去重）
     title.textContent = '待確認段落：點一下就能跳過去重聽確認（字幕檔裡不會有任何記號）';
@@ -6929,9 +7074,17 @@ function buildPreviewPanel(item) {
     marks.forEach((m, k) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'preview-review-item'; b.dataset.idx = String(k);
+      // 核對連動 (a)(d)：與右欄同一把鍵，文字三層顯示、打勾狀態渲染時讀 _rail.reviewed
+      b.dataset.reviewKey = `${item.id}:${k}`;
+      if (_rail.reviewed.has(b.dataset.reviewKey)) b.classList.add('reviewed');
+      const markText = reviewMarkDisplayText(item, m);
+      b.title = markText;
       const t = document.createElement('span'); t.className = 'preview-review-time'; t.textContent = fmtTime(m.startSec).slice(0, 8);
-      const r = document.createElement('span'); r.textContent = m.reason;
-      b.append(t, r);
+      const main = document.createElement('span'); main.className = 'preview-review-main';
+      const textEl = document.createElement('span'); textEl.className = 'preview-review-text'; textEl.textContent = markText;
+      const r = document.createElement('span'); r.className = 'preview-review-reason'; r.textContent = m.reason;
+      main.append(textEl, r);
+      b.append(t, main);
       box.appendChild(b);
     });
     panel.appendChild(box);
@@ -6984,11 +7137,9 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
-    b.addEventListener('click', () => {
-      const m = marks[Number(b.dataset.idx)];
-      if (!m) return;
-      try { mediaEl.currentTime = Math.max(0, m.startSec); const pp = mediaEl.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {}
-    });
+    // 核對連動 (b)：左欄與右欄同一條跳轉路徑（預捲 1 秒、目前段、反白、播報；
+    // 單檔捲到編輯器該列、批次捲到預覽面板），不再只跳播放器。
+    b.addEventListener('click', () => railJumpToMark(item.id, Number(b.dataset.idx)));
   });
 
   fsSlider.addEventListener('input', () => {

@@ -168,6 +168,8 @@ test.describe('r10c 可疑字幕併入待確認', () => {
     // PR-3 M4：左欄標題改為不含計數的短句（計數只留右欄）；PR-3 M13：字速原因去數字，不再含「每秒」
     await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
     await expect(panel.locator('.preview-review-title')).toContainText('字幕檔裡不會有任何記號');
+    // 核對連動：桌面左欄清單預設收合（右欄為主清單），先點標題展開再讀項目文字
+    await panel.locator('.preview-review-title').click();
     const items = await panel.locator('.preview-review-item').allInnerTexts();
     const all = items.join('\n');
     expect(all).toContain('只有括號');
