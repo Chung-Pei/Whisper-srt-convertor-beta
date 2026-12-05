@@ -7468,6 +7468,19 @@ async function runVadForPlan(samples, sampleRate = SR) {
  *  大檔（IndexedDB）路徑使用 decodeAudio 存檔前就算好的 speechSegs（r10b c2；原本大檔完全沒跑 VAD）。 */
 const VAD_PACK_MAX_GAP_SEC = 2;   // 覆核 r1 M4：VAD 打包只合併停頓 ≤2 秒的相鄰語音段
 const _planSegsCache = new WeakMap();   // 大檔存 IndexedDB 失敗、降級記憶體模式時，帶下來的 VAD 結果
+/**
+ * PR-4 Stretch S2：辨識進度的工作量比例（純函式）。
+ * 分子＝第 i 窗之前所有視窗的工作秒數（前綴和），分母＝全部視窗工作秒數。
+ * 分子分母同一口徑（VAD 打包後實際要辨識的語音秒數，含重疊窗）；
+ * 斷點續跑時 i 從 skipCount 起算，已跳過的工作量自動計入，進度不倒退。
+ */
+function workProgress(windows, i) {
+  const total = (windows || []).reduce((a, w) => a + Math.max(0, w.endSec - w.startSec), 0);
+  if (!(total > 0)) return { doneWorkSec: 0, totalWorkSec: 0, ratio: 1 };
+  const done = windows.slice(0, Math.max(0, i)).reduce((a, w) => a + Math.max(0, w.endSec - w.startSec), 0);
+  return { doneWorkSec: done, totalWorkSec: total, ratio: Math.min(1, done / total) };
+}
+
 async function prepareChunkPlan(audioOrDesc, sampleRate = SR, chunkSec = 30, strideSec = 5) {
   const isMem = audioOrDesc instanceof Float32Array;
   const totalSamples = isMem ? audioOrDesc.length : audioOrDesc.totalSamples;
@@ -8371,10 +8384,11 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       // 跳過已完成段落
       if (skipCount > 0) { skipCount--; continue; }
 
-      const processedSec = seg.startSec;
-      const pct = 60 + Math.min((processedSec / totalAudSec) * 35, 35);
-      // PR-3 M12：寫明單位（秒／秒音訊）＋第幾窗，畫面只留一個 %（右側 #progAreaPct 與 sticky 列）
-      setProgress(pct, `辨識中 · 已處理 ${seg.startSec.toFixed(0)} 秒／共 ${totalAudSec.toFixed(0)} 秒音訊 · 第 ${i + 1}／${windows.length} 窗`);
+      // PR-4 Stretch S2：分子分母改同一口徑——實際要辨識的語音工作秒數
+      // （VAD 靜音段不計入，進度不再被長靜音拖住；斷點續跑不倒退）
+      const wp = workProgress(windows, i);
+      const pct = 60 + wp.ratio * 35;
+      setProgress(pct, `辨識中 · 已處理 ${wp.doneWorkSec.toFixed(0)} 秒／共 ${wp.totalWorkSec.toFixed(0)} 秒要辨識的語音 · 第 ${i + 1}／${windows.length} 窗`);
       const remainWork = windows.slice(i).reduce((a, w) => a + (w.endSec - w.startSec), 0);
       updateEta(estimateRemaining(segTimes, remainWork));
 
