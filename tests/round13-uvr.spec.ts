@@ -46,15 +46,17 @@ function makeWav(seconds: number, rate = 44100): Buffer {
   return Buffer.concat([h, data]);
 }
 
-type OrtMode = 'half' | 'zeros' | 'nan' | 'fail' | 'slow' | 'badshape';
+type OrtMode = 'half' | 'zeros' | 'nan' | 'fail' | 'slow' | 'badshape' | 'hang';
 const fakeOrt = (mode: OrtMode) => `
 self.ort = { env: { wasm: {} },
   Tensor: class { constructor(t, d, dims) { this.type = t; this.data = d; this.dims = dims; } dispose() {} },
   InferenceSession: { create: async (model, opts) => {
     ${mode === 'fail' ? "throw new Error('fake create failed');" : ''}
     self.__session = { bytes: model.byteLength, opts };
+    ${mode === 'hang' ? 'let __runs = 0;   // 每個 session 獨立計數：WebGPU parity 的 WASM session 不可佔掉主 session 的第 2 塊' : ''}
     return { inputNames: ['input'], outputNames: ['output'], run: async (feeds) => {
       ${mode === 'slow' ? 'await new Promise((r) => setTimeout(r, 500));' : ''}
+      ${mode === 'hang' ? 'if (++__runs >= 2) await new Promise(() => {});' : ''}
       const t = feeds.input, out = new Float32Array(t.data.length);
       ${mode === 'zeros' ? '' : mode === 'nan' ? 'out.fill(NaN);' : 'for (let i = 0; i < out.length; i++) out[i] = t.data[i] * 0.5;'}
       return { output: new self.ort.Tensor('float32', out, ${mode === 'badshape' ? '[1, 2, 100, 100]' : 't.dims.slice()'}) };
@@ -350,27 +352,31 @@ test.describe('r6 UVR：真實 Worker＋假 ORT', () => {
     expect(hits.model).toBe(2);
   });
 
-  test('U-10 取消：辨識中按取消 → 立即 reject CANCELLED、Worker 被終止、不回傳結果', async ({ browser }) => {
+  test('U-10 取消：第 2 塊推論掛住時按取消 → 仍 reject CANCELLED、Worker 被終止、進度不再前進', async ({ browser }) => {
     const ctx = await newCtx(browser); const page = await ctx.newPage();
-    await setup(page, 'slow');
+    await setup(page, 'hang');
     await exposeInternals(page, NAMES, 'new');
     await page.goto(BASE_URL); await page.waitForFunction(() => !!(window as any).__t);
     const r = await page.evaluate(async (b64) => {
       const T = (window as any).__t; T.evalIn((window as any).__USE_FAKE);
       const file = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'clip.wav', { type: 'audio/wav' });
-      // 第 1 個分塊完成（進度出現）後才取消
+      // 第 1 個分塊完成（進度出現 1/3）後才取消；此時第 2 塊的假推論已掛住、永不回傳。
+      // 確定性語意驗證：取消能 settle 本身就證明它不等 Worker／分塊做完，不再量牆鐘毫秒
+      // （舊版 cancelMs < 1000 在共享 CPU 上量到的是環境抖動，見 flake 評估）。
       const lbl = document.getElementById('progLabel')!;
       const started = new Promise<void>((res) => new MutationObserver(() => { if ((lbl.textContent || '').includes('1/')) res(); }).observe(lbl, { childList: true, characterData: true, subtree: true }));
       const run = T.runVocalSeparation(file).then(() => 'resolved', (e: any) => e.message);
       await started;
-      const t0 = performance.now();
       document.getElementById('cancelBtn')!.click();
-      const msg = await run;
-      return { msg, cancelMs: performance.now() - t0, terminated: (window as any).__workers.every((w: any) => w.__terminated) };
-    }, b64(14));          // 14 秒 → 3 個分塊；每塊假模型 500 ms
+      // 保險絲：真回歸（取消改等 Worker）時 15 秒後判失敗，不掛滿 test 逾時
+      const msg = await Promise.race([run, new Promise<string>((res) => setTimeout(() => res('NOT_SETTLED'), 15_000))]);
+      await new Promise((res) => setTimeout(res, 300));   // 觀察窗：確認進度沒有再往前跳
+      return { msg, label: lbl.textContent || '', terminated: (window as any).__workers.every((w: any) => w.__terminated) };
+    }, b64(14));          // 14 秒 → 3 個分塊；第 1 塊正常完成，第 2 塊起假推論掛住
     expect(r.msg).toBe('CANCELLED');
-    expect(r.cancelMs).toBeLessThan(1000);
     expect(r.terminated).toBe(true);
+    expect(r.label).toMatch(/1\/3/);
+    expect(r.label).not.toMatch(/[23]\/3/);
   });
 
   test('U-11 進度回報：每個分塊一次，標籤含 done/total 與預估剩餘時間', async ({ browser }) => {

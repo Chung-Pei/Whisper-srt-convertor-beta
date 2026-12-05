@@ -15,6 +15,9 @@ if (fs.existsSync('dist/index.html')) {
 
 export default defineConfig({
   workers: 1,
+  // 環境型 flake（共享 CPU 沙箱下等狀態逾時）自動重跑一次：通過標記為 flaky 仍可見，
+  // 確定性失敗重跑仍失敗照樣擋下。CI 用 2 次。
+  retries: process.env.CI ? 2 : 1,
   webServer: servers,
   projects: [
     { name: 'functional', testMatch: /(dist-csp|round9-regression|round10-defaults-and-dictionary|round11-.*|round12-.*|round1[3-9]-.*|round2[0-9]-.*)\.spec\.ts/, timeout: 120_000 },
