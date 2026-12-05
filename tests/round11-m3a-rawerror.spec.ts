@@ -6,21 +6,23 @@ import { newCtx, ensureMedia, ROOT_HTML, BASE_URL, installScriptedWorker, buildS
 
 async function runWithRule(browser: any, rule: Rule) {
   const ctx = await newCtx(browser);
-  const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
-  const page = await ctx.newPage();
-  await installScriptedWorker(page, { segments: segs, rules: [rule] });
-  await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 }));
-  await page.route('**/index.html', async (r) => {
-    const fs = await import('fs');
-    r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(ROOT_HTML, 'utf8') });
-  });
-  await page.goto(BASE_URL);
-  await setToggles(page, [], ['tog_vad', 'tog_diarization']);
-  const [media] = ensureMedia(['mono16k-60s.wav']);
-  await page.locator('#fileInput').setInputFiles(media);
-  await page.locator('#startBtn').click();
-  await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 90_000 });
-  return page.evaluate(() => document.getElementById('logBox')!.textContent || '');
+  try {
+    const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
+    const page = await ctx.newPage();
+    await installScriptedWorker(page, { segments: segs, rules: [rule] });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 }));
+    await page.route('**/index.html', async (r) => {
+      const fs = await import('fs');
+      r.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(ROOT_HTML, 'utf8') });
+    });
+    await page.goto(BASE_URL);
+    await setToggles(page, [], ['tog_vad', 'tog_diarization']);
+    const [media] = ensureMedia(['mono16k-60s.wav']);
+    await page.locator('#fileInput').setInputFiles(media);
+    await page.locator('#startBtn').click();
+    await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 90_000 });
+    return await page.evaluate(() => document.getElementById('logBox')!.textContent || '');
+  } finally { await ctx.close(); }
 }
 
 test.describe('T-M3a：原始錯誤文字進日誌', () => {
