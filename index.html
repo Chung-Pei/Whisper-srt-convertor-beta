@@ -1064,6 +1064,7 @@
   body[data-stage="review"]:not(.stage-settings-open) #ramWarn,
   body[data-stage="review"]:not(.stage-settings-open) #selfTestPrompt,
   body[data-stage="review"]:not(.stage-settings-open) #selfTestResult,
+  body[data-stage="review"] #resumeBanner,
   body[data-stage="review"] .files-title,
   body[data-stage="review"] #dropZone { display: none !important; }
   body[data-stage="running"] .files-title,
@@ -1788,7 +1789,7 @@
   }
 </style>
 </head>
-<body>
+<body data-stage="prep">
 
 <div class="file-protocol-overlay" id="fileProtocolOverlay" style="display:none;">
   <div class="file-protocol-card">
@@ -2382,7 +2383,7 @@
     <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
-  <!-- ── PR-2：右欄核對工作檯（M1 雙欄骨架／M2 六格固定骨架）──────────────
+  <!-- ── PR-2：右欄核對工作檯（M1 雙欄骨架／M2 六格固定骨架） ── -->
   <aside id="rightRail" class="right-rail" aria-label="核對與狀態">
     <section class="rail-cell" id="railStatusCell" aria-labelledby="railStatusTitle">
       <h2 id="railStatusTitle">本檔狀態</h2>
