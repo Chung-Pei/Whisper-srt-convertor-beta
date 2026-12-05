@@ -1779,28 +1779,197 @@
     <button class="theme-toggle-btn" id="themeToggleBtn">🌙 深色模式</button>
   </div>
 
+  <!-- ── 斷點續傳 Banner ── -->
+  <div class="resume-banner" id="resumeBanner">
+    <div class="resume-banner-text">
+      <strong>⚡ 偵測到未完成的辨識任務</strong><br>
+      <span id="resumeInfo" style="font-size:0.75rem;opacity:0.85;"></span>
+    </div>
+    <div class="resume-banner-actions">
+      <button class="btn-resume" id="btnResume">恢復任務</button>
+      <button class="btn-resume-dismiss" id="btnResumeDismiss">捨棄</button>
+    </div>
+  </div>
+
+  <div class="section-title files-title stage-hide-review">檔案與資料夾</div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="audio/*,video/*,.mp4,.mp3,.wav,.m4a,.webm,.ogg,.flac" multiple>
+    <div class="drop-icon">🎵</div>
+    <div class="drop-title">拖放媒體檔案或點擊選取（支援多選）</div>
+    <div class="drop-hint">支援 MP4 / MP3 / WAV / M4A / FLAC / WEBM</div>
+  </div>
+
+  <div class="batch-queue" id="batchQueue">
+    <div class="batch-queue-header">
+      <span class="batch-queue-title">📋 批次佇列</span>
+      <span class="batch-count" id="batchCount">0 個檔案</span>
+      <button type="button" class="btn-sm" id="btnAddFiles">＋ 加檔案</button>
+    </div>
+    <div id="batchList"></div>
+  </div>
+
+  <div class="result-card" id="resultCard">
+    <div class="result-header">
+      <span class="result-title">字幕產生完成</span>
+      <span class="result-ok">✓ 成功</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="stat-val" id="statSegs">—</div><div class="stat-lbl">字幕段落</div></div>
+      <div class="stat"><div class="stat-val" id="statDur">—</div><div class="stat-lbl">總時長</div></div>
+      <div class="stat"><div class="stat-val" id="statModel">—</div><div class="stat-lbl">模型</div></div>
+    </div>
+    <details class="perf-details" id="perfDetails" style="display:none;">
+      <summary>⏱ 效能資訊（各階段花多少時間）</summary>
+      <pre id="perfText"></pre>
+      <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
+    </details>
+    <div class="preview-box" id="srtPreview" style="display:none;"></div>
+
+    <!-- 字幕編輯器 -->
+    <!-- PR-4 M1：目前段落＋固定工具列（身分行／操作列分組換行） -->
+    <div class="editor-toolbar" id="editorToolbar" style="display:none;">
+      <div class="editor-toolbar-row">
+        <span id="editorSegCount">— 段落</span>
+        <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
+        <label class="editor-end-label">結束
+          <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
+        </label>
+        <span id="editorDirtyNote" class="editor-dirty-note" hidden>● 有未套用的編輯</span>
+        <div class="editor-toolbar-btns">
+          <button type="button" class="editor-btn" id="editorAddRow">＋ 新增段落</button>
+          <button type="button" class="editor-btn" id="editorResetBtn" title="把所有編輯還原回辨識結果（與「復原上一步」不同）">↺ 還原至辨識結果</button>
+        </div>
+      </div>
+      <div class="editor-toolbar-row editor-toolbar-ops">
+        <button type="button" class="editor-btn" id="editorUndoBtn" title="復原上一步結構操作（Alt+Z；文字框內 Ctrl+Z 仍是文字復原）" disabled>↩ 復原上一步</button>
+        <button type="button" class="editor-btn" id="editorRedoBtn" title="重做剛復原的結構操作（Alt+Shift+Z）" disabled>↪ 重做</button>
+        <button type="button" class="editor-btn" id="editorPrevBtn" title="移到上一段（Alt+↑）">‹ 上一段</button>
+        <button type="button" class="editor-btn" id="editorNextBtn" title="移到下一段（Alt+↓）">下一段 ›</button>
+        <button type="button" class="editor-btn" id="editorMergeUpBtn" title="把目前段落合併到上一段（Alt+Shift+↑）">⬆ 往上合併</button>
+        <button type="button" class="editor-btn" id="editorMergeDownBtn" title="把下一段合併進目前段落（Alt+Shift+↓）">⬇ 往下合併</button>
+        <span class="editor-split-wrap">
+          <button type="button" class="editor-btn" id="editorSplitBtn" title="在游標處把目前段落拆成兩段（Alt+S）；游標不在文字中時從中間拆分">✂ 在游標處拆分</button>
+          <button type="button" class="editor-btn" id="editorSplitMenuBtn" title="更多拆分方式" aria-haspopup="menu" aria-expanded="false">▾</button>
+          <span class="editor-split-menu" id="editorSplitMenu" role="menu" hidden>
+            <button type="button" id="editorSplitMidBtn" role="menuitem">從中間拆分（找最近標點）</button>
+            <button type="button" id="editorSplitAtTimeBtn" role="menuitem">指定拆分時間…</button>
+          </span>
+        </span>
+        <label class="editor-threshold-label">過短門檻
+          <select id="editorShortThresholdSel" class="editor-threshold-sel" title="短於此秒數的段落視為過短（列上會標「過短」）">
+            <option value="0.8">0.8 秒</option>
+            <option value="1.0" selected>1.0 秒</option>
+            <option value="1.5">1.5 秒</option>
+            <option value="2.0">2.0 秒</option>
+          </select>
+        </label>
+        <label class="editor-threshold-label">太快門檻
+          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻的段落會標「太快」（只影響編輯器標記，不改變待確認清單、不自動修正）">
+            <option value="7">7 字/秒（兒童）</option>
+            <option value="9">9 字/秒（Netflix 成人）</option>
+            <option value="12" selected>12 字/秒（醫學講課）</option>
+            <option value="15">15 字/秒（寬鬆）</option>
+          </select>
+        </label>
+        <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
+        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
+      </div>
+      <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
+        <div id="editorAutoMergeText"></div>
+        <div class="editor-automerge-btns">
+          <button type="button" class="editor-btn" id="editorAutoMergeExecBtn">執行合併</button>
+          <button type="button" class="editor-btn" id="editorAutoMergeCancelBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorSplitTimePanel" class="editor-automerge-panel" hidden>
+        <label>在 <input type="text" class="editor-end-input" id="editorSplitTimeInput" aria-label="拆分時間"> 處拆分目前段落
+          <span id="editorSplitTimeHint"></span></label>
+        <div class="editor-automerge-btns">
+          <button type="button" class="editor-btn" id="editorSplitTimeExecBtn">執行拆分</button>
+          <button type="button" class="editor-btn" id="editorSplitTimeCancelBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorSearchBar" class="editor-search-bar" hidden>
+        <input type="text" id="editorSearchFind" placeholder="找什麼" aria-label="搜尋文字">
+        <span class="editor-search-count" id="editorSearchCount" aria-live="polite">—</span>
+        <button type="button" class="editor-btn" id="editorSearchPrevBtn">‹ 上一個</button>
+        <button type="button" class="editor-btn" id="editorSearchNextBtn">下一個 ›</button>
+        <input type="text" id="editorSearchReplace" placeholder="取代為（可留空）" aria-label="取代文字">
+        <button type="button" class="editor-btn" id="editorSearchReplaceBtn">取代</button>
+        <button type="button" class="editor-btn" id="editorSearchReplaceAllBtn">全部取代</button>
+        <button type="button" class="editor-btn" id="editorSearchCloseBtn">關閉</button>
+        <div class="editor-search-confirm" id="editorSearchConfirm" hidden>
+          <span id="editorSearchConfirmText"></span>
+          <button type="button" class="editor-btn" id="editorSearchConfirmYesBtn">確定全部取代</button>
+          <button type="button" class="editor-btn" id="editorSearchConfirmNoBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorLive" class="sr-only" aria-live="polite"></div>
+    </div>
+    <div class="editor-list" id="editorList" style="display:none;"></div>
+    <button class="editor-apply-btn" id="editorApplyBtn" style="display:none;">
+      ✎ 套用編輯並重新產生輸出
+    </button>
+    <!-- 第一步骨架：完成區位置（宣告按鈕／焦點卡屬第二步；下載入口維持可用、不擋編輯路徑） -->
+    <div class="completion-zone" id="completionZone">
+      <div class="completion-zone-title">下載與匯出</div>
+    <div class="result-actions">
+      <a class="btn-dl" id="dlBtn" href="#" download>⬇ 下載至預設路徑</a>
+      <button class="btn-save-folder" id="btnSaveToFolder" disabled>📁 儲存至指定資料夾</button>
+    </div>
+    <a id="dlVocalBtn" class="btn-dl" download="vocals.wav"
+       style="display:none;margin-top:0.5rem;width:100%;text-align:center;background:rgba(0,229,160,0.07);border-color:var(--accent);color:var(--accent);">
+      🎤 下載人聲音訊（WAV，16 kHz 單聲道）
+    </a>
+      </div>
+  </div>
+
+  <!-- 第一步骨架：檔案與資料夾群組——模型下載與輸出資料夾精簡列（原輸出面板內的輸出資料夾移至此） -->
+  <div class="model-folder-panel folders-panel">
+    <div class="folder-row">
+      <span class="folder-label">模型下載資料夾</span>
+      <div class="folder-path-display" id="modelFolderPath">未指定（使用瀏覽器 IndexedDB）</div>
+      <button class="btn-sm" id="btnPickModelFolder">選擇</button>
+      <button class="btn-sm danger" id="btnClearModelFolder" style="display:none;">清除</button>
+    </div>
+    <div class="folder-row">
+      <span class="folder-label">輸出資料夾</span>
+      <div class="folder-path-display out-path-display" id="outFolderPath">
+        <span class="out-path-dot" style="opacity:0.4;"></span>
+        未指定（瀏覽器預設下載路徑）
+      </div>
+      <button class="btn-sm" id="btnPickOutFolder">選擇</button>
+      <button class="btn-sm danger" id="btnClearOutFolder" style="display:none;">清除</button>
+    </div>
+    <div class="model-cache-status" id="modelCacheStatus"></div>
+  </div>
+
+  <div class="section-title stage-hide-review">本課詞彙</div>
+
+  <div class="opt-group stage-hide-review prompt-group" style="margin-top:0.75rem;">
+    <label style="display:flex;align-items:center;gap:0.5rem;">
+      初始提示詞 <span class="fuzzy-badge">initial prompt</span>
+      <span style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-weight:400;">選填</span>
+    </label>
+    <textarea id="initialPrompt" rows="2"
+      placeholder="例如：今天講 MHC、T 細胞活化、細胞激素（可留空）"
+      style="width:100%;resize:vertical;min-height:3rem;max-height:8rem;padding:0.55rem 0.75rem;background:var(--panel2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-size:0.78rem;font-family:'IBM Plex Mono',monospace;line-height:1.5;"></textarea>
+    <div id="promptHelp" style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:0.3rem;">
+      寫幾個這堂課會講到的詞，辨識會更準。
+      <details id="promptHelpMore" class="mini-help">
+        <summary aria-label="提示詞的更多說明">？</summary>
+        <div>開啟下方「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
+      </details>
+    </div>
+    <label id="shortPromptRow" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.45rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
+      <input type="checkbox" id="tog_short_prompt" style="width:18px;height:18px;">
+      <span><span id="shortPromptText">沒有顯示卡時用短提示詞：轉得較快，但自動加入的醫學名詞較少</span><span id="shortPromptHint" style="color:var(--text);">（要先填提示詞或開「醫學專有名詞標注」才有作用）</span></span>
+    </label>
+  </div>
+
   <div class="section-title stage-hide-review">語音模型</div>
-  <!-- r10d：一鍵測試這台電腦 -->
-  <div class="selftest-row">
-    <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
-    <span class="selftest-hint" id="selfTestHint" role="status" aria-live="polite"></span>
-  </div>
-  <div class="selftest-prompt" id="selfTestPrompt" data-state="dismissed">
-    第一次使用？先花 30 秒測試這台電腦，會告訴你轉一堂課大約要多久、哪裡可以更快。
-    <div class="selftest-btns">
-      <button class="btn-diag" id="btnSelfTestGo" type="button">開始測試</button>
-      <button class="btn-diag" id="btnSelfTestLater" type="button">以後再說</button>
-    </div>
-  </div>
-  <div class="selftest-result" id="selfTestResult" data-state="hidden" role="status" aria-live="polite">
-    <div class="selftest-title" id="selfTestTitle"></div>
-    <div id="selfTestSummary"></div>
-    <ul id="selfTestCauses"></ul>
-    <div class="selftest-btns">
-      <button class="btn-diag" id="btnCopySelfTest" type="button">📋 複製結果</button>
-      <button class="btn-diag" id="btnSelfTestAgain" type="button">再測一次</button>
-    </div>
-  </div>
+
   <div class="model-strip">
     <button class="model-btn active" data-model="Xenova/whisper-base" data-warn="">base (~145MB)</button>
     <button class="model-btn" data-model="Xenova/whisper-small" data-warn="">small (~460MB)</button>
@@ -1821,49 +1990,46 @@
     <span style="opacity:0.8;">ℹ 本工具已啟用<strong>自動量化</strong>（q8/q4），記憶體不足時自動壓縮模型至約 400–800MB。</span>
   </div>
 
-  <div class="model-folder-panel">
-    <div style="font-size:0.75rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.7rem;">
-      📁 模型快取資料夾 <span style="color:#444;font-size:0.75rem;">— 優先讀取，若找不到再使用 IndexedDB</span>
+  <div class="options-row stage-hide-review">
+    <div class="opt-group">
+      <label>辨識語言</label>
+      <select id="language">
+        <option value="zh">中文（繁/簡）</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+      </select>
+      <!-- r10b b8：移除「自動偵測」——目前使用的 Transformers.js 4.3.0 沒有語言偵測，選它其實會當成英文辨識，中文課會變成英文或亂碼 -->
     </div>
-    <div class="folder-row">
-      <div class="folder-path-display" id="modelFolderPath">未指定（使用瀏覽器 IndexedDB）</div>
-      <button class="btn-sm" id="btnPickModelFolder">選擇資料夾</button>
-      <button class="btn-sm danger" id="btnClearModelFolder" style="display:none;">清除</button>
-    </div>
-    <div class="model-cache-status" id="modelCacheStatus">
-      <span class="info">ℹ 指定資料夾後，模型會優先下載至該資料夾，重新整理後亦可直接讀取，避免 IndexedDB 被清除。</span>
-    </div>
-  </div>
-
-  <!-- ── 斷點續傳 Banner ── -->
-  <div class="resume-banner" id="resumeBanner">
-    <div class="resume-banner-text">
-      <strong>⚡ 偵測到未完成的辨識任務</strong><br>
-      <span id="resumeInfo" style="font-size:0.75rem;opacity:0.85;"></span>
-    </div>
-    <div class="resume-banner-actions">
-      <button class="btn-resume" id="btnResume">恢復任務</button>
-      <button class="btn-resume-dismiss" id="btnResumeDismiss">捨棄</button>
+    <div class="opt-group">
+      <label>任務</label>
+      <select id="task">
+        <option value="transcribe">轉錄（原語言）</option>
+        <option value="translate">翻譯成英文</option>
+      </select>
     </div>
   </div>
 
-  <div class="section-title">媒體檔案</div>
-  <div class="drop-zone" id="dropZone">
-    <input type="file" id="fileInput" accept="audio/*,video/*,.mp4,.mp3,.wav,.m4a,.webm,.ogg,.flac" multiple>
-    <div class="drop-icon">🎵</div>
-    <div class="drop-title">拖放媒體檔案或點擊選取（支援多選）</div>
-    <div class="drop-hint">支援 MP4 / MP3 / WAV / M4A / FLAC / WEBM</div>
-  </div>
+  <div class="section-title stage-hide-review">輸出設定</div>
 
-  <div class="batch-queue" id="batchQueue">
-    <div class="batch-queue-header">
-      <span class="batch-queue-title">📋 批次佇列</span>
-      <span class="batch-count" id="batchCount">0 個檔案</span>
+  <div class="output-panel stage-hide-review">
+    <div class="output-row-2" style="margin-bottom:0.75rem;">
+      <div class="opt-group">
+        <label>輸出檔名（不含副檔名）</label>
+        <input type="text" id="outFilename" placeholder="留空則沿用音訊檔名" />
+      </div>
+      <div class="opt-group">
+        <label>輸出格式</label>
+        <select id="outFormat">
+          <option value="srt">SRT 字幕 (.srt)</option>
+          <option value="vtt">WebVTT (.vtt)</option>
+          <option value="ass">ASS 字幕 (.ass)</option>
+          <option value="txt">純文字 (.txt)</option>
+          <option value="md">Markdown (.md)</option>
+        </select>
+      </div>
     </div>
-    <div id="batchList"></div>
   </div>
-
-  <div class="section-title stage-hide-review">辨識設定</div>
 
   <!-- ── 音訊增強面板 ── -->
   <div class="audio-enhance-panel" id="audioEnhancePanel">
@@ -1915,79 +2081,9 @@
     </div>
   </div>
 
-  <div class="options-row stage-hide-review">
-    <div class="opt-group">
-      <label>辨識語言</label>
-      <select id="language">
-        <option value="zh">中文（繁/簡）</option>
-        <option value="en">English</option>
-        <option value="ja">日本語</option>
-        <option value="ko">한국어</option>
-      </select>
-      <!-- r10b b8：移除「自動偵測」——目前使用的 Transformers.js 4.3.0 沒有語言偵測，選它其實會當成英文辨識，中文課會變成英文或亂碼 -->
-    </div>
-    <div class="opt-group">
-      <label>任務</label>
-      <select id="task">
-        <option value="transcribe">轉錄（原語言）</option>
-        <option value="translate">翻譯成英文</option>
-      </select>
-    </div>
-  </div>
-
-  <div class="opt-group" style="margin-top:0.75rem;">
-    <label style="display:flex;align-items:center;gap:0.5rem;">
-      初始提示詞 <span class="fuzzy-badge">initial prompt</span>
-      <span style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-weight:400;">選填</span>
-    </label>
-    <textarea id="initialPrompt" rows="2"
-      placeholder="例如：今天講 MHC、T 細胞活化、細胞激素（可留空）"
-      style="width:100%;resize:vertical;min-height:3rem;max-height:8rem;padding:0.55rem 0.75rem;background:var(--panel2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-size:0.78rem;font-family:'IBM Plex Mono',monospace;line-height:1.5;"></textarea>
-    <div id="promptHelp" style="font-size:0.75rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:0.3rem;">
-      寫幾個這堂課會講到的詞，辨識會更準。
-      <details id="promptHelpMore" class="mini-help">
-        <summary aria-label="提示詞的更多說明">？</summary>
-        <div>開啟下方「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
-      </details>
-    </div>
-    <label id="shortPromptRow" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.45rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
-      <input type="checkbox" id="tog_short_prompt" style="width:18px;height:18px;">
-      <span><span id="shortPromptText">沒有顯示卡時用短提示詞：轉得較快，但自動加入的醫學名詞較少</span><span id="shortPromptHint" style="color:var(--text);">（要先填提示詞或開「醫學專有名詞標注」才有作用）</span></span>
-    </label>
-  </div>
-
-  <div class="section-title stage-hide-review">輸出設定</div>
-  <div class="output-panel stage-hide-review">
-    <div class="output-row-2" style="margin-bottom:0.75rem;">
-      <div class="opt-group">
-        <label>輸出檔名（不含副檔名）</label>
-        <input type="text" id="outFilename" placeholder="留空則沿用音訊檔名" />
-      </div>
-      <div class="opt-group">
-        <label>輸出格式</label>
-        <select id="outFormat">
-          <option value="srt">SRT 字幕 (.srt)</option>
-          <option value="vtt">WebVTT (.vtt)</option>
-          <option value="ass">ASS 字幕 (.ass)</option>
-          <option value="txt">純文字 (.txt)</option>
-          <option value="md">Markdown (.md)</option>
-        </select>
-      </div>
-    </div>
-    <div class="folder-row" style="margin-bottom:0.5rem;">
-      <div class="folder-path-display out-path-display" id="outFolderPath">
-        <span class="out-path-dot" style="opacity:0.4;"></span>
-        未指定（瀏覽器預設下載路徑）
-      </div>
-    </div>
-    <div style="display:flex;gap:0.6rem;">
-      <button class="btn-sm" id="btnPickOutFolder">📂 選擇輸出資料夾</button>
-      <button class="btn-sm danger" id="btnClearOutFolder" style="display:none;">清除資料夾</button>
-    </div>
-  </div>
-
   <!-- ── 智慧後處理設定面板 ── -->
   <div class="section-title stage-hide-review">智慧後處理</div>
+
   <div class="post-panel" id="postPanel">
     <div class="post-panel-header" id="postPanelHeader">
       <span class="post-panel-title">
@@ -2149,12 +2245,34 @@
     </div>
   </div>
 
+  <!-- r10d：一鍵測試這台電腦 -->
+  <div class="selftest-row">
+    <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
+    <span class="selftest-hint" id="selfTestHint" role="status" aria-live="polite"></span>
+  </div>
+
+  <div class="selftest-prompt" id="selfTestPrompt" data-state="dismissed">
+    第一次使用？先花 30 秒測試這台電腦，會告訴你轉一堂課大約要多久、哪裡可以更快。
+    <div class="selftest-btns">
+      <button class="btn-diag" id="btnSelfTestGo" type="button">開始測試</button>
+      <button class="btn-diag" id="btnSelfTestLater" type="button">以後再說</button>
+    </div>
+  </div>
+
+  <div class="selftest-result" id="selfTestResult" data-state="hidden" role="status" aria-live="polite">
+    <div class="selftest-title" id="selfTestTitle"></div>
+    <div id="selfTestSummary"></div>
+    <ul id="selfTestCauses"></ul>
+    <div class="selftest-btns">
+      <button class="btn-diag" id="btnCopySelfTest" type="button">📋 複製結果</button>
+      <button class="btn-diag" id="btnSelfTestAgain" type="button">再測一次</button>
+    </div>
+  </div>
+
   <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
   <div class="stage-note" id="stageSettingsNote">
     <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
     <span>
-      <button class="btn-diag" id="btnJumpEditor" type="button">前往編輯器 ↓</button>
-      <button class="btn-diag" id="btnJumpReview" type="button">前往待確認清單 ↓</button>
       <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
     </span>
   </div>
@@ -2163,20 +2281,6 @@
     <strong>開始前提醒（不影響辨識，照常進行）</strong>
     <ul id="preflightList"></ul>
     <button class="btn-diag" id="btnPreflightOk" type="button">知道了</button>
-  </div>
-
-  <div class="sticky-action-bar" id="actionBar" role="group" aria-label="辨識操作">
-    <button class="btn-main" id="startBtn" disabled>
-      <div class="spinner" id="spinner"></div>
-      <span id="btnTxt">▶ 開始辨識</span>
-    </button>
-    <button class="btn-pause" id="pauseBtn" type="button">⏸ 暫停</button>
-    <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
-    <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
-    <span class="prog-pct" id="progPct">0%</span>
-    <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
-    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，往上滑查看字幕與核對清單</span>
-    <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
   <div class="batch-summary" id="batchSummary">
@@ -2217,123 +2321,21 @@
     <div class="log-box" id="logBox"></div>
   </div>
 
-  <div class="result-card" id="resultCard">
-    <div class="result-header">
-      <span class="result-title">字幕產生完成</span>
-      <span class="result-ok">✓ 成功</span>
-    </div>
-    <div class="stats">
-      <div class="stat"><div class="stat-val" id="statSegs">—</div><div class="stat-lbl">字幕段落</div></div>
-      <div class="stat"><div class="stat-val" id="statDur">—</div><div class="stat-lbl">總時長</div></div>
-      <div class="stat"><div class="stat-val" id="statModel">—</div><div class="stat-lbl">模型</div></div>
-    </div>
-    <details class="perf-details" id="perfDetails" style="display:none;">
-      <summary>⏱ 效能資訊（各階段花多少時間）</summary>
-      <pre id="perfText"></pre>
-      <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
-    </details>
-    <div class="preview-box" id="srtPreview" style="display:none;"></div>
-
-    <!-- 字幕編輯器 -->
-    <!-- PR-4 M1：目前段落＋固定工具列（身分行／操作列分組換行） -->
-    <div class="editor-toolbar" id="editorToolbar" style="display:none;">
-      <div class="editor-toolbar-row">
-        <span id="editorSegCount">— 段落</span>
-        <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
-        <label class="editor-end-label">結束
-          <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
-        </label>
-        <span id="editorDirtyNote" class="editor-dirty-note" hidden>● 有未套用的編輯</span>
-        <div class="editor-toolbar-btns">
-          <button type="button" class="editor-btn" id="editorAddRow">＋ 新增段落</button>
-          <button type="button" class="editor-btn" id="editorResetBtn" title="把所有編輯還原回辨識結果（與「復原上一步」不同）">↺ 還原至辨識結果</button>
-        </div>
-      </div>
-      <div class="editor-toolbar-row editor-toolbar-ops">
-        <button type="button" class="editor-btn" id="editorUndoBtn" title="復原上一步結構操作（Alt+Z；文字框內 Ctrl+Z 仍是文字復原）" disabled>↩ 復原上一步</button>
-        <button type="button" class="editor-btn" id="editorRedoBtn" title="重做剛復原的結構操作（Alt+Shift+Z）" disabled>↪ 重做</button>
-        <button type="button" class="editor-btn" id="editorPrevBtn" title="移到上一段（Alt+↑）">‹ 上一段</button>
-        <button type="button" class="editor-btn" id="editorNextBtn" title="移到下一段（Alt+↓）">下一段 ›</button>
-        <button type="button" class="editor-btn" id="editorMergeUpBtn" title="把目前段落合併到上一段（Alt+Shift+↑）">⬆ 往上合併</button>
-        <button type="button" class="editor-btn" id="editorMergeDownBtn" title="把下一段合併進目前段落（Alt+Shift+↓）">⬇ 往下合併</button>
-        <span class="editor-split-wrap">
-          <button type="button" class="editor-btn" id="editorSplitBtn" title="在游標處把目前段落拆成兩段（Alt+S）；游標不在文字中時從中間拆分">✂ 在游標處拆分</button>
-          <button type="button" class="editor-btn" id="editorSplitMenuBtn" title="更多拆分方式" aria-haspopup="menu" aria-expanded="false">▾</button>
-          <span class="editor-split-menu" id="editorSplitMenu" role="menu" hidden>
-            <button type="button" id="editorSplitMidBtn" role="menuitem">從中間拆分（找最近標點）</button>
-            <button type="button" id="editorSplitAtTimeBtn" role="menuitem">指定拆分時間…</button>
-          </span>
-        </span>
-        <label class="editor-threshold-label">過短門檻
-          <select id="editorShortThresholdSel" class="editor-threshold-sel" title="短於此秒數的段落視為過短（列上會標「過短」）">
-            <option value="0.8">0.8 秒</option>
-            <option value="1.0" selected>1.0 秒</option>
-            <option value="1.5">1.5 秒</option>
-            <option value="2.0">2.0 秒</option>
-          </select>
-        </label>
-        <label class="editor-threshold-label">太快門檻
-          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻的段落會標「太快」（只影響編輯器標記，不改變待確認清單、不自動修正）">
-            <option value="7">7 字/秒（兒童）</option>
-            <option value="9">9 字/秒（Netflix 成人）</option>
-            <option value="12" selected>12 字/秒（醫學講課）</option>
-            <option value="15">15 字/秒（寬鬆）</option>
-          </select>
-        </label>
-        <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
-        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
-      </div>
-      <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
-        <div id="editorAutoMergeText"></div>
-        <div class="editor-automerge-btns">
-          <button type="button" class="editor-btn" id="editorAutoMergeExecBtn">執行合併</button>
-          <button type="button" class="editor-btn" id="editorAutoMergeCancelBtn">取消</button>
-        </div>
-      </div>
-      <div id="editorSplitTimePanel" class="editor-automerge-panel" hidden>
-        <label>在 <input type="text" class="editor-end-input" id="editorSplitTimeInput" aria-label="拆分時間"> 處拆分目前段落
-          <span id="editorSplitTimeHint"></span></label>
-        <div class="editor-automerge-btns">
-          <button type="button" class="editor-btn" id="editorSplitTimeExecBtn">執行拆分</button>
-          <button type="button" class="editor-btn" id="editorSplitTimeCancelBtn">取消</button>
-        </div>
-      </div>
-      <div id="editorSearchBar" class="editor-search-bar" hidden>
-        <input type="text" id="editorSearchFind" placeholder="找什麼" aria-label="搜尋文字">
-        <span class="editor-search-count" id="editorSearchCount" aria-live="polite">—</span>
-        <button type="button" class="editor-btn" id="editorSearchPrevBtn">‹ 上一個</button>
-        <button type="button" class="editor-btn" id="editorSearchNextBtn">下一個 ›</button>
-        <input type="text" id="editorSearchReplace" placeholder="取代為（可留空）" aria-label="取代文字">
-        <button type="button" class="editor-btn" id="editorSearchReplaceBtn">取代</button>
-        <button type="button" class="editor-btn" id="editorSearchReplaceAllBtn">全部取代</button>
-        <button type="button" class="editor-btn" id="editorSearchCloseBtn">關閉</button>
-        <div class="editor-search-confirm" id="editorSearchConfirm" hidden>
-          <span id="editorSearchConfirmText"></span>
-          <button type="button" class="editor-btn" id="editorSearchConfirmYesBtn">確定全部取代</button>
-          <button type="button" class="editor-btn" id="editorSearchConfirmNoBtn">取消</button>
-        </div>
-      </div>
-      <div id="editorLive" class="sr-only" aria-live="polite"></div>
-    </div>
-    <div class="editor-list" id="editorList" style="display:none;"></div>
-    <button class="editor-apply-btn" id="editorApplyBtn" style="display:none;">
-      ✎ 套用編輯並重新產生輸出
+  <div class="sticky-action-bar" id="actionBar" role="group" aria-label="辨識操作">
+    <button class="btn-main" id="startBtn" disabled>
+      <div class="spinner" id="spinner"></div>
+      <span id="btnTxt">▶ 開始辨識</span>
     </button>
-    <div class="result-actions">
-      <a class="btn-dl" id="dlBtn" href="#" download>⬇ 下載至預設路徑</a>
-      <button class="btn-save-folder" id="btnSaveToFolder" disabled>📁 儲存至指定資料夾</button>
-    </div>
-    <a id="dlVocalBtn" class="btn-dl" download="vocals.wav"
-       style="display:none;margin-top:0.5rem;width:100%;text-align:center;background:rgba(0,229,160,0.07);border-color:var(--accent);color:var(--accent);">
-      🎤 下載人聲音訊（WAV，16 kHz 單聲道）
-    </a>
+    <button class="btn-pause" id="pauseBtn" type="button">⏸ 暫停</button>
+    <div class="pause-note" id="pauseNote" role="status" aria-live="polite"></div>
+    <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
+    <span class="prog-pct" id="progPct">0%</span>
+    <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
+    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，可在上方核對編輯、下方下載</span>
+    <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
   <!-- ── PR-2：右欄核對工作檯（M1 雙欄骨架／M2 六格固定骨架）──────────────
-       放在 .wrap 最後一個子節點；≥1024px 時以 grid 定位到右欄，<1024px 時堆疊在
-       主流程下方。六格順序固定：狀態卡→待確認清單→段落導覽→預覽摘要→設定摘要→
-       匯出；各階段只換中間內容、不換順序。預覽摘要與匯出在沒有資料時隱藏，
-       其餘四格永遠可見（M9 空狀態文案）。 -->
   <aside id="rightRail" class="right-rail" aria-label="核對與狀態">
     <section class="rail-cell" id="railStatusCell" aria-labelledby="railStatusTitle">
       <h2 id="railStatusTitle">本檔狀態</h2>
@@ -2393,6 +2395,7 @@ VAD：開・音訊正規化：關・UVR：關</div>
       <div class="rail-export-btns" id="railExportBtns"></div>
     </section>
   </aside>
+
 </div>
 
 <script type="module">
