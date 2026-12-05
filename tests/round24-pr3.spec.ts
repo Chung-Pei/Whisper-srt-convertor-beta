@@ -254,14 +254,17 @@ test.describe('PR-3 辨識後整理', () => {
     await page.locator('#startBtn').click();
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     const panel = await openPreview(page);
-    // Tier 0 卡存在，指令正確（雙引號包檔名、subtitles 單引號包 ASS、輸出加 _含字幕）
-    await panel.locator('.burnin-details > summary').click(); // 第一步骨架：燒入收合一行，先展開
-    await expect(panel.locator('.burnin-card')).toBeVisible();
-    const cmd = await panel.locator('.burnin-cmd-text').innerText();
+    // 第二步：燒入編輯時不出現；宣告完成後在完成區，指令正確
+    await expect(panel.locator('.burnin-details')).toHaveCount(0);
+    await page.locator('#btnDeclareComplete').click();
+    const burnin = page.locator('#completionBurninList .burnin-row');
+    await expect(burnin).toBeVisible();
+    await expect(page.locator('#completionBurninCondition')).toContainText('桌機 10 分鐘內、手機 2 分鐘內');
+    const cmd = await burnin.locator('.burnin-cmd-text').innerText();
     expect(cmd).toBe(`ffmpeg -i "sample.mp4" -vf "subtitles='sample.ass'" -c:a copy "sample_含字幕.mp4"`);
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
-      panel.locator('.burnin-ass-btn').click(),
+      burnin.locator('.burnin-ass-btn').click(),
     ]);
     expect(dl.suggestedFilename()).toBe('sample.ass');
     const ass = fs.readFileSync((await dl.path())!, 'utf8');
@@ -284,10 +287,10 @@ test.describe('PR-3 辨識後整理', () => {
     await page.locator('#fileInput').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: mp4 });
     await page.locator('#startBtn').click();
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
-    const panel = await openPreview(page);
-    // 6 秒短片：錄製鍵可用
-    await panel.locator('.burnin-details > summary').click(); // 第一步骨架：燒入收合一行，先展開
-    const recBtn = panel.locator('.burnin-record-btn');
+    await openPreview(page);
+    // 第二步：宣告完成後完成區錄製；6 秒短片錄製鍵可用
+    await page.locator('#btnDeclareComplete').click();
+    const recBtn = page.locator('#completionBurninList .burnin-record-btn');
     await expect(recBtn).toBeEnabled();
     const [dl] = await Promise.all([
       page.waitForEvent('download', { timeout: 30_000 }),

@@ -64,6 +64,9 @@ export async function runAndWaitDone(page: Page) {
 }
 
 export async function downloadText(page: Page): Promise<string> {
+  // 第二步：完成區宣告後才帶出下載；已宣告或無宣告列時直接下載
+  const declare = page.locator('#btnDeclareComplete');
+  if (await declare.isVisible().catch(() => false)) await declare.click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#dlBtn').click()]);
   const fs = await import('fs');
   return fs.readFileSync((await dl.path())!, 'utf8');

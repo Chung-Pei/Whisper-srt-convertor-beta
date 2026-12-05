@@ -197,7 +197,7 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		}
 	});
 
-	test('S-03 編輯相鄰 ≤200px；外觀/燒入/左清單收合一行；跳轉不捲整頁', async ({ browser }) => {
+	test('S-03 編輯相鄰 ≤200px；焦點卡同屏；外觀/左清單收合、燒入編輯時不出現；跳轉不捲整頁', async ({ browser }) => {
 		test.setTimeout(60_000);
 		for (const [width, dsf] of [[1440, 1], [1366, 1.25]] as const) {
 			const ctx = await ctxWith(browser, width, 900, dsf);
@@ -210,12 +210,17 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 			});
 			expect(dist, `${width}px@${dsf} 播放器→編輯器距離`).toBeLessThanOrEqual(200);
 			// 三個收合入口預設關、內容隱藏、summary 可見
-			for (const sel of ['.preview-style-details', '.burnin-details', 'details.preview-review']) {
+			for (const sel of ['.preview-style-details', 'details.preview-review']) {
 				await expect(page.locator(sel)).toHaveJSProperty('open', false);
 				await expect(page.locator(`${sel} > summary`)).toBeVisible();
 			}
 			await expect(page.locator('.preview-slider-row').first()).toBeHidden();
-			await expect(page.locator('.burnin-card')).toBeHidden();
+			// 第二步：焦點卡目前一處可見；燒入編輯時不出現（完成區才帶出）
+			await expect(page.locator('.focus-card')).toBeVisible();
+			await expect(page.locator('.focus-card-text')).toContainText('第22段辨識文字內容');
+			await expect(page.locator('.burnin-details')).toHaveCount(0);
+			await expect(page.locator('#completionZone')).toBeHidden();
+			await expect(page.locator('#btnDeclareComplete')).toBeVisible();
 			await expect(page.locator('.preview-review-item').first()).toBeHidden();
 			// 展開外觀後滑桿可用；左清單展開後內捲上限 240px
 			await page.locator('.preview-style-details > summary').click();
@@ -305,6 +310,10 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		for (const sel of ['#dropZone', '.model-folder-panel', '.prompt-group', '.model-strip', '#infoBox', '.options-row', '#postPanel']) {
 			await expect(page.locator(sel), `${sel} 編輯時隱藏`).toBeHidden();
 		}
+		// 第二步：編輯中完成區未帶出，宣告列＋下載捷徑在；宣告後下載出現
+		await expect(page.locator('#completionZone')).toBeHidden();
+		await expect(page.locator('#btnDownloadShortcut')).toBeVisible();
+		await page.locator('#btnDeclareComplete').click();
 		await expect(page.locator('#completionZone #dlBtn')).toBeVisible();
 		const srt = await downloadText(page);
 		expect(srt).toContain('抗體的結構');
