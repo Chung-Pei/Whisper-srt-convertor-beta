@@ -2353,6 +2353,10 @@
     <section class="rail-cell" id="railSegNavCell" aria-labelledby="railSegNavTitle">
       <h2 id="railSegNavTitle">段落導覽</h2>
       <div class="rail-seg-body" id="railSegNavBody">尚未有字幕段落。</div>
+      <div class="rail-review-nav" id="railTooFastNav" hidden>
+        <button type="button" id="railPrevTooFast" disabled>‹ 上一處太快</button>
+        <button type="button" id="railNextTooFast" disabled>下一處太快 ›</button>
+      </div>
     </section>
     <section class="rail-cell" id="railPreviewCell" aria-labelledby="railPreviewTitle" hidden>
       <h2 id="railPreviewTitle">預覽摘要</h2>
@@ -5923,15 +5927,49 @@ function railJumpUnconfirmed(dir) {
 function railUpdateSegNav() {
   const body = railEl('railSegNavBody');
   if (!body) return;
+  const nav = railEl('railTooFastNav');
   if (_rail.editorActive && _editorChunks.length) {
     const total = _editorChunks.length;
     const cur = _rail.currentSegIndex == null ? '—' : String(_rail.currentSegIndex + 1);
-    body.innerHTML = `第 ${cur}／${total} 段<br>已編輯 ${railEditedCount()} 段<br>未確認 ${railUnconfirmedCount()} 處`;
+    // CPS：太快計數（markEditorEdited／改門檻／renderEditor 都經這裡重算）
+    const fastN = editorTooFastIndexes().length;
+    body.innerHTML = `第 ${cur}／${total} 段<br>已編輯 ${railEditedCount()} 段<br>未確認 ${railUnconfirmedCount()} 處<br>太快 ${fastN} 段（門檻 ${_editorCpsThreshold} 字/秒）`;
+    if (nav) nav.hidden = false;
+    for (const id of ['railPrevTooFast', 'railNextTooFast']) {
+      const btn = railEl(id);
+      if (btn) {
+        btn.disabled = fastN === 0;
+        btn.title = fastN === 0 ? '沒有超過太快門檻的段落' : '';
+      }
+    }
   } else if (batchQueue.some((i) => i.status === 'done')) {
+    // 批次沒有編輯器、無法修正，誠實不顯示 CPS 計數與導覽
     body.textContent = '批次模式沒有字幕編輯器。這裡可以逐檔重聽核對；如需改字，請單獨加入該檔案重新辨識（單檔模式才有編輯器）。';
+    if (nav) nav.hidden = true;
   } else {
     body.textContent = '尚未有字幕段落。';
+    if (nav) nav.hidden = true;
   }
+}
+
+/** CPS：跳到上一處／下一處太快（繞回；比照未確認導覽，落點聚焦編輯器該列）。 */
+function railJumpTooFast(dir) {
+  const idxs = editorTooFastIndexes();
+  if (!idxs.length) return false;
+  const cur = _editorCurrentIndex;
+  let target = null;
+  for (let step = 1; step <= _editorChunks.length; step++) {
+    const i = ((cur + dir * step) % _editorChunks.length + _editorChunks.length) % _editorChunks.length;
+    if (idxs.includes(i)) { target = i; break; }
+  }
+  if (target == null) return false;
+  focusEditorSegment(target, null);
+  const live = railEl('railLive');
+  if (live) {
+    const { cps } = editorCps(_editorChunks[target]);
+    live.textContent = `已跳到第 ${target + 1} 段（太快，每秒 ${cps > 99 ? '>99' : cps.toFixed(1)} 字）`;
+  }
+  return true;
 }
 
 /** ④ 預覽摘要（唯讀）：有展開的預覽才顯示，點一下捲動到該預覽面板。 */
@@ -6100,6 +6138,8 @@ function railInit() {
   bindSum('railSumRecog', 'recog');
   railEl('railPrevUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(-1));
   railEl('railNextUnconfirmed')?.addEventListener('click', () => railJumpUnconfirmed(1));
+  railEl('railPrevTooFast')?.addEventListener('click', () => railJumpTooFast(-1));
+  railEl('railNextTooFast')?.addEventListener('click', () => railJumpTooFast(1));
   const previewLine = railEl('railPreviewLine');
   if (previewLine) previewLine.addEventListener('click', () => {
     const item = railActivePreviewItem();
