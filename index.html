@@ -665,6 +665,20 @@
     border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
   }
   .editor-short-label[hidden] { display: none; }
+  /* 核對連動 (c)：待確認常駐標記——未確認琥珀底色＋左邊框＋「待確認」標籤（不只靠顏色）；
+     打勾後底色消失、保留「✓ 已確認」淡標籤（不完全消失，免得懷疑漏處理）。
+     與目前段高亮疊加：左框保留 accent、底色以琥珀為準。 */
+  .editor-row--mark-unconfirmed, .editor-row--mark-unconfirmed:hover { background: rgba(250, 204, 21, 0.14); box-shadow: inset 3px 0 0 rgba(250, 204, 21, 0.85); }
+  .editor-row--mark-unconfirmed.editor-row--current { background: rgba(250, 204, 21, 0.14); box-shadow: inset 3px 0 0 var(--accent); }
+  .editor-mark-label {
+    color: var(--editor-warn); border: 1px solid rgba(250, 204, 21, 0.45);
+    border-radius: 4px; padding: 0 0.25rem; font-size: 0.75rem; white-space: nowrap;
+  }
+  .editor-mark-label[hidden] { display: none; }
+  .editor-mark-label--confirmed {
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
+    border-color: var(--border2);
+  }
 
   .editor-text {
     padding: 0.45rem 0.65rem;
@@ -4437,7 +4451,11 @@ function buildEditorRow(chunk, idx) {
   shortLabel.className = 'editor-short-label';
   shortLabel.textContent = '過短';
   shortLabel.hidden = true;
-  metaSub.append(metaText, shortLabel);
+  // 核對連動 (c)：待確認常駐標籤（狀態由 updateEditorRowMeta 依時間重疊判定填入）
+  const markLabel = document.createElement('span');
+  markLabel.className = 'editor-mark-label';
+  markLabel.hidden = true;
+  metaSub.append(metaText, shortLabel, markLabel);
   meta.append(tsEl, metaSub);
   row.appendChild(meta);
   row.appendChild(textEl);
@@ -4461,6 +4479,16 @@ function updateEditorRowMeta(row, idx) {
   const shortLabel = row.querySelector('.editor-short-label');
   if (chunk && metaText) metaText.textContent = `#${idx + 1}・${editorChunkDuration(chunk).toFixed(1)} 秒`;
   if (chunk && shortLabel) shortLabel.hidden = !(editorChunkDuration(chunk) < _editorShortThreshold);
+  // 核對連動 (c)：待確認常駐標記（判定放這裡，建列／renumber／refresh／打勾同步都經過）
+  const markState = chunk && typeof editorMarkStateForChunk === 'function' ? editorMarkStateForChunk(chunk) : null;
+  row.classList.toggle('editor-row--mark-unconfirmed', markState === 'unconfirmed');
+  row.classList.toggle('editor-row--mark-confirmed', markState === 'confirmed');
+  const markLabel = row.querySelector('.editor-mark-label');
+  if (markLabel) {
+    markLabel.hidden = !markState;
+    markLabel.textContent = markState === 'unconfirmed' ? '待確認' : '✓ 已確認';
+    markLabel.classList.toggle('editor-mark-label--confirmed', markState === 'confirmed');
+  }
   row.classList.toggle('editor-row--current', idx === _editorCurrentIndex);
 }
 /** 從 from 起重編列索引（合併／拆分／刪除後；只寫屬性）。 */
@@ -5528,6 +5556,54 @@ function refreshReviewMarkTexts() {
     b.title = text;
   });
 }
+
+/** 核對連動 (c)：某編輯器段落的待確認狀態（時間重疊判定；標記是時間型資料，
+ *  合併／拆分後索引位移不失效）。任一涵蓋標記未打勾 → 'unconfirmed'；
+ *  涵蓋標記全部打勾 → 'confirmed'；無涵蓋標記 → null。 */
+function editorMarkStateForChunk(chunk) {
+  if (!chunk || _editorItemId == null) return null;
+  const item = batchQueue.find((i) => i.id === _editorItemId);
+  const marks = Array.isArray(item?.reviewMarks) ? item.reviewMarks : [];
+  if (!marks.length) return null;
+  const s = chunk.timestamp?.[0];
+  if (s == null) return null;
+  const e = chunk.timestamp[1] != null ? chunk.timestamp[1] : s + 2;
+  let covered = false;
+  for (let k = 0; k < marks.length; k++) {
+    const m = marks[k];
+    if (m.startSec < e && (m.endSec ?? m.startSec) > s) {
+      covered = true;
+      if (!_rail.reviewed.has(`${item.id}:${k}`)) return 'unconfirmed';
+    }
+  }
+  return covered ? 'confirmed' : null;
+}
+
+/** 核對連動 (d)：打勾三處同步的單一入口——右欄列、左欄對應項、編輯器重疊列標記。
+ *  編輯器列經 updateEditorRowMeta 重算（建列／renumber／refresh 也走同一判定，
+ *  重繪後標記還在）；左欄重繪時 buildPreviewPanel 讀 _rail.reviewed 重套樣式。 */
+function syncReviewedUi(itemId, markIndex) {
+  const key = `${itemId}:${markIndex}`;
+  const checked = _rail.reviewed.has(key);
+  const railRow = railEl('railReviewList')?.querySelector(`[data-rail-row="${key}"]`);
+  if (railRow) railRow.classList.toggle('reviewed', checked);
+  document.querySelectorAll(`.preview-review-item[data-review-key="${key}"]`)
+    .forEach((b) => b.classList.toggle('reviewed', checked));
+  if (_rail.editorActive && itemId === _editorItemId) {
+    const item = batchQueue.find((i) => i.id === itemId);
+    const mark = item?.reviewMarks?.[markIndex];
+    const list = document.getElementById('editorList');
+    if (mark && list) {
+      const markEnd = mark.endSec ?? mark.startSec;
+      _editorChunks.forEach((c, idx) => {
+        const s = c.timestamp?.[0];
+        if (s == null) return;
+        const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
+        if (mark.startSec < e && markEnd > s && list.children[idx]) updateEditorRowMeta(list.children[idx], idx);
+      });
+    }
+  }
+}
 /** 已編輯段數：以 _eid 對照 _editorOriginal（PR-4 M0；合併／拆分後索引位移不誤計）。
  *  新增段（無對應 _eid）算已編輯；文字／起訖時間／說話者任一不同算已編輯。 */
 function railEditedCount() {
@@ -5639,12 +5715,11 @@ function railJumpPreview(item, t, opts = {}) {
   } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ }
 }
 
-/** 打勾：只存在右欄顯示層（不寫進字幕檔）；只更新該列樣式與計數，不整欄重渲染。 */
+/** 打勾：只存在顯示層（不寫進字幕檔）；三處同步（右欄列／左欄項／編輯器標記），不整欄重渲染。 */
 function railToggleReviewed(itemId, markIndex, checked) {
   const key = `${itemId}:${markIndex}`;
   if (checked) _rail.reviewed.add(key); else _rail.reviewed.delete(key);
-  const row = railEl('railReviewList')?.querySelector(`[data-rail-row="${key}"]`);
-  if (row) row.classList.toggle('reviewed', checked);
+  syncReviewedUi(itemId, markIndex);
   railUpdateReviewCount();
   railUpdateSegNav();
 }
