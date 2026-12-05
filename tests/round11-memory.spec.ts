@@ -67,8 +67,10 @@ test.describe('M0：Worker 內不再有記憶體偵測', () => {
 
   test('TM-02 Worker 內偽造儲存配額使用率 90%：沒有壓力訊息、模型只載入 1 次（v23.2 會誤報並重載）', async ({ browser }) => {
     const ctx = await newCtx(browser);
-    const r = await runUnderFakeQuota(await ctx.newPage(), 90);
-    expect(r).toEqual({ loads: 1, pressure: 0 });
+    try {
+      const r = await runUnderFakeQuota(await ctx.newPage(), 90);
+      expect(r).toEqual({ loads: 1, pressure: 0 });
+    } finally { await ctx.close(); }
   });
 });
 
@@ -111,70 +113,78 @@ test.describe('M1：解碼品質與後備路徑', () => {
   for (const name of ['st44k-60s.wav', 'mono48k-60s.wav', 'mono16k-60s.wav']) {
     test(`TM-03a 解碼品質（正規化關閉）：${name} → 16 kHz 單聲道；長度差 ≤ 1 樣本、音調振幅誤差 ≤ 0.3 dB、帶外洩漏 ≤ −60 dB`, async ({ browser }) => {
       const page = await openWithHook(await newCtx(browser), M1_NAMES, 'new');
-      const r = await decodeFixture(page, name);
-      expect(r.isF32).toBe(true);
-      expect(Math.abs(r.len - 960000)).toBeLessThanOrEqual(1);
-      expect(r.maxToneErrDb).toBeLessThanOrEqual(0.3);
-      expect(r.maxLeakDb).toBeLessThanOrEqual(-60);
+      try {
+        const r = await decodeFixture(page, name);
+        expect(r.isF32).toBe(true);
+        expect(Math.abs(r.len - 960000)).toBeLessThanOrEqual(1);
+        expect(r.maxToneErrDb).toBeLessThanOrEqual(0.3);
+        expect(r.maxLeakDb).toBeLessThanOrEqual(-60);
+      } finally { await page.context().close(); }
     });
   }
 
   test('TM-03b 就地正規化與 v23.2 逐位元相同（含靜音不動）；且不另配陣列（回傳同一個物件）', async ({ browser }) => {
     const ctx = await newCtx(browser);
-    const mk = () => { let s = 7; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; const a = new Float32Array(100000); for (let i = 0; i < a.length; i++) a[i] = (r() - 0.5) * 0.8; const q = new Float32Array(1000).fill(0.0004); return { a, q }; };
-    const run = async (which: 'old' | 'new') => {
-      const p = await openWithHook(ctx, M1_NAMES, which);
-      try {
-        return await p.evaluate((src) => {
-          const T = (window as any).__t; const { a, q } = (new Function('return ' + src)())();
-          const f = T.applyPeakNormalizationInPlace ?? T.applyPeakNormalization;
-          const b = a.slice(), qq = q.slice(); const rb = f(b), rq = f(qq);
-          return { same: rb === b, sameQ: rq === qq, out: Array.from(rb as Float32Array), outQ: Array.from(rq as Float32Array) };
-        }, mk.toString());
-      } finally { await p.close(); }
-    };
-    const o = await run('old'), n = await run('new');
-    expect(n.out).toEqual(o.out);
-    expect(n.outQ).toEqual(o.outQ);
-    expect(n.same && n.sameQ).toBe(true);          // 新版：就地；舊版回傳新陣列（o.same === false）
-    expect(o.same).toBe(false);
+    try {
+      const mk = () => { let s = 7; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; const a = new Float32Array(100000); for (let i = 0; i < a.length; i++) a[i] = (r() - 0.5) * 0.8; const q = new Float32Array(1000).fill(0.0004); return { a, q }; };
+      const run = async (which: 'old' | 'new') => {
+        const p = await openWithHook(ctx, M1_NAMES, which);
+        try {
+          return await p.evaluate((src) => {
+            const T = (window as any).__t; const { a, q } = (new Function('return ' + src)())();
+            const f = T.applyPeakNormalizationInPlace ?? T.applyPeakNormalization;
+            const b = a.slice(), qq = q.slice(); const rb = f(b), rq = f(qq);
+            return { same: rb === b, sameQ: rq === qq, out: Array.from(rb as Float32Array), outQ: Array.from(rq as Float32Array) };
+          }, mk.toString());
+        } finally { await p.close(); }
+      };
+      const o = await run('old'), n = await run('new');
+      expect(n.out).toEqual(o.out);
+      expect(n.outQ).toEqual(o.outQ);
+      expect(n.same && n.sameQ).toBe(true);          // 新版：就地；舊版回傳新陣列（o.same === false）
+      expect(o.same).toBe(false);
+    } finally { await ctx.close(); }
   });
 
   for (const variant of ['ignore-sampleRate', 'throw-on-option'] as const) {
     test(`TM-04 後備路徑（${variant}）：AudioContext 不支援 16 kHz 選項 → 離線重取樣，仍輸出 16 kHz 單聲道（長度差 ≤ 1、振幅誤差 ≤ 0.5 dB）`, async ({ browser }) => {
       const ctx = await newCtx(browser);
-      const page = await ctx.newPage();
-      await page.addInitScript((v) => {
-        const Real = window.AudioContext;
-        (window as any).AudioContext = class extends Real {
-          constructor(o?: any) { if (o && v === 'throw-on-option') throw new DOMException('unsupported', 'NotSupportedError'); super(); }
-        };
-      }, variant);
-      const { exposeInternals } = await import('./harness');
-      await exposeInternals(page, M1_NAMES, 'new');
-      await page.goto(BASE_URL_);
-      await page.waitForFunction(() => !!(window as any).__t);
-      const r = await decodeFixture(page, 'st44k-60s.wav');
-      expect(r.log).toContain('重取樣：');
-      expect(Math.abs(r.len - 960000)).toBeLessThanOrEqual(1);
-      expect(r.maxToneErrDb).toBeLessThanOrEqual(0.5);
+      try {
+        const page = await ctx.newPage();
+        await page.addInitScript((v) => {
+          const Real = window.AudioContext;
+          (window as any).AudioContext = class extends Real {
+            constructor(o?: any) { if (o && v === 'throw-on-option') throw new DOMException('unsupported', 'NotSupportedError'); super(); }
+          };
+        }, variant);
+        const { exposeInternals } = await import('./harness');
+        await exposeInternals(page, M1_NAMES, 'new');
+        await page.goto(BASE_URL_);
+        await page.waitForFunction(() => !!(window as any).__t);
+        const r = await decodeFixture(page, 'st44k-60s.wav');
+        expect(r.log).toContain('重取樣：');
+        expect(Math.abs(r.len - 960000)).toBeLessThanOrEqual(1);
+        expect(r.maxToneErrDb).toBeLessThanOrEqual(0.5);
+      } finally { await ctx.close(); }
     });
   }
 
   test('TM-04c IDB 儲存失敗（>50 MB 檔）：降級使用記憶體模式、輸出為 Float32Array；日誌沒有「重新解碼」（該分支為死碼，已刪）', async ({ browser }) => {
     ensureMedia(['st44k-10min.wav']);
     const ctx = await newCtx(browser);
-    const page = await ctx.newPage();
-    await page.addInitScript(() => { IDBObjectStore.prototype.put = function () { throw new Error('forced IDB failure'); }; });
-    const { exposeInternals } = await import('./harness');
-    await exposeInternals(page, M1_NAMES, 'new');
-    await page.goto(BASE_URL_);
-    await page.waitForFunction(() => !!(window as any).__t);
-    const r = await decodeFixture(page, 'st44k-10min.wav');
-    expect(r.isF32).toBe(true);
-    expect(r.len).toBe(9600000);
-    expect(r.log).toContain('IndexedDB 儲存失敗');
-    expect(r.log).not.toContain('重新解碼');
+    try {
+      const page = await ctx.newPage();
+      await page.addInitScript(() => { IDBObjectStore.prototype.put = function () { throw new Error('forced IDB failure'); }; });
+      const { exposeInternals } = await import('./harness');
+      await exposeInternals(page, M1_NAMES, 'new');
+      await page.goto(BASE_URL_);
+      await page.waitForFunction(() => !!(window as any).__t);
+      const r = await decodeFixture(page, 'st44k-10min.wav');
+      expect(r.isF32).toBe(true);
+      expect(r.len).toBe(9600000);
+      expect(r.log).toContain('IndexedDB 儲存失敗');
+      expect(r.log).not.toContain('重新解碼');
+    } finally { await ctx.close(); }
   });
 });
 
@@ -191,35 +201,39 @@ const UA = {
 test.describe('M2：記憶體分級', () => {
   test('TM-06 detectMemoryTier 表驅動（iPhone／iPad／deviceMemory 各值／桌面 Safari／Firefox）', async ({ browser }) => {
     const page = await openWithHook(await newCtx(browser), M2_NAMES, 'new');
-    const rows: [string, any, string, string][] = [
-      ['iPhone', { userAgent: UA.iphone, platform: 'iPhone', maxTouchPoints: 5 }, 'low', 'ios'],
-      ['iPadOS（偽裝成 Mac）', { userAgent: UA.ipad, platform: 'MacIntel', maxTouchPoints: 5 }, 'low', 'ios'],
-      ['桌面 Safari（Mac，無觸控）', { userAgent: UA.desktopSafari, platform: 'MacIntel', maxTouchPoints: 0 }, 'standard', 'default'],
-      ['Firefox（無 deviceMemory）', { userAgent: UA.firefox, platform: 'Win32', maxTouchPoints: 0 }, 'standard', 'default'],
-      ['Chrome deviceMemory 0.5', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 0.5 }, 'low', 'deviceMemory'],
-      ['Chrome deviceMemory 2', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 2 }, 'low', 'deviceMemory'],
-      ['Chrome deviceMemory 4', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 4 }, 'low', 'deviceMemory'],
-      ['Chrome deviceMemory 8', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 8 }, 'standard', 'deviceMemory'],
-    ];
-    const got = await page.evaluate((rows) => rows.map(([, nav]: any) => (window as any).__t.detectMemoryTier(nav)), rows);
-    rows.forEach(([name, , tier, source], i) => expect(got[i], name).toEqual({ tier, source }));
+    try {
+      const rows: [string, any, string, string][] = [
+        ['iPhone', { userAgent: UA.iphone, platform: 'iPhone', maxTouchPoints: 5 }, 'low', 'ios'],
+        ['iPadOS（偽裝成 Mac）', { userAgent: UA.ipad, platform: 'MacIntel', maxTouchPoints: 5 }, 'low', 'ios'],
+        ['桌面 Safari（Mac，無觸控）', { userAgent: UA.desktopSafari, platform: 'MacIntel', maxTouchPoints: 0 }, 'standard', 'default'],
+        ['Firefox（無 deviceMemory）', { userAgent: UA.firefox, platform: 'Win32', maxTouchPoints: 0 }, 'standard', 'default'],
+        ['Chrome deviceMemory 0.5', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 0.5 }, 'low', 'deviceMemory'],
+        ['Chrome deviceMemory 2', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 2 }, 'low', 'deviceMemory'],
+        ['Chrome deviceMemory 4', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 4 }, 'low', 'deviceMemory'],
+        ['Chrome deviceMemory 8', { userAgent: UA.chrome, platform: 'Win32', deviceMemory: 8 }, 'standard', 'deviceMemory'],
+      ];
+      const got = await page.evaluate((rows) => rows.map(([, nav]: any) => (window as any).__t.detectMemoryTier(nav)), rows);
+      rows.forEach(([name, , tier, source], i) => expect(got[i], name).toEqual({ tier, source }));
+    } finally { await page.context().close(); }
   });
 
   test('TM-07 dtype 預期表：可用記憶體＝分級預算（low 1024／無 performance.memory 的 standard 預算；spec 原為 2048，v24 補修降為 1536，dtype 表不變）；Chromium standard 與 v23.2 相同', async ({ browser }) => {
     const page = await openWithHook(await newCtx(browser), M2_NAMES, 'new');
-    const models = ['Xenova/whisper-base', 'Xenova/whisper-small', 'Xenova/whisper-medium', 'onnx-community/whisper-large-v3-turbo', 'unknown/model'];
-    const run = (env: { ua: string; platform: string; touch: number; dm?: number; mem?: { lim: number; used: number } | null }) =>
-      page.evaluate(({ env, models }) => {
-        const def = (o: any, k: string, v: any) => Object.defineProperty(o, k, { configurable: true, get: () => v });
-        def(navigator, 'userAgent', env.ua); def(navigator, 'platform', env.platform); def(navigator, 'maxTouchPoints', env.touch); def(navigator, 'deviceMemory', env.dm);
-        def(performance, 'memory', env.mem ? { jsHeapSizeLimit: env.mem.lim * 1048576, usedJSHeapSize: env.mem.used * 1048576, totalJSHeapSize: 0 } : undefined);
-        return models.map((m: string) => (window as any).__t._dtypeFallback(m));
-      }, { env, models });
-    // 欄位：base(145) small(460) medium(1500) large(1600) unknown(500)
-    expect(await run({ ua: UA.chrome, platform: 'Win32', touch: 0, dm: 4, mem: { lim: 4096, used: 100 } })).toEqual(['fp32', 'q4', 'q4', 'q4', 'q4']);   // low（可用 3996 → 上限 1024）
-    expect(await run({ ua: UA.chrome, platform: 'Win32', touch: 0, dm: 8, mem: { lim: 4096, used: 1096 } })).toEqual(['fp32', 'fp32', 'q4', 'q4', 'fp32']);   // standard Chromium：可用 3000，與 v23.2 公式輸出相同
-    expect(await run({ ua: UA.firefox, platform: 'Win32', touch: 0, dm: undefined, mem: null })).toEqual(['fp32', 'q8', 'q4', 'q4', 'q8']);                    // 無 performance.memory：standard 預算（1536；spec 原為 2048，dtype 表相同）
-    expect(await run({ ua: UA.iphone, platform: 'iPhone', touch: 5, dm: undefined, mem: null })).toEqual(['fp32', 'q4', 'q4', 'q4', 'q4']);                   // iOS：low 預算 1024
+    try {
+      const models = ['Xenova/whisper-base', 'Xenova/whisper-small', 'Xenova/whisper-medium', 'onnx-community/whisper-large-v3-turbo', 'unknown/model'];
+      const run = (env: { ua: string; platform: string; touch: number; dm?: number; mem?: { lim: number; used: number } | null }) =>
+        page.evaluate(({ env, models }) => {
+          const def = (o: any, k: string, v: any) => Object.defineProperty(o, k, { configurable: true, get: () => v });
+          def(navigator, 'userAgent', env.ua); def(navigator, 'platform', env.platform); def(navigator, 'maxTouchPoints', env.touch); def(navigator, 'deviceMemory', env.dm);
+          def(performance, 'memory', env.mem ? { jsHeapSizeLimit: env.mem.lim * 1048576, usedJSHeapSize: env.mem.used * 1048576, totalJSHeapSize: 0 } : undefined);
+          return models.map((m: string) => (window as any).__t._dtypeFallback(m));
+        }, { env, models });
+      // 欄位：base(145) small(460) medium(1500) large(1600) unknown(500)
+      expect(await run({ ua: UA.chrome, platform: 'Win32', touch: 0, dm: 4, mem: { lim: 4096, used: 100 } })).toEqual(['fp32', 'q4', 'q4', 'q4', 'q4']);   // low（可用 3996 → 上限 1024）
+      expect(await run({ ua: UA.chrome, platform: 'Win32', touch: 0, dm: 8, mem: { lim: 4096, used: 1096 } })).toEqual(['fp32', 'fp32', 'q4', 'q4', 'fp32']);   // standard Chromium：可用 3000，與 v23.2 公式輸出相同
+      expect(await run({ ua: UA.firefox, platform: 'Win32', touch: 0, dm: undefined, mem: null })).toEqual(['fp32', 'q8', 'q4', 'q4', 'q8']);                    // 無 performance.memory：standard 預算（1536；spec 原為 2048，dtype 表相同）
+      expect(await run({ ua: UA.iphone, platform: 'iPhone', touch: 5, dm: undefined, mem: null })).toEqual(['fp32', 'q4', 'q4', 'q4', 'q4']);                   // iOS：low 預算 1024
+    } finally { await page.context().close(); }
   });
 
   for (const [label, env, expectVisible] of [
@@ -228,22 +242,24 @@ test.describe('M2：記憶體分級', () => {
   ] as const) {
     test(`TM-08 警告框（${label}）`, async ({ browser }) => {
       const ctx = await newCtx(browser); const page = await ctx.newPage();
-      await page.addInitScript((env) => {
-        const def = (o: any, k: string, v: any) => Object.defineProperty(o, k, { configurable: true, get: () => v });
-        def(navigator, 'userAgent', env.ua); def(navigator, 'platform', env.platform); def(navigator, 'maxTouchPoints', env.touch); def(navigator, 'deviceMemory', env.dm);
-        def(navigator, 'gpu', undefined);
-      }, env);
-      await page.goto(BASE_URL_);
-      const state = async (model: string) => {
-        await page.locator(`.model-btn[data-model="${model}"]`).click();
-        return page.evaluate(() => ({ box: getComputedStyle(document.getElementById('ramWarn')!).display !== 'none', low: getComputedStyle(document.getElementById('ramWarnLow')!).display !== 'none' }));
-      };
-      expect((await state('Xenova/whisper-base')).box).toBe(expectVisible.base);
-      expect((await state('Xenova/whisper-small')).box).toBe(expectVisible.small);
-      const med = await state('Xenova/whisper-medium');
-      expect(med.box).toBe(expectVisible.medium); expect(med.low).toBe(expectVisible.lowText && expectVisible.medium);
-      const big = await state('onnx-community/whisper-large-v3-turbo');
-      expect(big.box).toBe(expectVisible.large); expect(big.low).toBe(expectVisible.lowText);
+      try {
+        await page.addInitScript((env) => {
+          const def = (o: any, k: string, v: any) => Object.defineProperty(o, k, { configurable: true, get: () => v });
+          def(navigator, 'userAgent', env.ua); def(navigator, 'platform', env.platform); def(navigator, 'maxTouchPoints', env.touch); def(navigator, 'deviceMemory', env.dm);
+          def(navigator, 'gpu', undefined);
+        }, env);
+        await page.goto(BASE_URL_);
+        const state = async (model: string) => {
+          await page.locator(`.model-btn[data-model="${model}"]`).click();
+          return page.evaluate(() => ({ box: getComputedStyle(document.getElementById('ramWarn')!).display !== 'none', low: getComputedStyle(document.getElementById('ramWarnLow')!).display !== 'none' }));
+        };
+        expect((await state('Xenova/whisper-base')).box).toBe(expectVisible.base);
+        expect((await state('Xenova/whisper-small')).box).toBe(expectVisible.small);
+        const med = await state('Xenova/whisper-medium');
+        expect(med.box).toBe(expectVisible.medium); expect(med.low).toBe(expectVisible.lowText && expectVisible.medium);
+        const big = await state('onnx-community/whisper-large-v3-turbo');
+        expect(big.box).toBe(expectVisible.large); expect(big.low).toBe(expectVisible.lowText);
+      } finally { await ctx.close(); }
     });
   }
 });
@@ -254,30 +270,32 @@ import { downloadText } from './helpers';
 
 async function runM3(browser: any, opts: { rules?: Rule[]; backend?: 'webgpu'; media?: string; timeoutMs?: number; gpu?: boolean; expectFail?: boolean; which?: 'old' | 'new' }) {
   const ctx = await newCtx(browser);
-  const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
-  const page = await ctx.newPage();
-  await installScriptedWorker(page, { segments: segs, rules: opts.rules, backend: opts.backend });
-  // 固定環境：deviceMemory 8（standard 分級），預設模型 base → 首次載入 fp32，才有「更輕」的空間
-  await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 }));
-  if (opts.gpu) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { configurable: true, get: () => ({}) }));
-  await page.route('**/index.html', async (r) => {
-    const fs = await import('fs');
-    r.fulfill({ contentType: 'text/html; charset=utf-8', body: readPageHtml(opts.which ?? 'new') });
-  });
-  await page.goto(BASE_URL_);
-  await setToggles(page, [], ['tog_vad', 'tog_diarization']);
-  const [media] = ensureMedia([opts.media ?? 'mono16k-60s.wav']);
-  await page.locator('#fileInput').setInputFiles(media);
-  await page.locator('#startBtn').click();
-  if (opts.expectFail) await page.locator('.batch-item.error').waitFor({ timeout: 60_000 });
-  else await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 90_000 });
-  const info = await page.evaluate(() => ({
-    log: document.getElementById('logBox')!.textContent || '',
-    label: document.querySelector('.batch-item .batch-item-status')?.textContent || '',
-    wlog: (window as any).__workerLog as any[],
-  }));
-  const text = opts.expectFail ? '' : await downloadText(page);
-  return { ...info, text, loads: info.wlog.filter((e) => e.type === 'LOAD_MODEL'), runs: info.wlog.filter((e) => e.type === 'RUN_CHUNK'), segs };
+  try {
+    const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
+    const page = await ctx.newPage();
+    await installScriptedWorker(page, { segments: segs, rules: opts.rules, backend: opts.backend });
+    // 固定環境：deviceMemory 8（standard 分級），預設模型 base → 首次載入 fp32，才有「更輕」的空間
+    await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => 8 }));
+    if (opts.gpu) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { configurable: true, get: () => ({}) }));
+    await page.route('**/index.html', async (r) => {
+      const fs = await import('fs');
+      r.fulfill({ contentType: 'text/html; charset=utf-8', body: readPageHtml(opts.which ?? 'new') });
+    });
+    await page.goto(BASE_URL_);
+    await setToggles(page, [], ['tog_vad', 'tog_diarization']);
+    const [media] = ensureMedia([opts.media ?? 'mono16k-60s.wav']);
+    await page.locator('#fileInput').setInputFiles(media);
+    await page.locator('#startBtn').click();
+    if (opts.expectFail) await page.locator('.batch-item.error').waitFor({ timeout: 60_000 });
+    else await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 90_000 });
+    const info = await page.evaluate(() => ({
+      log: document.getElementById('logBox')!.textContent || '',
+      label: document.querySelector('.batch-item .batch-item-status')?.textContent || '',
+      wlog: (window as any).__workerLog as any[],
+    }));
+    const text = opts.expectFail ? '' : await downloadText(page);
+    return { ...info, text, loads: info.wlog.filter((e) => e.type === 'LOAD_MODEL'), runs: info.wlog.filter((e) => e.type === 'RUN_CHUNK'), segs };
+  } finally { await ctx.close(); }
 }
 const seg1Text = (segs: any[]) => segs[1][0].text;
 
@@ -322,24 +340,26 @@ test.describe('M3：錯誤驅動降級', () => {
 
   test('TM-09d 逾時（Worker 不回覆）→ 重建 Worker 並重試成功', async ({ browser }) => {
     const ctx = await newCtx(browser);
-    const r = await (async () => {
-      // 以 evalIn 縮短逾時：需要在頁面載入後、開始辨識前設定；runM3 不支援，故此處手動組裝
-      const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
-      const page = await ctx.newPage();
-      await installScriptedWorker(page, { segments: segs, rules: [{ segIdx: 1, attempt: 0, silent: true }] });
-      await exposeInternals(page, [], 'new');
-      await page.goto(BASE_URL_);
-      await page.waitForFunction(() => !!(window as any).__t);
-      await page.evaluate(() => (window as any).__t.evalIn('CHUNK_TIMEOUT_MS = 500'));
-      await setToggles(page, [], ['tog_vad', 'tog_diarization']);
-      await page.locator('#fileInput').setInputFiles(ensureMedia(['mono16k-60s.wav'])[0]);
-      await page.locator('#startBtn').click();
-      await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
-      return page.evaluate(() => ({ log: document.getElementById('logBox')!.textContent || '', n: (window as any).__nWorkers, wlog: (window as any).__workerLog }));
-    })();
-    expect(r.n).toBe(2);
-    expect(r.log).toContain('推論逾時，重建 Worker');
-    expect(r.wlog.filter((e: any) => e.type === 'LOAD_MODEL').length).toBe(2);
+    try {
+      const r = await (async () => {
+        // 以 evalIn 縮短逾時：需要在頁面載入後、開始辨識前設定；runM3 不支援，故此處手動組裝
+        const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
+        const page = await ctx.newPage();
+        await installScriptedWorker(page, { segments: segs, rules: [{ segIdx: 1, attempt: 0, silent: true }] });
+        await exposeInternals(page, [], 'new');
+        await page.goto(BASE_URL_);
+        await page.waitForFunction(() => !!(window as any).__t);
+        await page.evaluate(() => (window as any).__t.evalIn('CHUNK_TIMEOUT_MS = 500'));
+        await setToggles(page, [], ['tog_vad', 'tog_diarization']);
+        await page.locator('#fileInput').setInputFiles(ensureMedia(['mono16k-60s.wav'])[0]);
+        await page.locator('#startBtn').click();
+        await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
+        return page.evaluate(() => ({ log: document.getElementById('logBox')!.textContent || '', n: (window as any).__nWorkers, wlog: (window as any).__workerLog }));
+      })();
+      expect(r.n).toBe(2);
+      expect(r.log).toContain('推論逾時，重建 Worker');
+      expect(r.wlog.filter((e: any) => e.type === 'LOAD_MODEL').length).toBe(2);
+    } finally { await ctx.close(); }
   });
 
   test('TM-09e Worker 未捕捉例外（error 事件）→ 立即失敗並重試，不必等 300 秒逾時', async ({ browser }) => {
@@ -360,18 +380,20 @@ test.describe('M3：錯誤驅動降級', () => {
 
   test('TM-09h 取消：在等待逾時的重試期間按取消 → 立即停止', async ({ browser }) => {
     const ctx = await newCtx(browser);
-    const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
-    const page = await ctx.newPage();
-    await installScriptedWorker(page, { segments: segs, rules: [{ segIdx: 1, silent: true }] });
-    await page.goto(BASE_URL_);
-    await setToggles(page, [], ['tog_vad', 'tog_diarization']);
-    await page.locator('#fileInput').setInputFiles(ensureMedia(['mono16k-60s.wav'])[0]);
-    await page.locator('#startBtn').click();
-    await page.waitForFunction(() => ((window as any).__workerLog || []).some((e: any) => e.type === 'RUN_CHUNK' && e.segIdx === 1), null, { timeout: 30_000 });
-    const t0 = Date.now();
-    await page.locator('#cancelBtn').click();
-    await page.locator('#logBox', { hasText: '已取消' }).waitFor({ timeout: 10_000 });
-    expect(Date.now() - t0).toBeLessThan(5_000);
+    try {
+      const segs = await buildSegments(ctx, { segments: 3, linesPerSegment: 3, charsPerLine: 12, termRate: 0.2, seed: 3 });
+      const page = await ctx.newPage();
+      await installScriptedWorker(page, { segments: segs, rules: [{ segIdx: 1, silent: true }] });
+      await page.goto(BASE_URL_);
+      await setToggles(page, [], ['tog_vad', 'tog_diarization']);
+      await page.locator('#fileInput').setInputFiles(ensureMedia(['mono16k-60s.wav'])[0]);
+      await page.locator('#startBtn').click();
+      await page.waitForFunction(() => ((window as any).__workerLog || []).some((e: any) => e.type === 'RUN_CHUNK' && e.segIdx === 1), null, { timeout: 30_000 });
+      const t0 = Date.now();
+      await page.locator('#cancelBtn').click();
+      await page.locator('#logBox', { hasText: '已取消' }).waitFor({ timeout: 10_000 });
+      expect(Date.now() - t0).toBeLessThan(5_000);
+    } finally { await ctx.close(); }
   });
 
   test('TM-09i 連續失敗：前 5 段永遠失敗 → 第 4～5 段不再重試，第 5 段後終止並提示改用較小模型', async ({ browser }) => {
