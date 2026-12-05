@@ -711,6 +711,22 @@
 }
 .editor-automerge-panel[hidden] { display: none; }
 .editor-automerge-btns { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .45rem; }
+.editor-search-bar {
+  margin-top: .5rem; padding: .6rem .7rem; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; gap: .45rem; align-items: center;
+  font-size: .82rem; color: var(--text);
+}
+.editor-search-bar[hidden] { display: none; }
+.editor-search-bar input[type="text"] {
+  min-height: 44px; flex: 1 1 140px; min-width: 0;
+  background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: .35rem .55rem;
+  font-size: .85rem;
+}
+.editor-search-count { min-width: 4.5rem; text-align: center; }
+.editor-search-confirm { flex-basis: 100%; line-height: 1.6; }
+.editor-search-confirm[hidden] { display: none; }
 .editor-del {
     padding: 0 0.55rem;
     min-width: 44px;
@@ -2208,6 +2224,7 @@
             <option value="2.0">2.0 秒</option>
           </select>
         </label>
+        <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
         <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
       </div>
       <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
@@ -2215,6 +2232,21 @@
         <div class="editor-automerge-btns">
           <button type="button" class="editor-btn" id="editorAutoMergeExecBtn">執行合併</button>
           <button type="button" class="editor-btn" id="editorAutoMergeCancelBtn">取消</button>
+        </div>
+      </div>
+      <div id="editorSearchBar" class="editor-search-bar" hidden>
+        <input type="text" id="editorSearchFind" placeholder="找什麼" aria-label="搜尋文字">
+        <span class="editor-search-count" id="editorSearchCount" aria-live="polite">—</span>
+        <button type="button" class="editor-btn" id="editorSearchPrevBtn">‹ 上一個</button>
+        <button type="button" class="editor-btn" id="editorSearchNextBtn">下一個 ›</button>
+        <input type="text" id="editorSearchReplace" placeholder="取代為（可留空）" aria-label="取代文字">
+        <button type="button" class="editor-btn" id="editorSearchReplaceBtn">取代</button>
+        <button type="button" class="editor-btn" id="editorSearchReplaceAllBtn">全部取代</button>
+        <button type="button" class="editor-btn" id="editorSearchCloseBtn">關閉</button>
+        <div class="editor-search-confirm" id="editorSearchConfirm" hidden>
+          <span id="editorSearchConfirmText"></span>
+          <button type="button" class="editor-btn" id="editorSearchConfirmYesBtn">確定全部取代</button>
+          <button type="button" class="editor-btn" id="editorSearchConfirmNoBtn">取消</button>
         </div>
       </div>
       <div id="editorLive" class="sr-only" aria-live="polite"></div>
@@ -4275,6 +4307,7 @@ let _editorCurrentIndex = 0; // 目前段落（0 起算）；工具列操作作�
 let _editorDirty = false;
 let _editorUndoStack = []; // PR-4 M2：結構 undo 快照（上限 50 份）
 let _editorAutoMergePreview = null; // PR-4 M5：預覽試算結果
+let _editorSearch = { matches: [], pos: -1 }; // PR-4 Stretch：搜尋命中 {index,start,end}
 let _editorShortThreshold = 1.0; // 過短門檻（秒）；M5 自動合併可選四檔，列上「過短」標籤同步
 let _editorAppliedKey = ''; // 上次套用（或初始）內容的序列化，dirty 判準
 let _editorLastSelection = null; // { index, start, end} 最後游標位置（拆分用，PR-4 M4）
@@ -4884,6 +4917,122 @@ function executeEditorAutoMerge() {
   return true;
 }
 
+/**
+ * PR-4 Stretch 搜尋／取代：只搜文字、不做 regex；命中捲動定位＋反白選取。
+ * 全部取代先頁內確認處數，整批一步 undo。
+ */
+function editorFindMatches(query) {
+  const out = [];
+  if (!query) return out;
+  _editorChunks.forEach((c, index) => {
+    const text = c.text ?? '';
+    let from = 0;
+    for (;;) {
+      const at = text.indexOf(query, from);
+      if (at < 0) break;
+      out.push({ index, start: at, end: at + query.length });
+      from = at + Math.max(1, query.length);
+    }
+  });
+  return out;
+}
+function updateEditorSearchUi() {
+  const findEl = document.getElementById('editorSearchFind');
+  const countEl = document.getElementById('editorSearchCount');
+  const query = findEl ? findEl.value : '';
+  _editorSearch.matches = editorFindMatches(query);
+  if (_editorSearch.pos >= _editorSearch.matches.length) _editorSearch.pos = _editorSearch.matches.length - 1;
+  if (countEl) {
+    countEl.textContent = !query ? '—'
+      : _editorSearch.matches.length === 0 ? '找不到'
+      : `${_editorSearch.pos + 1}／${_editorSearch.matches.length}`;
+  }
+  const has = _editorSearch.matches.length > 0;
+  for (const id of ['editorSearchPrevBtn', 'editorSearchNextBtn', 'editorSearchReplaceBtn', 'editorSearchReplaceAllBtn']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = !has;
+  }
+}
+function gotoEditorMatch(pos) {
+  const matches = _editorSearch.matches;
+  if (!matches.length) return false;
+  _editorSearch.pos = ((pos % matches.length) + matches.length) % matches.length;
+  const m = matches[_editorSearch.pos];
+  focusEditorSegment(m.index, m.start);
+  const ta = document.getElementById('editorList')?.children[m.index]?.querySelector('.editor-text');
+  if (ta) { try { ta.setSelectionRange(m.start, m.end); } catch (_) {} }
+  _editorLastSelection = { index: m.index, start: m.start, end: m.end };
+  updateEditorSearchUi();
+  return true;
+}
+function editorSearchStep(dir) {
+  updateEditorSearchUi();
+  const matches = _editorSearch.matches;
+  if (!matches.length) { announceEditor('找不到符合的文字'); return; }
+  if (_editorSearch.pos < 0) {
+    // 第一次搜尋：從目前段落往後找第一處（往上則往前）
+    let start = matches.findIndex(m => m.index >= _editorCurrentIndex);
+    if (start < 0) start = 0;
+    gotoEditorMatch(dir > 0 ? start : start - 1);
+  } else {
+    gotoEditorMatch(_editorSearch.pos + dir);
+  }
+}
+function editorReplaceCurrent() {
+  const findEl = document.getElementById('editorSearchFind');
+  const repEl = document.getElementById('editorSearchReplace');
+  const query = findEl?.value ?? '';
+  const replacement = repEl?.value ?? '';
+  updateEditorSearchUi();
+  const m = _editorSearch.matches[_editorSearch.pos];
+  if (!query || !m) return false;
+  const chunk = _editorChunks[m.index];
+  if (!chunk || (chunk.text ?? '').slice(m.start, m.end) !== query) { updateEditorSearchUi(); return false; }
+  pushEditorUndo('取代一處文字');
+  chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
+  refreshEditorRow(m.index);
+  markEditorEdited();
+  const keepPos = _editorSearch.pos;
+  updateEditorSearchUi();
+  if (_editorSearch.matches.length) gotoEditorMatch(Math.min(keepPos, _editorSearch.matches.length - 1));
+  announceEditor(`已取代第 ${m.index + 1} 段的一處文字，可按復原上一步`);
+  return true;
+}
+function editorReplaceAll() {
+  const findEl = document.getElementById('editorSearchFind');
+  const repEl = document.getElementById('editorSearchReplace');
+  const query = findEl?.value ?? '';
+  const replacement = repEl?.value ?? '';
+  if (!query) return 0;
+  const matches = editorFindMatches(query);
+  if (!matches.length) { announceEditor('找不到符合的文字'); return 0; }
+  pushEditorUndo(`全部取代（${matches.length} 處）`);
+  // 由後往前取代，避免同段多處位移
+  for (const m of [...matches].reverse()) {
+    const chunk = _editorChunks[m.index];
+    chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
+  }
+  renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
+  markEditorEdited();
+  _editorSearch.pos = -1;
+  updateEditorSearchUi();
+  announceEditor(`已全部取代 ${matches.length} 處，可按復原上一步整批還原`);
+  log(`🔍 已全部取代 ${matches.length} 處文字`, 'info');
+  return matches.length;
+}
+function toggleEditorSearch(open) {
+  const bar = document.getElementById('editorSearchBar');
+  if (!bar) return;
+  const show = open != null ? open : bar.hidden;
+  bar.hidden = !show;
+  if (show) {
+    document.getElementById('editorSearchFind')?.focus();
+    updateEditorSearchUi();
+  } else {
+    document.getElementById('editorSearchBtn')?.focus();
+  }
+}
+
 /** 刪除第 idx 段（局部 DOM 更新；焦點落到下一段，沒有則上一段）。 */
 function deleteEditorSegment(idx) {
   if (idx < 0 || idx >= _editorChunks.length) return;
@@ -4996,12 +5145,49 @@ function bindEditorEvents() {
     _editorAutoMergePreview = null;
     document.getElementById('editorAutoMergeBtn')?.focus();
   });
+  document.getElementById('editorSearchBtn')?.addEventListener('click', () => toggleEditorSearch());
+  document.getElementById('editorSearchCloseBtn')?.addEventListener('click', () => toggleEditorSearch(false));
+  document.getElementById('editorSearchFind')?.addEventListener('input', () => {
+    _editorSearch.pos = -1;
+    document.getElementById('editorSearchConfirm').hidden = true;
+    updateEditorSearchUi();
+  });
+  document.getElementById('editorSearchFind')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Escape') toggleEditorSearch(false);
+  });
+  document.getElementById('editorSearchPrevBtn')?.addEventListener('click', () => editorSearchStep(-1));
+  document.getElementById('editorSearchNextBtn')?.addEventListener('click', () => editorSearchStep(1));
+  document.getElementById('editorSearchReplaceBtn')?.addEventListener('click', editorReplaceCurrent);
+  document.getElementById('editorSearchReplaceAllBtn')?.addEventListener('click', () => {
+    updateEditorSearchUi();
+    const n = _editorSearch.matches.length;
+    if (!n) return;
+    const confirmEl = document.getElementById('editorSearchConfirm');
+    document.getElementById('editorSearchConfirmText').textContent =
+      `將取代全部 ${n} 處，執行後可用「復原上一步」整批還原。`;
+    confirmEl.hidden = false;
+    document.getElementById('editorSearchConfirmYesBtn')?.focus();
+  });
+  document.getElementById('editorSearchConfirmYesBtn')?.addEventListener('click', () => {
+    document.getElementById('editorSearchConfirm').hidden = true;
+    editorReplaceAll();
+  });
+  document.getElementById('editorSearchConfirmNoBtn')?.addEventListener('click', () => {
+    document.getElementById('editorSearchConfirm').hidden = true;
+    document.getElementById('editorSearchReplaceAllBtn')?.focus();
+  });
   document.getElementById('editorNextBtn')?.addEventListener('click', () => {
     if (_editorCurrentIndex < _editorChunks.length - 1) focusEditorSegment(_editorCurrentIndex + 1, null);
   });
   // PR-4 M1 快捷鍵：Alt+↑／Alt+↓ 移段（只在編輯器範圍內；IME 組字中不觸發）
   const editorKeydown = (e) => {
     if (e.isComposing || e.keyCode === 229) return; // IME 組字中不觸發
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault();
+      toggleEditorSearch(true);
+      return;
+    }
     const inText = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName || '') || e.target.isContentEditable;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
       if (inText) return; // 文字框內保留瀏覽器原生文字 undo，不搶
