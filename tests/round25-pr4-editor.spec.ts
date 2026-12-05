@@ -13,7 +13,8 @@ import { newCtx, openWithHook, exposeInternals, installScriptedWorker, BASE_URL,
 import { setToggles, downloadText } from './helpers';
 
 const HOOKS = ['editorJoinText', 'editorMergePair', 'editorSplitChunk', 'editorSplitPointMid',
-	'editorAutoMergeShort', 'initEditor', 'batchQueue', 'regenerateItemOutput', 'railEditedCount'];
+	'editorAutoMergeShort', 'initEditor', 'batchQueue', 'regenerateItemOutput', 'railEditedCount',
+	'workProgress', 'chunksToVtt', 'buildLogText', 'log'];
 
 function wav(sec: number): Buffer {
 	const n = 16000 * sec, b = Buffer.alloc(44 + n * 2);
@@ -330,6 +331,83 @@ test.describe('PR-4 編輯器結構操作', () => {
 		expect(focused).toBe(true);
 		for (let k = 0; k < 10; k++) await page.locator('#editorUndoBtn').click();
 		await expect(page.locator('.editor-row')).toHaveCount(745);
+		await ctx.close();
+	});
+
+	test('E-09 Stretch UI：搜尋/取代、redo、結束時間驗證', async ({ browser }) => {
+		test.setTimeout(60_000);
+		const ctx = await ctxWith(browser, 1440, 900);
+		const page = await ctx.newPage();
+		await exposeInternals(page, HOOKS);
+		await page.goto(BASE_URL);
+		await page.waitForFunction(() => !!(window as any).__t);
+		await page.evaluate(() => {
+			document.getElementById('resultCard')?.classList.add('show');
+			(window as any).__t.initEditor([
+				{ timestamp: [0, 3], text: '補體系統有三條路徑' },
+				{ timestamp: [3.5, 6], text: '今天講補體的活化' },
+				{ timestamp: [6.5, 9], text: '最後總結' },
+			], 'srt');
+		});
+		await page.locator('#editorSearchBtn').click();
+		await page.locator('#editorSearchFind').fill('補體');
+		await expect(page.locator('#editorSearchCount')).toContainText('共 2 處');
+		await page.locator('#editorSearchNextBtn').click();
+		await expect(page.locator('#editorSearchCount')).toContainText('1／2');
+		const sel = await page.evaluate(() => {
+			const ta = document.activeElement as HTMLTextAreaElement;
+			return ta.value.slice(ta.selectionStart, ta.selectionEnd);
+		});
+		expect(sel).toBe('補體');
+		await page.locator('#editorSearchReplace').fill('補體（complement）');
+		await page.locator('#editorSearchReplaceAllBtn').click();
+		await expect(page.locator('#editorSearchConfirmText')).toContainText('全部 2 處');
+		await page.locator('#editorSearchConfirmYesBtn').click();
+		await expect(page.locator('.editor-text').first()).toHaveValue('補體（complement）系統有三條路徑');
+		// 整批 undo → redo
+		await page.locator('#editorUndoBtn').click();
+		await expect(page.locator('.editor-text').first()).toHaveValue('補體系統有三條路徑');
+		await page.locator('#editorRedoBtn').click();
+		await expect(page.locator('.editor-text').first()).toHaveValue('補體（complement）系統有三條路徑');
+		// 結束時間：超過下一段開始被拒、合法值接受
+		await page.locator('.editor-text').first().click();
+		await page.locator('#editorEndTime').fill('00:00:05,000');
+		await page.locator('#editorEndTime').dispatchEvent('change');
+		await expect(page.locator('#editorEndTime')).toHaveValue('00:00:03,000');
+		await page.locator('#editorEndTime').fill('00:00:03,400');
+		await page.locator('#editorEndTime').dispatchEvent('change');
+		await expect(page.locator('#editorCurrentInfo')).toContainText('3.4 秒');
+		await ctx.close();
+	});
+
+	test('E-10 Stretch 純函式：workProgress 口徑、VTT 顏色、log 全文', async ({ browser }) => {
+		const ctx = await newCtx(browser);
+		const page = await openWithHook(ctx, HOOKS, 'new');
+		const r = await page.evaluate(() => {
+			const T = (window as any).__t;
+			const windows = [{ startSec: 0, endSec: 30 }, { startSec: 25, endSec: 55 }, { startSec: 100, endSec: 120 }];
+			T.log('測試紀錄一行', 'info');
+			return {
+				w0: T.workProgress(windows, 0),
+				w1: T.workProgress(windows, 1),
+				wResume: T.workProgress(windows, 2),
+				wEmpty: T.workProgress([], 0),
+				vttColor: T.chunksToVtt([{ timestamp: [0, 2], text: 'a<b>&c' }], { linePct: 88, color: '#ffd54f' }),
+				vttWhite: T.chunksToVtt([{ timestamp: [0, 2], text: '白字' }], { color: '#ffffff' }),
+				logText: T.buildLogText(),
+				copyBtnDisabled: (document.getElementById('btnCopyLog') as HTMLButtonElement).disabled,
+			};
+		});
+		expect(r.w0.ratio).toBe(0);
+		expect(r.w1.doneWorkSec).toBe(30);
+		expect(r.w1.totalWorkSec).toBe(80);
+		expect(r.wResume.ratio).toBeCloseTo(60 / 80, 5);
+		expect(r.wEmpty.ratio).toBe(1);
+		expect(r.vttColor).toContain('::cue(.hl) { color: #ffd54f; }');
+		expect(r.vttColor).toContain('<c.hl>a&lt;b&gt;&amp;c</c>');
+		expect(r.vttWhite).not.toContain('STYLE');
+		expect(r.logText).toContain('測試紀錄一行');
+		expect(r.copyBtnDisabled).toBe(false);
 		await ctx.close();
 	});
 });

@@ -5007,7 +5007,7 @@ function updateEditorSearchUi() {
   if (countEl) {
     countEl.textContent = !query ? '—'
       : _editorSearch.matches.length === 0 ? '找不到'
-      : `${_editorSearch.pos + 1}／${_editorSearch.matches.length}`;
+      : _editorSearch.pos < 0 ? `共 ${_editorSearch.matches.length} 處` : `${_editorSearch.pos + 1}／${_editorSearch.matches.length}`;
   }
   const has = _editorSearch.matches.length > 0;
   for (const id of ['editorSearchPrevBtn', 'editorSearchNextBtn', 'editorSearchReplaceBtn', 'editorSearchReplaceAllBtn']) {
