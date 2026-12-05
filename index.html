@@ -1698,8 +1698,13 @@
        放寬 .wrap 上限在此寬度無效（被 body padding 卡住），≥1280px 維持 360px */
     @media (max-width: 1279px) { .wrap { grid-template-columns: minmax(0, 1fr) 320px; } }
     .wrap > * { grid-column: 1; min-width: 0; }
-    .wrap > header, .wrap > .theme-toggle-row, .wrap > #actionBar { grid-column: 1 / -1; }
-    #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px; }
+    .wrap > header, .wrap > .theme-toggle-row { grid-column: 1 / -1; }
+    /* 核對連動小 PR 第 1 項：桌面操作列只佔左欄寬（沿用 .wrap > * 的 grid-column: 1），
+       不再全寬橫跨右欄核對工作檯；手機（<1024px）維持全寬堆疊。 */
+    /* 右欄比視窗高時自己捲（扣掉 sticky 操作列高與上下間距），底部匯出格永遠到得了，
+       且右欄底部不再被操作列壓住（操作列已不橫跨右欄）。 */
+    #rightRail { grid-column: 2; grid-row: 3 / span 25; align-self: start; position: sticky; top: 12px;
+      max-height: calc(100dvh - var(--actionbar-h, 10rem) - 24px); overflow-y: auto; overscroll-behavior: contain; }
     /* 桌面編輯器放寬到 min(560px, 60vh)，手機維持 380px */
     .editor-list { max-height: min(560px, 60vh); }
   }
