@@ -727,6 +727,13 @@
 .editor-search-count { min-width: 4.5rem; text-align: center; }
 .editor-search-confirm { flex-basis: 100%; line-height: 1.6; }
 .editor-search-confirm[hidden] { display: none; }
+.editor-end-label { display: inline-flex; align-items: center; gap: .3rem; }
+.editor-end-input {
+  width: 13ch; min-height: 44px; text-align: center;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: .3rem .4rem;
+  font-size: .78rem; font-variant-numeric: tabular-nums;
+}
 .editor-del {
     padding: 0 0.55rem;
     min-width: 44px;
@@ -2197,6 +2204,9 @@
       <div class="editor-toolbar-row">
         <span id="editorSegCount">— 段落</span>
         <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
+        <label class="editor-end-label">結束
+          <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
+        </label>
         <span id="editorDirtyNote" class="editor-dirty-note" hidden>● 有未套用的編輯</span>
         <div class="editor-toolbar-btns">
           <button type="button" class="editor-btn" id="editorAddRow">＋ 新增段落</button>
@@ -4497,6 +4507,12 @@ function updateEditorCurrentUi() {
       info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${fmt(start)}–${fmt(end)}（${editorChunkDuration(chunk).toFixed(1)} 秒）`;
     }
   }
+  const endInput = document.getElementById('editorEndTime');
+  if (endInput && document.activeElement !== endInput) {
+    endInput.value = chunk ? secToDisplay(resolveChunkEnd(chunk)) : '';
+    endInput.disabled = !chunk;
+    endInput.style.color = '';
+  }
   const prevBtn = document.getElementById('editorPrevBtn');
   const nextBtn = document.getElementById('editorNextBtn');
   if (prevBtn) {
@@ -5176,6 +5192,32 @@ function bindEditorEvents() {
   document.getElementById('editorSearchConfirmNoBtn')?.addEventListener('click', () => {
     document.getElementById('editorSearchConfirm').hidden = true;
     document.getElementById('editorSearchReplaceAllBtn')?.focus();
+  });
+  // PR-4 Stretch：目前段結束時間編輯（驗證：>開始+0.1 秒、不得超過下一段開始）
+  document.getElementById('editorEndTime')?.addEventListener('change', (e) => {
+    const idx = _editorCurrentIndex;
+    const chunk = _editorChunks[idx];
+    if (!chunk) return;
+    const start = chunk.timestamp?.[0] ?? 0;
+    const nextStart = _editorChunks[idx + 1]?.timestamp?.[0] ?? null;
+    const sec = displayToSec(e.target.value);
+    const invalid = sec === null || sec <= start + 0.1 || (nextStart != null && sec > nextStart);
+    if (invalid) {
+      e.target.style.color = 'var(--err)';
+      announceEditor(sec === null
+        ? '結束時間格式不正確（HH:MM:SS,mmm），未修改'
+        : `結束時間必須晚於開始時間${nextStart != null ? '且不得超過下一段開始' : ''}，未修改`);
+      e.target.value = secToDisplay(resolveChunkEnd(chunk));
+      setTimeout(() => { e.target.style.color = ''; }, 1500);
+      return;
+    }
+    pushEditorUndo(`修改第 ${idx + 1} 段結束時間`);
+    chunk.timestamp[1] = sec;
+    const row = document.getElementById('editorList')?.children[idx];
+    if (row) updateEditorRowMeta(row, idx);
+    updateEditorCurrentUi();
+    markEditorEdited();
+    announceEditor(`第 ${idx + 1} 段結束時間已改為 ${secToDisplay(sec)}`);
   });
   document.getElementById('editorNextBtn')?.addEventListener('click', () => {
     if (_editorCurrentIndex < _editorChunks.length - 1) focusEditorSegment(_editorCurrentIndex + 1, null);
