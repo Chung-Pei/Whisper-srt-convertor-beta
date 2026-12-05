@@ -404,6 +404,8 @@ test.describe('r10b 第 1 輪覆核修正', () => {
     await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
     // 續傳前的待確認保留 1 筆；另外這份測試音訊整段有聲、接縫附近卻好幾秒沒字 → 覆核 r3 S-l 會加「這附近有一段沒有字幕」
     const items = page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`);
+    // 核對連動：桌面左欄清單預設收合，先點標題展開再驗可見性／讀文字
+    await page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-title`).click();
     await expect(items.filter({ hasText: '重複' })).toHaveCount(1);
     await expect(items.filter({ hasText: '這附近有一段沒有字幕' }).first()).toBeVisible();
     for (const t of await items.allInnerTexts()) expect(t).not.toMatch(/0:(0\d|[1-3]\d)\b.*這附近/);   // S-m：續傳點 0:40 之前不標
