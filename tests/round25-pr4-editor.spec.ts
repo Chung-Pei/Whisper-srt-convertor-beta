@@ -410,4 +410,79 @@ test.describe('PR-4 編輯器結構操作', () => {
 		expect(r.copyBtnDisabled).toBe(false);
 		await ctx.close();
 	});
+
+	test('E-11 渲染補齊：768／1366@125% 無橫捲；新文字深淺主題對比 ≥4.5:1', async ({ browser }) => {
+		test.setTimeout(60_000);
+		for (const [w, h, dsf] of [[768, 1024, 1], [1093, 614, 1.25]] as const) {
+			const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, deviceScaleFactor: dsf });
+			const page = await ctx.newPage();
+			await page.goto(BASE_URL);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+			await ctx.close();
+		}
+		const ctx = await ctxWith(browser, 1440, 900);
+		const page = await ctx.newPage();
+		await exposeInternals(page, HOOKS);
+		await page.goto(BASE_URL);
+		await page.waitForFunction(() => !!(window as any).__t);
+		await page.evaluate(() => {
+			document.getElementById('resultCard')?.classList.add('show');
+			(window as any).__t.initEditor([
+				{ timestamp: [0, 3], text: '正常段落文字' },
+				{ timestamp: [3.1, 3.6], text: '嗯' },
+			], 'srt');
+		});
+		await page.locator('#editorAutoMergeBtn').click();
+		await page.locator('#editorSearchBtn').click();
+		const ratios = () => page.evaluate(() => {
+			const lum = (c: string) => {
+				const srgb = c.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+				if (srgb) {
+					const [r, g, b] = srgb.slice(1).map(Number).map((x) =>
+						x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+					return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+				}
+				const m = c.match(/rgba?\(([^)]+)\)/);
+				if (!m) return 0;
+				const [r, g, b] = m[1].split(',').map(Number).map((v) => {
+					const x = v / 255;
+					return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const ratio = (fgEl: Element | null) => {
+				if (!fgEl) return null;
+				let bgEl: Element | null = fgEl;
+				let bg = '';
+				while (bgEl) {
+					bg = getComputedStyle(bgEl).backgroundColor;
+					const m = bg.match(/rgba?\(([^)]+)\)/);
+					const parts = m ? m[1].split(',').map(Number) : [];
+					if (bg && (parts.length === 4 ? parts[3] : 1) >= 0.5) break;
+					bgEl = bgEl.parentElement;
+				}
+				if (!bgEl) return null;
+				const fg = lum(getComputedStyle(fgEl).color);
+				const bgl = lum(bg);
+				return Math.round(((Math.max(fg, bgl) + 0.05) / (Math.min(fg, bgl) + 0.05)) * 100) / 100;
+			};
+			return {
+				currentInfo: ratio(document.getElementById('editorCurrentInfo')),
+				metaText: ratio(document.querySelector('.editor-meta-text')),
+				shortLabel: ratio(document.querySelector('.editor-short-label')),
+				autoMergeText: ratio(document.getElementById('editorAutoMergeText')),
+				searchBar: ratio(document.getElementById('editorSearchBar')),
+				toolbarBtn: ratio(document.getElementById('editorMergeDownBtn')),
+			};
+		});
+		for (const theme of ['light', 'dark'] as const) {
+			if (theme === 'dark') { await page.locator('#themeToggleBtn').click(); await page.waitForTimeout(400); }
+			const r = await ratios();
+			for (const [name, v] of Object.entries(r)) {
+				expect(v, `${theme} ${name} 對比 ${v}`).not.toBeNull();
+				expect(v!, `${theme} ${name} 對比 ${v}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+		await ctx.close();
+	});
 });
