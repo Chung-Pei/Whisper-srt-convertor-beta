@@ -1,4 +1,4 @@
-// tests/round34-dict-audit.spec.ts — 精準度案二之二①：處級修正稽核（零行為改變）
+// tests/round34-dict-audit.spec.ts — 精準度案二之二①稽核＋②加入詞典（乙案）
 //   A-01 精確 collector：同段多處計數、已標注處排除、audit=null 輸出逐字相同
 //   A-02 模糊 collector：處數＋similarity、每候選每段至多一處、audit=null 相同
 //   A-03 後處理→log：changedPlaces/placeExamples 封頂、白名單同步、changedPlacesByStep、
@@ -159,6 +159,203 @@ test.describe('案二之二① 處級稽核', () => {
 			expect(ex.changedPlaces).toBe(15); // 計數不受封頂影響
 			expect(r.pa.changedPlacesByStep).toEqual({ medicalExact: 15, fuzzy: 15 });
 			expect(r.dictAdds).toBeNull();
+		} finally { await ctx.close(); }
+	});
+
+	test('B-01 選字加入＋本檔套用同源預覽＋dictAdds＋toast 復原加入', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			await page.evaluate(() => {
+				const T = (window as any).__t;
+				const chunks = [
+					{ timestamp: [0, 3], text: '免疫球蛋百與免疫球蛋百' },
+					{ timestamp: [3, 6], text: '免疫球蛋百 (Immunoglobulin) 已標注' },
+				];
+				T.batchQueue.push({ id: 910, status: 'done', file: new File(['x'], 'b1.mp4'), chunks, reviewMarks: [] });
+				document.body.dataset.stage = 'review'; document.getElementById('resultCard')?.classList.add('show');
+				T.initEditor(JSON.parse(JSON.stringify(chunks)), 'srt', 910);
+				const ta = document.querySelectorAll('.editor-text')[0] as HTMLTextAreaElement;
+				ta.focus(); ta.setSelectionRange(0, 5);
+				ta.dispatchEvent(new Event('select', { bubbles: true }));
+			});
+			await page.locator('#editorAddDictBtn').click();
+			await expect(page.locator('#addDictDialog')).toBeVisible();
+			await expect(page.locator('#addDictRaw')).toHaveValue('免疫球蛋百');
+			await expect(page.locator('#addDictZh')).toBeFocused();
+			await page.locator('#addDictZh').fill('免疫球蛋白');
+			await page.locator('#addDictEn').fill('Immunoglobulin');
+			await expect(page.locator('#addDictPreview')).toContainText('本檔可套用 2 處');
+			await expect(page.locator('#addDictApplyCurrent')).toBeChecked();
+			await page.locator('#addDictEnableExact').check();
+			await page.locator('#addDictConfirm').click();
+			await expect(page.locator('#addDictDialog')).toBeHidden();
+			const r = await page.evaluate(() => {
+				const T = (window as any).__t;
+				return { texts: [...document.querySelectorAll('.editor-text')].map((e: any) => e.value),
+					dirty: !(document.getElementById('editorDirtyNote') as HTMLElement).hidden,
+					exact: (document.getElementById('tog_exact_correction') as HTMLInputElement).checked,
+					saved: localStorage.getItem('whisper-vocab-settings') || '',
+					measure: JSON.parse(JSON.stringify(T.evalIn('_dictAddMeasure'))),
+					toast: document.getElementById('dictAddToastText')!.textContent };
+			});
+			expect(r.texts[0]).toBe('免疫球蛋白與免疫球蛋白'); // 標注關：不加括號
+			expect(r.texts[1]).toContain('免疫球蛋百 (Immunoglobulin)'); // 已標注排除
+			expect(r.dirty).toBe(true); // 不自動 apply
+			expect(r.exact).toBe(true);
+			expect(r.saved).toContain('免疫球蛋百');
+			expect(r.saved).toContain('"exactCorrection":true');
+			expect(r.measure).toMatchObject({ events: 1, appliedPlaces: 2, appliedSegments: 1, saveFailures: 0 });
+			expect(r.toast).toContain('已加入詞典');
+			await page.locator('#dictAddToastUndo').click();
+			const after = await page.evaluate(() => {
+				const T = (window as any).__t;
+				return { text: (document.querySelectorAll('.editor-text')[0] as HTMLTextAreaElement).value,
+					has: T.evalIn("medicalDict.some(e => e.raw.includes('免疫球蛋百'))") };
+			});
+			expect(after.text).toBe('免疫球蛋百與免疫球蛋百');
+			expect(after.has).toBe(false);
+		} finally { await ctx.close(); }
+	});
+
+	test('B-02 乙開關：預設關不改、精確校正不加括號、標注加括號', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			const r = await page.evaluate(async () => {
+				const T = (window as any).__t;
+				T.evalIn("medicalDict.length = 0; medicalDict.push({ raw: '具勢細胞', zh: '巨噬細胞', en: 'Macrophage' })");
+				const base = { merge: false, split: false, overlap: false, minDur: false, period: false, casing: false,
+					opencc: false, medical: false, exactCorrection: false, fuzzy: false, fuzzyThreshold: 0.75, hallucination: false };
+				const chunks = [{ timestamp: [0, 3], text: '具勢細胞' }];
+				const off = await T.applyPostProcessing(JSON.parse(JSON.stringify(chunks)), { cfg: base });
+				const exact = await T.applyPostProcessing(JSON.parse(JSON.stringify(chunks)), { cfg: { ...base, exactCorrection: true } });
+				const audit = JSON.parse(JSON.stringify(T.evalIn('_lastPostAudit')));
+				const medical = await T.applyPostProcessing(JSON.parse(JSON.stringify(chunks)), { cfg: { ...base, medical: true } });
+				return { off: off[0].text.trim(), exact: exact[0].text.trim(), medical: medical[0].text.trim(),
+					places: audit.steps.find((x: any) => x.step === 'medicalExact')?.changedPlaces,
+					toggleDefault: (document.getElementById('tog_exact_correction') as HTMLInputElement).checked };
+			});
+			expect(r.toggleDefault).toBe(false);
+			expect(r.off).toBe('具勢細胞');
+			expect(r.exact).toBe('巨噬細胞');
+			expect(r.medical).toBe('巨噬細胞 (Macrophage)');
+			expect(r.places).toBe(1);
+		} finally { await ctx.close(); }
+	});
+
+	test('B-03 手打兜底＋衝突二選一＋重複擋下＋單字高風險預設不勾', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			await page.evaluate(() => {
+				const T = (window as any).__t;
+				T.evalIn("medicalDict.length = 0; medicalDict.push({ raw: '具勢細胞|具勢細包', zh: '巨噬細胞', en: 'Macrophage' })");
+				const chunks = [{ timestamp: [0, 3], text: '具勢細胞出現，胞也出現' }];
+				T.batchQueue.push({ id: 911, status: 'done', file: new File(['x'], 'b3.mp4'), chunks, reviewMarks: [] });
+				document.body.dataset.stage = 'review'; document.getElementById('resultCard')?.classList.add('show');
+				T.initEditor(JSON.parse(JSON.stringify(chunks)), 'srt', 911);
+			});
+			// 未選字永遠可按、手打
+			await page.locator('#editorAddDictBtn').click();
+			await expect(page.locator('#addDictRaw')).toHaveValue('');
+			await expect(page.locator('#addDictRaw')).toBeFocused();
+			await page.locator('#addDictRaw').fill('具勢細胞');
+			await page.locator('#addDictZh').fill('巨噬細胞');
+			await page.locator('#addDictEn').fill('Macrophage');
+			await page.locator('#addDictConfirm').click();
+			await expect(page.locator('#addDictError')).toContainText('不重複加入');
+			// 衝突二選一
+			await page.locator('#addDictZh').fill('新術語');
+			await page.locator('#addDictConfirm').click();
+			await expect(page.locator('#addDictConflict')).toBeVisible();
+			await expect(page.locator('#addDictConflictText')).toContainText('巨噬細胞');
+			await page.locator('#addDictConflictReplace').click();
+			await expect(page.locator('#addDictDialog')).toBeHidden();
+			const entry = await page.evaluate(() => (window as any).__t.evalIn('JSON.stringify(medicalDict[0])'));
+			expect(JSON.parse(entry)).toMatchObject({ raw: '具勢細胞|具勢細包', zh: '新術語' }); // 保留 variants
+			// 單字高風險
+			await page.locator('#editorAddDictBtn').click();
+			await page.locator('#addDictRaw').fill('胞');
+			await page.locator('#addDictZh').fill('細胞');
+			await expect(page.locator('#addDictPreview')).toContainText('高風險');
+			await expect(page.locator('#addDictApplyCurrent')).not.toBeChecked();
+			await page.locator('#addDictCancel').click();
+		} finally { await ctx.close(); }
+	});
+
+	test('B-04 保存失敗明示＋dictAdds saveFailures＋第二段確認套用', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			await page.evaluate(() => {
+				const T = (window as any).__t;
+				const chunks = [{ timestamp: [0, 3], text: '抗體結溝出現' }];
+				T.batchQueue.push({ id: 912, status: 'done', file: new File(['x'], 'b4.mp4'), chunks, reviewMarks: [] });
+				document.body.dataset.stage = 'review'; document.getElementById('resultCard')?.classList.add('show');
+				T.initEditor(JSON.parse(JSON.stringify(chunks)), 'srt', 912);
+				const orig = Storage.prototype.setItem;
+				(window as any).__origSetItem = orig;
+				Storage.prototype.setItem = function (k: string, v: string) {
+					if (k === 'whisper-vocab-settings') throw new Error('quota');
+					return orig.call(this, k, v);
+				};
+			});
+			await page.locator('#editorAddDictBtn').click();
+			await page.locator('#addDictRaw').fill('抗體結溝');
+			await page.locator('#addDictZh').fill('抗體結構');
+			await page.locator('#addDictConfirm').click();
+			await expect(page.locator('#addDictDialog')).toBeVisible();
+			await expect(page.locator('#addDictError')).toContainText('未能保存');
+			await page.locator('#addDictConfirm').click();
+			await expect(page.locator('#addDictDialog')).toBeHidden();
+			const r = await page.evaluate(() => {
+				Storage.prototype.setItem = (window as any).__origSetItem;
+				const T = (window as any).__t;
+				return { text: (document.querySelector('.editor-text') as HTMLTextAreaElement).value,
+					measure: JSON.parse(JSON.stringify(T.evalIn('_dictAddMeasure'))) };
+			});
+			expect(r.text).toBe('抗體結構出現');
+			expect(r.measure.saveFailures).toBe(1);
+			expect(r.measure.events).toBe(1);
+		} finally { await ctx.close(); }
+	});
+
+	test('B-05 批次 disabled 理由＋快照失效降級手打＋IME 組字 Esc 不誤關', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			await page.evaluate(() => {
+				const T = (window as any).__t;
+				const chunks = [{ timestamp: [0, 3], text: '免疫球蛋百出現' }];
+				T.batchQueue.push({ id: 913, status: 'done', file: new File(['x'], 'b5.mp4'), chunks, reviewMarks: [] });
+				document.body.dataset.stage = 'review'; document.getElementById('resultCard')?.classList.add('show');
+				T.initEditor(JSON.parse(JSON.stringify(chunks)), 'srt', 913);
+				const ta = document.querySelector('.editor-text') as HTMLTextAreaElement;
+				ta.focus(); ta.setSelectionRange(0, 5);
+				ta.dispatchEvent(new Event('select', { bubbles: true }));
+				// 快照失效：文字被改掉
+				T.evalIn("_editorChunks[0].text = '完全不同的文字內容'");
+			});
+			await page.locator('#editorAddDictBtn').click();
+			await expect(page.locator('#addDictRaw')).toHaveValue('');
+			await expect(page.locator('#addDictHint')).toContainText('已變動');
+			// IME 組字中 Esc 不誤關
+			await page.evaluate(() => {
+				const dlg = document.getElementById('addDictDialog')!;
+				dlg.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+			});
+			await page.keyboard.press('Escape');
+			await expect(page.locator('#addDictDialog')).toBeVisible();
+			await page.evaluate(() => {
+				const dlg = document.getElementById('addDictDialog')!;
+				dlg.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+			});
+			await page.locator('#addDictCancel').click();
+			await expect(page.locator('#addDictDialog')).toBeHidden();
+			// 批次：第二檔進佇列後按鈕 disabled＋title
+			await page.evaluate(() => {
+				const T = (window as any).__t;
+				T.batchQueue.push({ id: 914, status: 'done', file: new File(['x'], 'b5b.mp4'), chunks: [], reviewMarks: [] });
+				T.evalIn('updateAddDictButtons()');
+			});
+			await expect(page.locator('#editorAddDictBtn')).toBeDisabled();
+			await expect(page.locator('#editorAddDictBtn')).toHaveAttribute('title', '批次請逐檔編輯時加入');
 		} finally { await ctx.close(); }
 	});
 });
