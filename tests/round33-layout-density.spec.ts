@@ -23,7 +23,7 @@ const rows = (page: any) => page.evaluate(() => {
 });
 
 test.describe('第三步 3a 密度', () => {
-  test('D-01 桌機 fine：T3 36px、T2/T1 不誤縮、取消拉寬、加入詞典假鈕不增列', async ({ browser }) => {
+  test('D-01 桌機 fine：T3 36px、T2/T1 不誤縮、取消拉寬、加入詞典真鈕不增列', async ({ browser }) => {
     const { ctx, page } = await open(browser, 1440);
     try {
       const m = await page.evaluate(() => {
@@ -37,14 +37,12 @@ test.describe('第三步 3a 密度', () => {
       expect(m.sel).toBeLessThanOrEqual(40); expect(m.apply).toBeGreaterThanOrEqual(44);
       expect(m.declare).toBeGreaterThanOrEqual(48); expect(m.undoW).toBeLessThan(m.opsW / 2);
       expect(m.font).toBeGreaterThanOrEqual(12);
-      const before = await rows(page); expect(before).toBeLessThanOrEqual(3);
-      await page.evaluate(() => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'editor-btn'; b.textContent = '加入詞典'; b.disabled = true;
-        b.style.minWidth = '96px'; b.title = '先在字幕文字中選取誤辨的字，再加入詞典';
-        document.getElementById('editorSearchBtn')!.after(b);
-      });
-      expect(await rows(page)).toBeLessThanOrEqual(before);
+      // 案二之二②：真鈕在搜尋後、自動合併前，1440 不增列（原假鈕占位驗證改真鈕斷言）
+      const order = await page.evaluate(() => [...document.querySelectorAll('.editor-toolbar-ops > *')]
+        .map((e: any) => e.id).filter(Boolean));
+      expect(order.indexOf('editorAddDictBtn')).toBe(order.indexOf('editorSearchBtn') + 1);
+      expect(order.indexOf('editorAutoMergeBtn')).toBe(order.indexOf('editorAddDictBtn') + 1);
+      expect(await rows(page)).toBeLessThanOrEqual(3);
     } finally { await ctx.close(); }
   });
 
