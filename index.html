@@ -8109,7 +8109,7 @@ function buildPreviewPanel(item) {
     </details>
     </div>
     <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
-    <div class="focus-card" data-focus-item="${item.id}" hidden>
+    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
       <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
       <div class="focus-card-text"></div>
       <div class="focus-card-reason"></div>
@@ -10709,6 +10709,7 @@ startBtn.addEventListener('click', async () => {
   setRunNotes(true);
 
   let doneCount = 0, errorCount = 0, cancelledCount = 0;
+  let _landReviewItemId = null; // 必修 A1：單檔完成後要捲到的預覽（批次不自動開、不捲）
 
   try { // ── try/finally 保障：任何例外都能釋放 Wake Lock 並還原 UI ──
 
@@ -10791,6 +10792,11 @@ startBtn.addEventListener('click', async () => {
         const btnSaveToFolder = document.getElementById('btnSaveToFolder');
         btnSaveToFolder.disabled = !outFolderHandle;
         document.getElementById('resultCard').classList.add('show');
+        // 必修 A1：單檔辨識完成自動開預覽，播放器＋焦點卡第一秒就在編輯器上方；
+        // 批次維持手動逐檔開（記憶體考量）。落點捲動在 finally 統一處理。
+        _landReviewItemId = item.id;
+        const doneItem = batchQueue.find(qi => qi.id === item.id);
+        if (doneItem && !doneItem.previewOpen) togglePreviewPanel(item.id);
       } else {
         if (!outFolderHandle) {
           const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
@@ -10858,6 +10864,18 @@ startBtn.addEventListener('click', async () => {
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
     _runWasCancelled = isCancelled; // PR-3 M2：取消收尾不進完成態（操作列保持完整、設定不收合）
     renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
+    // 必修 A1/A6：單檔完成落點——捲到播放器／焦點卡交界，焦點落焦點卡（無待確認則編輯器首段），
+    // 不停在進度／log 附近自己找編輯起點。
+    if (_landReviewItemId != null && !isCancelled) {
+      const landId = _landReviewItemId;
+      requestAnimationFrame(() => {
+        const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${landId}"]`);
+        (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        const check = panel?.querySelector('.focus-card:not([hidden])');
+        const firstText = document.querySelector('.editor-row .editor-text');
+        (check || firstText)?.focus({ preventScroll: true });
+      });
+    }
   }
 });
 
