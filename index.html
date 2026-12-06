@@ -2235,6 +2235,7 @@
       <div class="opt-group">
         <label>輸出檔名（不含副檔名）</label>
         <input type="text" id="outFilename" placeholder="留空則沿用音訊檔名" />
+        <div class="completion-note" id="outFilenameBatchHint" hidden></div>
       </div>
       <div class="opt-group">
         <label>輸出格式</label>
@@ -6676,7 +6677,8 @@ function railRenderSettings() {
     ? '開始辨識前請先確認設定。'
     : '以下設定只影響下一次辨識，不會改變已經產出的字幕。如需套用新設定，請重新辨識。';
   const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
-  const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
+  const multiFile = batchQueue.filter((i) => i.status !== 'cancelled').length > 1;
+  const fname = multiFile ? '沿用各檔檔名（多檔）' : ((railEl('outFilename')?.value || '').trim() || '沿用音訊檔名');
   const folder = outFolderHandle ? `${outFolderHandle.name}/` : '瀏覽器預設下載路徑'; // 必修 B：讀 handle 真值，不讀 div.value
   const postN = railBadgeCount('postActiveBadge');
   const dictN = (typeof medicalDict !== 'undefined' && Array.isArray(medicalDict)) ? medicalDict.length : 0;
@@ -8268,7 +8270,16 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/** 順暢收尾 R8：多檔時自訂輸出檔名不適用（getOutputBasename 沿用各檔檔名），誠實提示不靜默忽略。 */
+function syncOutFilenameBatchHint() {
+  const hint = document.getElementById('outFilenameBatchHint');
+  if (!hint) return;
+  const n = batchQueue.filter((i) => i.status !== 'cancelled').length;
+  hint.hidden = n <= 1;
+  if (n > 1) hint.textContent = `目前有 ${n} 檔：多檔時沿用各檔檔名，此欄只用於單檔。`;
+}
 function renderBatchQueue() {
+  syncOutFilenameBatchHint();
   setTimeout(() => { try { maybeShowSelfTestPrompt(); } catch (_) {} }, 0);   // r10d：選了檔、沒測過 → 提示自測
   _previewNoticeCleanups.forEach(fn => fn());
   _previewNoticeCleanups = [];
