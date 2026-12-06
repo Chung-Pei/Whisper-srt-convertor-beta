@@ -2515,6 +2515,8 @@
     <section class="rail-cell" id="railStatusCell" aria-labelledby="railStatusTitle">
       <h2 id="railStatusTitle">本檔狀態</h2>
       <div class="rail-status-line" id="railStatusBody">尚未選擇檔案</div>
+      <!-- 順暢收尾 R5：aria-live 放常駐狀態格，待確認格隱藏時播報不失效 -->
+      <div class="rail-live sr-only" id="railLive" aria-live="polite"></div>
     </section>
     <section class="rail-cell" id="railReviewCell" aria-labelledby="railReviewTitle">
       <h2 id="railReviewTitle">待確認清單</h2>
@@ -2526,7 +2528,6 @@
       <div class="rail-review-list" id="railReviewList">
         <p class="rail-empty">完成辨識後，這裡會列出要確認的段落。</p>
       </div>
-      <div class="rail-live sr-only" id="railLive" aria-live="polite"></div>
     </section>
     <section class="rail-cell" id="railSegNavCell" aria-labelledby="railSegNavTitle">
       <h2 id="railSegNavTitle">段落導覽</h2>
@@ -6528,6 +6529,18 @@ function railRenderStatus() {
   body.innerHTML = html;
 }
 
+/** 順暢收尾 R5：右欄格資料驅動隱藏；藏格時焦點在格內先移出，不落隱藏子樹。 */
+function railSetCellHidden(cellId, hide) {
+  const cell = railEl(cellId);
+  if (!cell) return;
+  if (hide && cell.contains(document.activeElement)) {
+    const target = document.getElementById('btnRerun') || document.getElementById('startBtn');
+    if (target && target.offsetParent !== null) target.focus({ preventScroll: true });
+    else document.activeElement?.blur();
+  }
+  cell.hidden = !!hide;
+}
+
 /** ② 待確認清單：批次合併、分組顯示（按檔名分組，每組有檔名標頭）；單檔不分組。 */
 function railRenderReview() {
   const list = railEl('railReviewList');
@@ -6543,6 +6556,8 @@ function railRenderReview() {
     if (marks.length) groups.push({ item, marks });
   }
   railUpdateReviewCount();
+  // R5：無標記且非 review 藏格（review 無標記保留誠實句）；running 部分 done 有標記不藏
+  railSetCellHidden('railReviewCell', !groups.length && railStage() !== 'review');
   if (!groups.length) {
     list.innerHTML = `<p class="rail-empty">${stage === 'running' ? '辨識完成後才有待確認項目。' : stage === 'review' ? '沒有發現可疑段落，仍建議快速瀏覽一次。' : '完成辨識後，這裡會列出要確認的段落。'}</p>`;
     return;
@@ -6607,6 +6622,8 @@ function railJumpUnconfirmed(dir) {
 function railUpdateSegNav() {
   const body = railEl('railSegNavBody');
   if (!body) return;
+  // R5：無編輯器且無完成檔藏段落格（prep 不顯示空文案佔位）
+  railSetCellHidden('railSegNavCell', !(_rail.editorActive && _editorChunks.length) && !batchQueue.some((i) => i.status === 'done'));
   const nav = railEl('railTooFastNav');
   if (_rail.editorActive && _editorChunks.length) {
     const total = _editorChunks.length;
