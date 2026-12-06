@@ -6769,6 +6769,53 @@ function focusStep(item, dir) {
   railJumpToMark(item.id, idx);
   updateFocusCard(item);
 }
+/** 從 idx 之後（dir 方向、繞回）找下一處未確認；找不到回 -1。 */
+function nextUnconfirmedMark(item, idx, dir = 1) {
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  for (let step = 1; step <= marks.length; step++) {
+    const n = ((idx + dir * step) % marks.length + marks.length) % marks.length;
+    if (!_rail.reviewed.has(`${item.id}:${n}`)) return n;
+  }
+  return -1;
+}
+/** 必修 A2：焦點卡打勾迴圈——打勾後直接跳轉播放下一處未確認（顯示處＝播放處，
+ *  之後按「下一處」不會跳過顯示中那處）；全部確認完就停在原處提示。 */
+function focusCheckCurrent(item, checked) {
+  const idx = focusMarkIndexFor(item);
+  if (idx < 0) return;
+  railToggleReviewed(item.id, idx, checked);
+  if (!checked) { updateFocusCard(item); return; }
+  const next = nextUnconfirmedMark(item, idx, 1);
+  if (next >= 0) { railJumpToMark(item.id, next); updateFocusCard(item); }
+  else {
+    updateFocusCard(item);
+    const live = railEl('railLive');
+    if (live) live.textContent = '待確認已全部確認，可以按「完成編輯」前往下載／燒入';
+  }
+}
+/** 目前焦點卡作用中的檔（預覽開著且有待確認）；快捷鍵用。 */
+function focusCardActiveItem() {
+  return batchQueue.find((i) => i.previewOpen && Array.isArray(i.reviewMarks) && i.reviewMarks.length) || null;
+}
+// 必修 A2 迴圈快捷鍵：Alt+Enter 打勾目前處並跳下一處、Alt+→／← 跳下／上一處未確認。
+// IME 組字中不觸發（isComposing／229）；dialog 開著時不搶鍵。
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  if (document.body.dataset.stage !== 'review') return;
+  const item = focusCardActiveItem();
+  if (!item) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const idx = focusMarkIndexFor(item);
+    if (idx >= 0) focusCheckCurrent(item, !_rail.reviewed.has(`${item.id}:${idx}`));
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const idx = focusMarkIndexFor(item);
+    const next = nextUnconfirmedMark(item, idx, e.key === 'ArrowRight' ? 1 : -1);
+    if (next >= 0) { e.preventDefault(); railJumpToMark(item.id, next); updateFocusCard(item); }
+  }
+});
 
 function bindCompletionUi() {
   document.getElementById('btnDeclareComplete')?.addEventListener('click', declareComplete);
@@ -8114,10 +8161,10 @@ function buildPreviewPanel(item) {
       <div class="focus-card-text"></div>
       <div class="focus-card-reason"></div>
       <div class="focus-card-actions">
-        <button type="button" class="btn-sm focus-prev">‹ 上一處</button>
+        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
         <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
-        <button type="button" class="btn-sm focus-next">下一處 ›</button>
-        <label class="focus-check-label"><input type="checkbox" class="focus-check"> 已確認</label>
+        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
+        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
       </div>
     </div>
   `;
@@ -8226,18 +8273,7 @@ function bindPreviewPanelEvents(item, panel) {
       if (idx >= 0) railJumpToMark(item.id, idx);
     });
     focusCard.querySelector('.focus-check')?.addEventListener('change', (e) => {
-      const idx = focusMarkIndexFor(item);
-      if (idx < 0) return;
-      railToggleReviewed(item.id, idx, e.target.checked);
-      // 打勾後焦點卡自動移到下一處未確認（不跳轉、不捲頁，節奏留在卡上）
-      if (e.target.checked) {
-        const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
-        for (let step = 1; step <= marks.length; step++) {
-          const n = (idx + step) % marks.length;
-          if (!_rail.reviewed.has(`${item.id}:${n}`)) { _rail.lastMarkKey = `${item.id}:${n}`; break; }
-        }
-        updateFocusCard(item);
-      }
+      focusCheckCurrent(item, e.target.checked);
     });
   }
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
