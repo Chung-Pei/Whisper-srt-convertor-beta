@@ -2056,7 +2056,7 @@
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
-        <div class="completion-note">處理紀錄在下方進度區；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
+        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
         <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
@@ -2149,7 +2149,7 @@
       寫幾個這堂課會講到的詞，辨識會更準。
       <details id="promptHelpMore" class="mini-help">
         <summary aria-label="提示詞的更多說明">？</summary>
-        <div>開啟下方「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
+        <div>開啟「智慧後處理」裡的「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
       </details>
     </div>
     <label id="shortPromptRow" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.45rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
@@ -2366,7 +2366,7 @@
       <div class="post-toggle-row" style="border-top:1px solid rgba(255,255,255,0.04);margin-top:0.2rem;padding-top:0.45rem;">
         <div class="post-toggle-info">
           <div class="post-toggle-name">匯出時在可疑字幕前加 ⚠（進階）</div>
-          <div class="post-toggle-desc">可疑字幕（像「謝謝觀看」這類套話、前後很久沒聲音卻冒出的短句、字速太快、只有括號的聲音描述）一律會自動在下方預覽標出，字幕檔保持乾淨。打開這個開關，才會把 ⚠ 也寫進字幕檔（燒進影片也看得到），一般不需要。</div>
+          <div class="post-toggle-desc">可疑字幕（像「謝謝觀看」這類套話、前後很久沒聲音卻冒出的短句、字速太快、只有括號的聲音描述）一律會自動在待確認清單標出，字幕檔保持乾淨。打開這個開關，才會把 ⚠ 也寫進字幕檔（燒進影片也看得到），一般不需要。</div>
         </div>
         <label class="toggle-switch"><input type="checkbox" id="tog_hallucination"><span class="toggle-slider"></span></label>
       </div>
@@ -2415,7 +2415,7 @@
 
   <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
   <div class="stage-note" id="stageSettingsNote">
-    <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
+    <span>設定已收合：原設定只影響下一次辨識，不會改變已經產出的字幕。</span>
     <span>
       <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
     </span>
@@ -2483,7 +2483,7 @@
     <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
     <span class="prog-pct" id="progPct">0%</span>
     <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
-    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，可在上方核對編輯、下方下載</span>
+    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，可在上方核對編輯，編輯完按「完成編輯」下載</span>
     <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
@@ -10108,7 +10108,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     if (reviewMarks.length > 0) {
       // 覆核 r3 S-j：分開說原因（鬼打牆 vs 接縫），不把接縫寫成「模型一直重複」
       const seamN = reviewMarks.filter((m) => m.kind === 'seam').length;
-      showUvrNotice(`有 ${reviewMarks.length} 段可能漏字${seamN > 0 ? `（其中 ${seamN} 段在兩段接縫處）` : ''}，已在下方預覽標出，可點選重聽確認。`, file && file.name);
+      showUvrNotice(`有 ${reviewMarks.length} 段可能漏字${seamN > 0 ? `（其中 ${seamN} 段在兩段接縫處）` : ''}，已在待確認清單標出，可點選重聽確認。`, file && file.name);
     }
     _m.inferenceMs = Date.now() - _inferStart;
     _m.seamMarks = reviewMarks.filter((m) => m.kind === 'seam').length;
@@ -10188,7 +10188,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         for (const m of hm) reviewMarks.push(m);
         reviewMarks.sort((a, b) => a.startSec - b.startSec);
         log(`🔍 有 ${hm.length} 句字幕可能有誤（例如影片常見套話、字速太快），已在預覽標出`, 'info');
-        showUvrNotice(`有 ${hm.length} 句字幕可能有誤，已在下方預覽標出，可點選重聽確認（字幕檔裡不會有記號）。`, file && file.name);
+        showUvrNotice(`有 ${hm.length} 句字幕可能有誤，已在待確認清單標出，可點選重聽確認（字幕檔裡不會有記號）。`, file && file.name);
       }
     } catch (_) { /* 偵測失敗不影響字幕 */ }
     const fmt2 = document.getElementById('outFormat').value;
