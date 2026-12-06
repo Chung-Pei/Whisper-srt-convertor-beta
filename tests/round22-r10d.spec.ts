@@ -228,15 +228,15 @@ test.describe('r10d 開工前檢查與計時', () => {
     await mockEnv(page, { hc: 8, battery: false });
     await installScriptedWorker(page, { segments: SEGS });
     await prep(page);
-    await expect(page.locator('#preflight')).toBeHidden();
-    await page.locator('#startBtn').click();
+    // 必修 A5：開始前提醒在 prep 選檔後就出現（不是辨識中才出現），且不擋開始
     await expect(page.locator('#preflight [data-check=power]')).toBeVisible();
     await expect(page.locator('#preflight [data-check=threads]')).toContainText('1 條運算線路');
+    await page.locator('#startBtn').click();
     await expect(page.locator('#keepAwakeNote')).toContainText('請接上電源');
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });   // 照常轉完
     expectComplete(await downloadText(page));
     await expect(page.locator('#keepAwakeNote')).toBeHidden();
-    await page.locator('#btnPreflightOk').click();
+    // 進編輯階段自動收起，不殘留擋路
     await expect(page.locator('#preflight')).toBeHidden();
     await ctx.close();
   });

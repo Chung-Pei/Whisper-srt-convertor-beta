@@ -71,13 +71,14 @@ test.describe('全階段介面第二步焦點卡＋完成區', () => {
 		await page.waitForTimeout(400);
 		expect(Math.abs(await page.evaluate(() => scrollY) - y0)).toBeLessThanOrEqual(2);
 		await expect(page.locator('.preview-media-wrap')).toBeInViewport();
-		// 打勾目前處 → 右欄同步、焦點卡自動回第一處未確認
+		// 打勾目前處 → 右欄同步、焦點卡跳轉回第一處未確認（顯示處＝跳轉處，編輯器目前列同步）
 		await card.locator('.focus-check').click();
 		await expect(page.locator('#railReviewList .rail-review-row.reviewed')).toHaveCount(1);
 		await expect(card.locator('.focus-card-meta')).toContainText('第 1／2 處');
 		await expect(card.locator('.focus-card-meta')).toContainText('剩 1 處未確認');
-		// 打勾最後一處 → 全部確認提示出現，但完成區不自動跳
-		await card.locator('.focus-check').click();
+		await expect(page.locator('.editor-row--current')).toHaveAttribute('data-idx', '10');
+		// Alt+Enter 打勾最後一處 → 全部確認提示出現，但完成區不自動跳
+		await page.keyboard.press('Alt+Enter');
 		await expect(page.locator('#completionHint')).toContainText('全部 2 處待確認已確認');
 		await expect(page.locator('#completionZone')).toBeHidden();
 		await ctx.close();

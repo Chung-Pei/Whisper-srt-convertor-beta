@@ -1250,6 +1250,7 @@
     flex-shrink: 0;
   }
   .batch-item-rm:hover { color: var(--err); }
+  .batch-item-retry { background: none; border: 1px solid var(--border2); border-radius: 4px; color: var(--accent); cursor: pointer; font-size: 0.75rem; padding: 2px 8px; min-height: 44px; flex-shrink: 0; }
 
   .batch-item-preview-btn {
     background: none;
@@ -2055,7 +2056,7 @@
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
-        <div class="completion-note">處理紀錄在下方進度區；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
+        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
         <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
@@ -2148,7 +2149,7 @@
       寫幾個這堂課會講到的詞，辨識會更準。
       <details id="promptHelpMore" class="mini-help">
         <summary aria-label="提示詞的更多說明">？</summary>
-        <div>開啟下方「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
+        <div>開啟「智慧後處理」裡的「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
       </details>
     </div>
     <label id="shortPromptRow" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.45rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
@@ -2365,7 +2366,7 @@
       <div class="post-toggle-row" style="border-top:1px solid rgba(255,255,255,0.04);margin-top:0.2rem;padding-top:0.45rem;">
         <div class="post-toggle-info">
           <div class="post-toggle-name">匯出時在可疑字幕前加 ⚠（進階）</div>
-          <div class="post-toggle-desc">可疑字幕（像「謝謝觀看」這類套話、前後很久沒聲音卻冒出的短句、字速太快、只有括號的聲音描述）一律會自動在下方預覽標出，字幕檔保持乾淨。打開這個開關，才會把 ⚠ 也寫進字幕檔（燒進影片也看得到），一般不需要。</div>
+          <div class="post-toggle-desc">可疑字幕（像「謝謝觀看」這類套話、前後很久沒聲音卻冒出的短句、字速太快、只有括號的聲音描述）一律會自動在待確認清單標出，字幕檔保持乾淨。打開這個開關，才會把 ⚠ 也寫進字幕檔（燒進影片也看得到），一般不需要。</div>
         </div>
         <label class="toggle-switch"><input type="checkbox" id="tog_hallucination"><span class="toggle-slider"></span></label>
       </div>
@@ -2414,7 +2415,7 @@
 
   <!-- PR-3 M3：核對階段的設定收合提示（只在 review 階段顯示，見 .stage-note CSS） -->
   <div class="stage-note" id="stageSettingsNote">
-    <span>設定已收合：以下設定只影響下一次辨識，不會改變已經產出的字幕。</span>
+    <span>設定已收合：原設定只影響下一次辨識，不會改變已經產出的字幕。</span>
     <span>
       <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
     </span>
@@ -2482,7 +2483,7 @@
     <button class="btn-cancel" id="cancelBtn">✕ 取消辨識</button>
     <span class="prog-pct" id="progPct">0%</span>
     <!-- PR-3 M2：完成態才顯示（見 #actionBar.is-done CSS） -->
-    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，可在上方核對編輯、下方下載</span>
+    <span class="action-bar-done-note" id="actionBarDone">✓ 已完成，可在上方核對編輯，編輯完按「完成編輯」下載</span>
     <button class="btn-diag" id="btnRerun" type="button">↻ 重新辨識</button>
   </div>
 
@@ -5751,6 +5752,14 @@ function syncStage() {
   // PR-4 M6：跳轉連結誠實化——批次模式沒有編輯器，隱藏「前往編輯器」
   const jumpEditor = document.getElementById('btnJumpEditor');
   if (jumpEditor) jumpEditor.hidden = !(_rail.editorActive && _editorChunks.length);
+  // 必修 A3：prep 沒有完成結果，編輯器／完成區／批次摘要一律不殘留（舊版不可下載）
+  if (stage === 'prep') {
+    // 只藏編輯器；批次摘要在取消／失敗收尾（stage 回 prep）仍要顯示結果
+    document.getElementById('resultCard')?.classList.remove('show');
+  } else if (stage === 'review' && _rail.editorActive && _editorChunks.length) {
+    // 單檔編輯器在 review 帶出（與 prep 守衛成對，避免焦點落進隱藏編輯器）
+    document.getElementById('resultCard')?.classList.add('show');
+  }
   if (stage !== _pr3Stage) {
     const prev = _pr3Stage;
     _pr3Stage = stage;
@@ -5792,7 +5801,12 @@ function syncStage() {
       if (rerun) rerun.focus();
     }
     // M6：進入 review 時把完成摘要寫進進度列
-    if (stage === 'review') renderDoneSummary();
+    if (stage === 'review') {
+      renderDoneSummary();
+      // 必修 A5：開始前提醒不殘留到編輯階段
+      const pf = document.getElementById('preflight');
+      if (pf) { pf.classList.remove('show'); pf.dataset.state = 'hidden'; }
+    }
   } else {
     document.body.dataset.stage = stage; // 首次呼叫也要設
   }
@@ -6769,6 +6783,53 @@ function focusStep(item, dir) {
   railJumpToMark(item.id, idx);
   updateFocusCard(item);
 }
+/** 從 idx 之後（dir 方向、繞回）找下一處未確認；找不到回 -1。 */
+function nextUnconfirmedMark(item, idx, dir = 1) {
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  for (let step = 1; step <= marks.length; step++) {
+    const n = ((idx + dir * step) % marks.length + marks.length) % marks.length;
+    if (!_rail.reviewed.has(`${item.id}:${n}`)) return n;
+  }
+  return -1;
+}
+/** 必修 A2：焦點卡打勾迴圈——打勾後直接跳轉播放下一處未確認（顯示處＝播放處，
+ *  之後按「下一處」不會跳過顯示中那處）；全部確認完就停在原處提示。 */
+function focusCheckCurrent(item, checked) {
+  const idx = focusMarkIndexFor(item);
+  if (idx < 0) return;
+  railToggleReviewed(item.id, idx, checked);
+  if (!checked) { updateFocusCard(item); return; }
+  const next = nextUnconfirmedMark(item, idx, 1);
+  if (next >= 0) { railJumpToMark(item.id, next); updateFocusCard(item); }
+  else {
+    updateFocusCard(item);
+    const live = railEl('railLive');
+    if (live) live.textContent = '待確認已全部確認，可以按「完成編輯」前往下載／燒入';
+  }
+}
+/** 目前焦點卡作用中的檔（預覽開著且有待確認）；快捷鍵用。 */
+function focusCardActiveItem() {
+  return batchQueue.find((i) => i.previewOpen && Array.isArray(i.reviewMarks) && i.reviewMarks.length) || null;
+}
+// 必修 A2 迴圈快捷鍵：Alt+Enter 打勾目前處並跳下一處、Alt+→／← 跳下／上一處未確認。
+// IME 組字中不觸發（isComposing／229）；dialog 開著時不搶鍵。
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  if (document.body.dataset.stage !== 'review') return;
+  const item = focusCardActiveItem();
+  if (!item) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const idx = focusMarkIndexFor(item);
+    if (idx >= 0) focusCheckCurrent(item, !_rail.reviewed.has(`${item.id}:${idx}`));
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const idx = focusMarkIndexFor(item);
+    const next = nextUnconfirmedMark(item, idx, e.key === 'ArrowRight' ? 1 : -1);
+    if (next >= 0) { e.preventDefault(); railJumpToMark(item.id, next); updateFocusCard(item); }
+  }
+});
 
 function bindCompletionUi() {
   document.getElementById('btnDeclareComplete')?.addEventListener('click', declareComplete);
@@ -7427,9 +7488,12 @@ function exportLog() {
 
 function log(msg, type = '') {
   const progArea = document.getElementById('progArea');
-  // 【邏輯修復】：移除靜默丟棄邏輯；若 progArea 隱藏仍記錄日誌，
-  // 待 progArea 顯示時使用者可見歷史訊息（含初始化錯誤）
-  if (!progArea.classList.contains('show')) progArea.classList.add('show');
+  // 必修 A5：prep 一般紀錄只累積、不叫醒進度區（選資料夾／切模型不帶出「準備中」整區）；
+  // 結果型訊息（ok／warn／err，如詞典匯入完成）仍即時顯示，使用者需要回饋。
+  if (type === 'ok' || type === 'warn' || type === 'err'
+      || (typeof railStage === 'function' && railStage() !== 'prep')) {
+    if (!progArea.classList.contains('show')) progArea.classList.add('show');
+  }
   logBox.classList.add('show');
   const ts   = new Date().toTimeString().slice(0,8);
   const line = document.createElement('div');
@@ -7716,6 +7780,8 @@ function addFilesToBatch(files) {
   renderBatchQueue();
   checkReady();
   renderRightRail();   // PR-2：加入檔案時同步右欄狀態卡
+  // 必修 A5：開始前提醒在 prep 就先檢查顯示（電源／線路），不是辨識中才出現
+  if (typeof runPreflight === 'function' && !isRunning) runPreflight();
 }
 
 function removeFromBatch(id) {
@@ -7791,7 +7857,9 @@ function renderBatchQueue() {
       <span class="batch-item-size">${formatSize(item.file.size)}</span>
       <span class="batch-item-status ${statusClass}">${statusLabels[item.status] || '等待中'}${item.status === 'done' && item.skippedCount ? `（${item.skippedCount} 段跳過）` : ''}</span>
       ${previewBtn}
-      ${item.status === 'pending' ? `<button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>` : dlAnchor}
+      ${(item.status === 'error' || item.status === 'cancelled')
+        ? `<button class="batch-item-retry" data-id="${item.id}" title="重新加入待辨識">↻ 重新加入</button><button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>`
+        : item.status === 'pending' ? `<button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>` : dlAnchor}
     `;
     batchListEl.appendChild(el);
 
@@ -7804,6 +7872,16 @@ function renderBatchQueue() {
 
   batchListEl.querySelectorAll('.batch-item-rm').forEach(btn => {
     btn.addEventListener('click', () => removeFromBatch(Number(btn.dataset.id)));
+  });
+  batchListEl.querySelectorAll('.batch-item-retry').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const item = batchQueue.find(i => i.id === Number(btn.dataset.id));
+      if (!item) return;
+      item.status = 'pending';
+      _runWasCancelled = false;
+      renderBatchQueue(); checkReady(); renderRightRail();
+      document.getElementById('startBtn')?.focus({ preventScroll: true });
+    });
   });
   batchListEl.querySelectorAll('.batch-item-preview-btn').forEach(btn => {
     btn.addEventListener('click', () => togglePreviewPanel(Number(btn.dataset.id)));
@@ -8109,15 +8187,15 @@ function buildPreviewPanel(item) {
     </details>
     </div>
     <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
-    <div class="focus-card" data-focus-item="${item.id}" hidden>
+    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
       <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
       <div class="focus-card-text"></div>
       <div class="focus-card-reason"></div>
       <div class="focus-card-actions">
-        <button type="button" class="btn-sm focus-prev">‹ 上一處</button>
+        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
         <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
-        <button type="button" class="btn-sm focus-next">下一處 ›</button>
-        <label class="focus-check-label"><input type="checkbox" class="focus-check"> 已確認</label>
+        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
+        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
       </div>
     </div>
   `;
@@ -8226,18 +8304,7 @@ function bindPreviewPanelEvents(item, panel) {
       if (idx >= 0) railJumpToMark(item.id, idx);
     });
     focusCard.querySelector('.focus-check')?.addEventListener('change', (e) => {
-      const idx = focusMarkIndexFor(item);
-      if (idx < 0) return;
-      railToggleReviewed(item.id, idx, e.target.checked);
-      // 打勾後焦點卡自動移到下一處未確認（不跳轉、不捲頁，節奏留在卡上）
-      if (e.target.checked) {
-        const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
-        for (let step = 1; step <= marks.length; step++) {
-          const n = (idx + step) % marks.length;
-          if (!_rail.reviewed.has(`${item.id}:${n}`)) { _rail.lastMarkKey = `${item.id}:${n}`; break; }
-        }
-        updateFocusCard(item);
-      }
+      focusCheckCurrent(item, e.target.checked);
     });
   }
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
@@ -8318,7 +8385,15 @@ function setBatchItemStatus(id, status) {
 }
 
 function checkReady() {
-  startBtn.disabled = batchQueue.filter(i => i.status === 'pending').length === 0 || isRunning;
+  const pending = batchQueue.filter(i => i.status === 'pending').length;
+  startBtn.disabled = pending === 0 || isRunning;
+  // 必修 A4：停用原因寫明，不留死按鈕
+  startBtn.title = isRunning ? '辨識中'
+    : pending > 0 ? ''
+    : batchQueue.some(i => i.status === 'error' || i.status === 'cancelled')
+      ? '沒有待辨識檔案：請按檔案旁的「↻ 重新加入」，或移除後重新選檔'
+      : batchQueue.length ? '沒有待辨識檔案：已完成的檔案請按「重新辨識」，或加新檔案'
+      : '請先選一個錄音檔';
 }
 
 document.getElementById('btnAddFiles')?.addEventListener('click', () => fileInput.click());
@@ -10037,7 +10112,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     if (reviewMarks.length > 0) {
       // 覆核 r3 S-j：分開說原因（鬼打牆 vs 接縫），不把接縫寫成「模型一直重複」
       const seamN = reviewMarks.filter((m) => m.kind === 'seam').length;
-      showUvrNotice(`有 ${reviewMarks.length} 段可能漏字${seamN > 0 ? `（其中 ${seamN} 段在兩段接縫處）` : ''}，已在下方預覽標出，可點選重聽確認。`, file && file.name);
+      showUvrNotice(`有 ${reviewMarks.length} 段可能漏字${seamN > 0 ? `（其中 ${seamN} 段在兩段接縫處）` : ''}，已在待確認清單標出，可點選重聽確認。`, file && file.name);
     }
     _m.inferenceMs = Date.now() - _inferStart;
     _m.seamMarks = reviewMarks.filter((m) => m.kind === 'seam').length;
@@ -10117,7 +10192,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         for (const m of hm) reviewMarks.push(m);
         reviewMarks.sort((a, b) => a.startSec - b.startSec);
         log(`🔍 有 ${hm.length} 句字幕可能有誤（例如影片常見套話、字速太快），已在預覽標出`, 'info');
-        showUvrNotice(`有 ${hm.length} 句字幕可能有誤，已在下方預覽標出，可點選重聽確認（字幕檔裡不會有記號）。`, file && file.name);
+        showUvrNotice(`有 ${hm.length} 句字幕可能有誤，已在待確認清單標出，可點選重聽確認（字幕檔裡不會有記號）。`, file && file.name);
       }
     } catch (_) { /* 偵測失敗不影響字幕 */ }
     const fmt2 = document.getElementById('outFormat').value;
@@ -10425,7 +10500,30 @@ document.addEventListener('visibilitychange', () => {
 // ── 一鍵自測
 const SELFTEST_KEY = 'whisper-selftest', SELFTEST_PROMPT_KEY = 'whisper-selftest-prompt';
 const SELFTEST_MODEL = 'Xenova/whisper-base';
-const _selfTest = { running: false, invalid: false };
+const _selfTest = { running: false, invalid: false, cancelled: false, locked: null };
+/** 必修 A7：自測期間鎖定設定（除取消鈕外全停用），結束還原原本停用狀態。 */
+function lockForSelfTest(on) {
+  if (on) {
+    _selfTest.locked = new Map();
+    document.querySelectorAll('.wrap button, .wrap input, .wrap select, .wrap textarea').forEach((el) => {
+      if (el.id === 'btnSelfTest') return;
+      _selfTest.locked.set(el, el.disabled);
+      el.disabled = true;
+    });
+    dropZone.classList.add('disabled');
+  } else if (_selfTest.locked) {
+    _selfTest.locked.forEach((was, el) => { el.disabled = was; });
+    _selfTest.locked = null;
+    dropZone.classList.remove('disabled');
+  }
+}
+function cancelSelfTest() {
+  if (!_selfTest.running) return;
+  _selfTest.cancelled = true;
+  isCancelled = true;
+  fireCancelRejects();
+  try { inferenceWorker?.terminate(); } catch (_) {}
+}
 /** 純函式：燈號（rtf＝處理時間÷音訊長度） */
 function selfTestLight(rtf) { return rtf <= 0.8 ? 'green' : rtf <= 1.0 ? 'yellow' : 'red'; }
 /** 純函式：要測哪一段（秒）：錄音夠長就取第 2 分鐘起的 60 秒，避開片頭；太短就整段 */
@@ -10468,7 +10566,7 @@ let _selfTestLast = null;
 function setSelfTestBtn(state, text) {
   const b = document.getElementById('btnSelfTest'); if (!b) return;
   b.dataset.state = state;
-  b.disabled = state === 'running' || state === 'downloading' || state === 'disabled-offline';
+  b.disabled = state === 'disabled-offline'; // 必修 A7：測試中按鈕＝取消，不停用
   b.textContent = text || (state === 'idle' ? '🩺 測試這台電腦（約 1–2 分鐘）' : state === 'disabled-offline' ? '🩺 測試這台電腦（需要網路）' : b.textContent);
 }
 function showSelfTestResult(r) {
@@ -10479,6 +10577,7 @@ function showSelfTestResult(r) {
   document.getElementById('selfTestSummary').textContent = rep.summary;
   document.getElementById('selfTestCauses').replaceChildren(...rep.causes.map((c) => { const li = document.createElement('li'); li.dataset.cause = c.key; li.textContent = c.text; return li; }));
   card.classList.add('show');
+  card.scrollIntoView({ block: 'nearest', behavior: railSmooth() });
 }
 function showSelfTestInvalid() {
   const card = document.getElementById('selfTestResult'); if (!card) return;
@@ -10487,6 +10586,7 @@ function showSelfTestInvalid() {
   document.getElementById('selfTestSummary').textContent = '測試中請留在這個頁面。';
   document.getElementById('selfTestCauses').replaceChildren();
   card.classList.add('show');
+  card.scrollIntoView({ block: 'nearest', behavior: railSmooth() });
 }
 async function refreshSelfTestAvailability() {
   if (_selfTest.running) return;
@@ -10514,14 +10614,15 @@ async function runSelfTest() {
   if (!file) { flashHint(hint, '請先在上方選一個錄音檔，會拿其中 1 分鐘來測（不會存任何資料）。'); return; }
   try { localStorage.setItem(SELFTEST_PROMPT_KEY, 'dismissed'); } catch (_) {}
   maybeShowSelfTestPrompt();
-  _selfTest.running = true; _selfTest.invalid = false;
+  _selfTest.running = true; _selfTest.invalid = false; _selfTest.cancelled = false;
   isRunning = true; isCancelled = false;
+  lockForSelfTest(true);
   setModelButtonsDisabled(true); startBtn.disabled = true;
   document.getElementById('selfTestResult')?.classList.remove('show');
   const t0 = performance.now();
-  const tick = setInterval(() => { if (document.getElementById('btnSelfTest').dataset.state === 'running') setSelfTestBtn('running', `測試中… ${Math.round((performance.now() - t0) / 1000)} 秒`); }, 1000);
-  setSelfTestBtn('running', '測試中… 0 秒');
-  if (hint) hint.textContent = '請留在這個頁面，不要切換分頁';
+  const tick = setInterval(() => { if (document.getElementById('btnSelfTest').dataset.state === 'running') setSelfTestBtn('running', `測試中… ${Math.round((performance.now() - t0) / 1000)} 秒（按一下取消）`); }, 1000);
+  setSelfTestBtn('running', '測試中… 0 秒（按一下取消）');
+  if (hint) hint.textContent = '測試中：請留在這個頁面，不要切換分頁；設定已暫時鎖定，按測試鈕可取消。';
   let w = null;
   try {
     await readPowerState();
@@ -10606,18 +10707,22 @@ async function runSelfTest() {
     showSelfTestResult(r);
     if (hint) hint.textContent = '';
   } catch (e) {
-    if (e?.message !== 'CANCELLED') flashHint(hint, '測試沒有完成：' + (e?.message || e) + '。可以直接開始辨識，或稍後再測一次。');
+    if (_selfTest.cancelled) flashHint(hint, '已取消測試。可以直接開始辨識，或稍後再測一次。');
+    else if (e?.message !== 'CANCELLED') flashHint(hint, '測試沒有完成：' + (e?.message || e) + '。可以直接開始辨識，或稍後再測一次。');
   } finally {
     clearInterval(tick);
     try { inferenceWorker?.terminate(); } catch (_) {}
     inferenceWorker = null; workerReady = false; loadedModel = null;   // 下次開始會重新載入（依挑好的 CPU／顯示卡）
-    _selfTest.running = false; isRunning = false;
+    _selfTest.running = false; isRunning = false; isCancelled = false;
+    lockForSelfTest(false);
     setModelButtonsDisabled(false);
-    startBtn.disabled = batchQueue.filter((i) => i.status === 'pending').length === 0;
+    checkReady();
     await refreshSelfTestAvailability();
   }
 }
-document.getElementById('btnSelfTest')?.addEventListener('click', runSelfTest);
+document.getElementById('btnSelfTest')?.addEventListener('click', () => {
+  if (_selfTest.running) cancelSelfTest(); else runSelfTest();
+});
 document.getElementById('btnSelfTestGo')?.addEventListener('click', runSelfTest);
 document.getElementById('btnSelfTestAgain')?.addEventListener('click', runSelfTest);
 document.getElementById('btnSelfTestLater')?.addEventListener('click', () => {
@@ -10662,6 +10767,7 @@ startBtn.addEventListener('click', async () => {
 
   isRunning = true;
   isCancelled = false;
+  await runPreflight(); // 必修 A5：開始前同步檢查（只提醒、不擋），提醒在辨識前就出現
   clearUvrNotice();
   setModelButtonsDisabled(true);   // 與 isRunning 同一時刻（早於任何 await）：辨識中切換模型會釋放執行中的 Worker
   startMemMonitor();
@@ -10705,10 +10811,10 @@ startBtn.addEventListener('click', async () => {
   logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
   { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
-  runPreflight();          // r10d：開工前檢查（只提醒、不擋）
   setRunNotes(true);
 
   let doneCount = 0, errorCount = 0, cancelledCount = 0;
+  let _landReviewItemId = null; // 必修 A1：單檔完成後要捲到的預覽（批次不自動開、不捲）
 
   try { // ── try/finally 保障：任何例外都能釋放 Wake Lock 並還原 UI ──
 
@@ -10791,6 +10897,11 @@ startBtn.addEventListener('click', async () => {
         const btnSaveToFolder = document.getElementById('btnSaveToFolder');
         btnSaveToFolder.disabled = !outFolderHandle;
         document.getElementById('resultCard').classList.add('show');
+        // 必修 A1：單檔辨識完成自動開預覽，播放器＋焦點卡第一秒就在編輯器上方；
+        // 批次維持手動逐檔開（記憶體考量）。落點捲動在 finally 統一處理。
+        _landReviewItemId = item.id;
+        const doneItem = batchQueue.find(qi => qi.id === item.id);
+        if (doneItem && !doneItem.previewOpen) togglePreviewPanel(item.id);
       } else {
         if (!outFolderHandle) {
           const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
@@ -10846,7 +10957,7 @@ startBtn.addEventListener('click', async () => {
     setModelButtonsDisabled(false);   // 放在任何 await 之前：即使後面的清理丟出例外，按鈕也會恢復
     stopMemMonitor(); // 記憶體監控橫跨整個批次（非單一檔案），故與 startMemMonitor() 對應置於此
     await releaseWakeLock(); // 🔓 辨識結束，釋放螢幕常亮
-    startBtn.disabled = batchQueue.filter(i => i.status === 'pending').length === 0;
+    checkReady();
     fileInput.disabled = false;
     dropZone.classList.remove('disabled');
     cancelBtn.classList.remove('show');
@@ -10858,6 +10969,18 @@ startBtn.addEventListener('click', async () => {
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
     _runWasCancelled = isCancelled; // PR-3 M2：取消收尾不進完成態（操作列保持完整、設定不收合）
     renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
+    // 必修 A1/A6：單檔完成落點——捲到播放器／焦點卡交界，焦點落焦點卡（無待確認則編輯器首段），
+    // 不停在進度／log 附近自己找編輯起點。
+    if (_landReviewItemId != null && !isCancelled) {
+      const landId = _landReviewItemId;
+      requestAnimationFrame(() => {
+        const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${landId}"]`);
+        (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        const check = panel?.querySelector('.focus-card:not([hidden])');
+        const firstText = document.querySelector('.editor-row .editor-text');
+        (check || firstText)?.focus({ preventScroll: true });
+      });
+    }
   }
 });
 
@@ -12343,13 +12466,39 @@ function pr3Init() {
   // M2：完成態「重新辨識」——把已完成／失敗／已取消的項目放回待辨識，恢復完整操作列與設定區；
   //   不自動開跑，讓使用者先檢查設定再按「開始辨識」。
   document.getElementById('btnRerun')?.addEventListener('click', () => {
-    batchQueue.forEach((i) => { if (i.status === 'done' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending'; });
+    // 必修 A3：未套用編輯先確認，不無聲清掉
+    if (_editorDirty && !confirm('目前有未套用的編輯，重新辨識會清掉這些編輯。確定要重新辨識嗎？')) return;
+    batchQueue.forEach((i) => {
+      if (i.status === 'done' || i.status === 'error' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending';
+      // 舊結果離場：關預覽、釋放舊下載連結，prep 不殘留可下載的舊版
+      if (i.previewUrl) { URL.revokeObjectURL(i.previewUrl); i.previewUrl = null; }
+      i.previewOpen = false;
+      if (i.dlUrl) { URL.revokeObjectURL(i.dlUrl); i.dlUrl = null; i.dlFilename = null; }
+      i.savedToFolder = false;
+      railPruneReviewed(i.id);
+    });
     _runWasCancelled = false;
+    _completionDeclared = false;
+    _rail.lastMarkKey = null;
+    _editorChunks = []; _editorOriginal = []; _editorItemId = null; _rail.editorActive = false;
+    _editorDirty = false; _editorAppliedKey = ''; _editorCurrentIndex = 0;
+    document.getElementById('editorList')?.replaceChildren();
+    const dlBtn = document.getElementById('dlBtn');
+    if (dlBtn) {
+      if (dlBtn.href && dlBtn.href.startsWith('blob:')) URL.revokeObjectURL(dlBtn.href);
+      dlBtn.removeAttribute('href'); dlBtn.removeAttribute('download');
+    }
+    document.getElementById('resultCard')?.classList.remove('show');
+    document.getElementById('batchSummary')?.classList.remove('show');
+    document.getElementById('progArea')?.classList.remove('show');
+    const pf = document.getElementById('preflight');
+    if (pf) { pf.classList.remove('show'); pf.dataset.state = 'hidden'; }
     renderBatchQueue();
     checkReady();
     renderRightRail(); // syncStage：階段回 prep，設定區恢復顯示、操作列恢復完整
-    const startBtn = document.getElementById('startBtn');
-    if (startBtn) startBtn.focus();
+    // 落點回準備區頂部（佇列／設定），焦點給開始鍵但不捲到底部 sticky 列
+    document.getElementById('batchQueue')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    document.getElementById('startBtn')?.focus({ preventScroll: true });
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
   // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）

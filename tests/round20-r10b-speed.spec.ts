@@ -285,7 +285,7 @@ test.describe('r10b 主程式與畫面', () => {
     await expect(page.locator('#uvrNotice')).toContainText('有 1 段可能漏字');
     // 預覽：待確認清單，點一下跳到該時間
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-    await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     // PR-3 M4：左欄標題改為不含計數的短句，計數只留右欄待確認清單
     await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
@@ -401,7 +401,7 @@ test.describe('r10b 第 1 輪覆核修正', () => {
     for (const k of ['W0', 'W1已做']) expect(txt, `${k} 在續傳點之前`).not.toContain(k);
     expect(await page.locator('#logBox').innerText()).toContain('斷點續傳：從 0:40 繼續');
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-    await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     // 續傳前的待確認保留 1 筆；另外這份測試音訊整段有聲、接縫附近卻好幾秒沒字 → 覆核 r3 S-l 會加「這附近有一段沒有字幕」
     const items = page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`);
     // 核對連動：桌面左欄清單預設收合，先點標題展開再驗可見性／讀文字
@@ -555,7 +555,7 @@ test.describe('r10b 第 2 輪覆核修正', () => {
         // 覆核 r3 S-n：補聽結果本身鬼打牆 → 字照收、預覽標記
         expect(txt).toContain('補字'); expect(txt).not.toContain('⚠');
         const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-        await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
         await expect(page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`)).toHaveCount(1);
       } else {
         for (const k of ['A1', 'A2', 'B1', 'B2', 'C1']) expect(txt).toContain(k);
@@ -567,7 +567,7 @@ test.describe('r10b 第 2 輪覆核修正', () => {
         if (mode === 'oom') expect(loads).toBe(2); else expect(loads).toBe(1);
         expect(txt).not.toContain('⚠');
         const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-        await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
         await expect(page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`)).toHaveCount(1);
         await expect(page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`)).toContainText('接縫');
       }
