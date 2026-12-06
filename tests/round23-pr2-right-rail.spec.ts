@@ -82,8 +82,11 @@ test.describe('PR-2 右欄核對工作檯', () => {
     const ctx = await newCtx(browser); const page = await ctx.newPage();
     await page.goto(BASE_URL);
     await expect(page.locator('#railStatusBody')).toContainText('尚未選擇檔案');
+    // 順暢收尾 R5：prep 無資料時待確認／段落格隱藏（文案仍在 DOM，斷言 hidden 防假綠）
+    await expect(page.locator('#railReviewCell')).toBeHidden();
     await expect(page.locator('#railReviewList')).toContainText('完成辨識後，這裡會列出要確認的段落');
     await expect(page.locator('#railReviewCount')).toContainText('共 0 處，剩 0 處未確認');
+    await expect(page.locator('#railSegNavCell')).toBeHidden();
     await expect(page.locator('#railSegNavBody')).toContainText('尚未有字幕段落');
     await expect(page.locator('#railSettingsHonesty')).toContainText('開始辨識前請先確認設定');
     await expect(page.locator('#railPreviewCell')).toBeHidden();

@@ -1155,8 +1155,11 @@
     .app-dialog-body { max-height: 100dvh; height: 100%; }
   }
   /* 加檔案入口只在編輯階段出現（辨識前用拖放區、辨識中不加檔擋路） */
-  #btnAddFiles { display: none; min-height: 44px; margin-left: auto; }
+  #btnAddFiles { display: none; min-height: 44px; }
   body[data-stage="review"] #btnAddFiles { display: inline-flex; align-items: center; }
+  /* 順暢收尾 R4：展開設定入口前移佇列列（review 才顯示，與加檔案同屬下一次語意群） */
+  #btnStageSettingsToggleTop { display: none; min-height: 44px; margin-left: auto; }
+  body[data-stage="review"] #btnStageSettingsToggleTop { display: inline-flex; align-items: center; }
   /* 預覽面板收合列：外觀／燒入各一行（並排），左清單收合總覽內捲上限 */
   .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
   .preview-style-details, .burnin-details { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); padding: 0 0.6rem; }
@@ -1206,6 +1209,8 @@
 
   .batch-queue-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     align-items: center;
     justify-content: space-between;
     padding: 0.75rem 1rem;
@@ -1948,8 +1953,10 @@
     <div class="batch-queue-header">
       <span class="batch-queue-title">📋 批次佇列</span>
       <span class="batch-count" id="batchCount">0 個檔案</span>
+      <button type="button" class="btn-sm" id="btnStageSettingsToggleTop" aria-expanded="false">展開設定</button>
       <button type="button" class="btn-sm" id="btnAddFiles">＋ 加檔案</button>
     </div>
+    <div class="completion-note" id="queueMixedNote" hidden style="padding:0.5rem 1rem;"></div>
     <div id="batchList"></div>
   </div>
 
@@ -2066,7 +2073,9 @@
       <div class="completion-zone-head">
         <div class="completion-zone-title" id="completionZoneTitle" tabindex="-1">完成區：下載、燒入、外觀與紀錄</div>
         <button type="button" class="btn-sm" id="btnBackToEdit">← 返回編輯</button>
+        <button type="button" class="btn-sm" id="btnCompletionNextFile">＋ 辨識下一支（加檔案）</button>
       </div>
+      <div class="completion-note" id="completionNextNote">辨識下一支會保留這一支在佇列（仍可下載），新檔用目前設定辨識；加檔後不會自動開始，按「開始辨識」才跑。自訂輸出檔名在多檔時不適用，沿用各檔檔名。</div>
       <div class="completion-section" aria-labelledby="completionDownloadTitle">
         <div class="completion-section-title" id="completionDownloadTitle">⬇ 下載字幕</div>
         <div class="completion-folder-row">
@@ -2093,7 +2102,7 @@
       </div>
       <div class="completion-section" aria-labelledby="completionAppearanceTitle">
         <div class="completion-section-title" id="completionAppearanceTitle">字幕外觀</div>
-        <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
+        <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
         <div class="burnin-actions"><button type="button" class="btn-sm" id="btnCompletionAppearance">調整字幕外觀（回到播放器）</button></div>
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
@@ -2235,6 +2244,7 @@
       <div class="opt-group">
         <label>輸出檔名（不含副檔名）</label>
         <input type="text" id="outFilename" placeholder="留空則沿用音訊檔名" />
+        <div class="completion-note" id="outFilenameBatchHint" hidden></div>
       </div>
       <div class="opt-group">
         <label>輸出格式</label>
@@ -2439,7 +2449,7 @@
   <div class="stage-note" id="stageSettingsNote">
     <span>設定已收合：原設定只影響下一次辨識，不會改變已經產出的字幕。</span>
     <span>
-      <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+      <button class="btn-diag" id="btnStageSettingsToggle" type="button" aria-expanded="false">展開設定</button>
     </span>
   </div>
 
@@ -2486,6 +2496,7 @@
     </div>
     <!-- PR-3 M7：處理紀錄匯出（僅本機下載、不會上傳）＋展開／收合 -->
     <div class="log-toolbar">
+      <button class="btn-diag" id="btnReturnCompletionFromLog" type="button" hidden>← 回完成區</button>
       <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
       <button class="btn-diag" id="btnCopyLog" type="button" disabled>📋 複製紀錄</button>
       <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
@@ -2514,6 +2525,8 @@
     <section class="rail-cell" id="railStatusCell" aria-labelledby="railStatusTitle">
       <h2 id="railStatusTitle">本檔狀態</h2>
       <div class="rail-status-line" id="railStatusBody">尚未選擇檔案</div>
+      <!-- 順暢收尾 R5：aria-live 放常駐狀態格，待確認格隱藏時播報不失效 -->
+      <div class="rail-live sr-only" id="railLive" aria-live="polite"></div>
     </section>
     <section class="rail-cell" id="railReviewCell" aria-labelledby="railReviewTitle">
       <h2 id="railReviewTitle">待確認清單</h2>
@@ -2525,7 +2538,6 @@
       <div class="rail-review-list" id="railReviewList">
         <p class="rail-empty">完成辨識後，這裡會列出要確認的段落。</p>
       </div>
-      <div class="rail-live sr-only" id="railLive" aria-live="polite"></div>
     </section>
     <section class="rail-cell" id="railSegNavCell" aria-labelledby="railSegNavTitle">
       <h2 id="railSegNavTitle">段落導覽</h2>
@@ -4717,9 +4729,10 @@ _editorDirty = editorContentKey(_editorChunks)!== _editorAppliedKey;
 const note = document.getElementById('editorDirtyNote');
 if (note) note.hidden =!_editorDirty;
 const applyBtn = document.getElementById('editorApplyBtn');
+// 順暢收尾 R7：無 dirty 改「已套用」文案但不 disabled——改輸出格式後仍可再按重新產生輸出
 if (applyBtn) applyBtn.textContent = _editorDirty
 ? '● 有未套用的編輯——套用並重新產生輸出'
-: '✎ 套用編輯並重新產生輸出';
+: '✓ 已套用（再按一次重新產生輸出）';
 }
 /** 編輯內容變動後的統一同步：dirty 指示＋右欄段落導覽（已編輯段數）。 */
 function markEditorEdited() {
@@ -6185,8 +6198,10 @@ function syncStage() {
     // 離開 review 時還原「展開設定」為預設收合（下次進 review 仍預設收合）
     if (stage !== 'review') {
       document.body.classList.remove('stage-settings-open');
-      const tgl = document.getElementById('btnStageSettingsToggle');
-      if (tgl) tgl.textContent = '展開設定';
+      for (const id of ['btnStageSettingsToggle', 'btnStageSettingsToggleTop']) {
+        const tgl = document.getElementById(id);
+        if (tgl) { tgl.textContent = '展開設定'; tgl.setAttribute('aria-expanded', 'false'); }
+      }
     }
     // 第一步骨架 Q10：預覽 details 展開記憶限單次 review——進出 review 都清除，
     // 下次進編輯路徑乾淨（左清單永久記憶抵銷預設的教訓）。
@@ -6526,6 +6541,18 @@ function railRenderStatus() {
   body.innerHTML = html;
 }
 
+/** 順暢收尾 R5：右欄格資料驅動隱藏；藏格時焦點在格內先移出，不落隱藏子樹。 */
+function railSetCellHidden(cellId, hide) {
+  const cell = railEl(cellId);
+  if (!cell) return;
+  if (hide && cell.contains(document.activeElement)) {
+    const target = document.getElementById('btnRerun') || document.getElementById('startBtn');
+    if (target && target.offsetParent !== null) target.focus({ preventScroll: true });
+    else document.activeElement?.blur();
+  }
+  cell.hidden = !!hide;
+}
+
 /** ② 待確認清單：批次合併、分組顯示（按檔名分組，每組有檔名標頭）；單檔不分組。 */
 function railRenderReview() {
   const list = railEl('railReviewList');
@@ -6541,6 +6568,8 @@ function railRenderReview() {
     if (marks.length) groups.push({ item, marks });
   }
   railUpdateReviewCount();
+  // R5：無標記且非 review 藏格（review 無標記保留誠實句）；running 部分 done 有標記不藏
+  railSetCellHidden('railReviewCell', !groups.length && railStage() !== 'review');
   if (!groups.length) {
     list.innerHTML = `<p class="rail-empty">${stage === 'running' ? '辨識完成後才有待確認項目。' : stage === 'review' ? '沒有發現可疑段落，仍建議快速瀏覽一次。' : '完成辨識後，這裡會列出要確認的段落。'}</p>`;
     return;
@@ -6605,6 +6634,8 @@ function railJumpUnconfirmed(dir) {
 function railUpdateSegNav() {
   const body = railEl('railSegNavBody');
   if (!body) return;
+  // R5：無編輯器且無完成檔藏段落格（prep 不顯示空文案佔位）
+  railSetCellHidden('railSegNavCell', !(_rail.editorActive && _editorChunks.length) && !batchQueue.some((i) => i.status === 'done'));
   const nav = railEl('railTooFastNav');
   if (_rail.editorActive && _editorChunks.length) {
     const total = _editorChunks.length;
@@ -6675,7 +6706,8 @@ function railRenderSettings() {
     ? '開始辨識前請先確認設定。'
     : '以下設定只影響下一次辨識，不會改變已經產出的字幕。如需套用新設定，請重新辨識。';
   const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
-  const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
+  const multiFile = batchQueue.filter((i) => i.status !== 'cancelled').length > 1;
+  const fname = multiFile ? '沿用各檔檔名（多檔）' : ((railEl('outFilename')?.value || '').trim() || '沿用音訊檔名');
   const folder = outFolderHandle ? `${outFolderHandle.name}/` : '瀏覽器預設下載路徑'; // 必修 B：讀 handle 真值，不讀 div.value
   const postN = railBadgeCount('postActiveBadge');
   const dictN = (typeof medicalDict !== 'undefined' && Array.isArray(medicalDict)) ? medicalDict.length : 0;
@@ -6739,12 +6771,21 @@ function railRenderExport() {
     p.textContent = text;
     btns.appendChild(p);
   };
-  if (_rail.editorActive && done.length === 1) {
-    // 單檔：下載／存資料夾／人聲 WAV，重用既有控制
+  // 順暢收尾 R3：判準依目前編輯檔（下一支跑完 done=2 仍是編輯模式，不誤切批次文案）
+  const editorBound = _rail.editorActive && _editorItemId != null;
+  if (editorBound) {
+    // 編輯檔：下載／存資料夾／人聲 WAV，重用既有控制
     if (note) note.hidden = true;
     mkBtn(dlBtn?.textContent?.trim() || '⬇ 下載字幕', false, false, () => dlBtn?.click());
     mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click(), saveBtn?.title || '');
     if (vocalBtn && vocalBtn.style.display !== 'none') mkBtn('🎤 下載人聲音訊（WAV）', true, false, () => vocalBtn.click());
+    if (done.length > 1) {
+      const boundName = batchQueue.find((i) => i.id === _editorItemId)?.file.name || '';
+      mkNote(`目前編輯的是「${boundName}」；其餘字幕在佇列逐檔下載。`);
+      const unsaved = done.filter((i) => !i.savedToFolder && i.dlUrl);
+      if (unsaved.length > 1 && !isRunning) mkBtn(`⬇ 全部打包下載 ZIP（${unsaved.length} 個字幕）`, true, false, () => zipBtn?.click());
+      else if (unsaved.length > 1) mkNote('辨識全部完成後可打包 ZIP 下載。');
+    }
   } else {
     // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
     if (note) note.hidden = false;
@@ -6763,7 +6804,7 @@ function railRenderExport() {
   }
   // 必修 B：燒入文案依模式分岔，不叫批次使用者按不存在的「完成編輯」，
   // 已宣告者也不再叫他去按已消失的宣告鈕；手機無左欄，不寫方向。
-  if (_rail.editorActive && done.length === 1) {
+  if (editorBound) {
     mkNote(_completionDeclared
       ? '🎬 燒入影片：完成區已展開，可下載 ASS＋複製 ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。'
       : '🎬 燒入影片：按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
@@ -7107,9 +7148,13 @@ function syncCompletionUi() {
   if (summary) {
     const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
     summary.textContent = item
-      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
-      : '字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
+      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
+      : '字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
   }
+  // 順暢收尾 R2：外觀／log 目的地的「回完成區」只在宣告後顯示（含面板重建後的新節點）
+  document.querySelectorAll('.btn-return-completion').forEach((b) => { b.hidden = !_completionDeclared; });
+  const returnFromLog = document.getElementById('btnReturnCompletionFromLog');
+  if (returnFromLog) returnFromLog.hidden = !_completionDeclared;
   const exportLogBtn = document.getElementById('btnCompletionExportLog');
   const srcLogBtn = document.getElementById('btnExportLog');
   if (exportLogBtn && srcLogBtn) exportLogBtn.disabled = srcLogBtn.disabled;
@@ -7130,7 +7175,13 @@ function backToEdit() {
   _completionDeclared = false;
   syncCompletionUi();
   document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
-  document.getElementById('btnDeclareComplete')?.focus({ preventScroll: true });
+  // R2：焦點落工具列首個控件（與捲動落點同屏），不再落清單下方的宣告鈕
+  document.getElementById('editorEndTime')?.focus({ preventScroll: true });
+}
+/** 順暢收尾 R2：從外觀／log 目的地回完成區，焦點落完成區標題。 */
+function returnToCompletion() {
+  document.getElementById('completionZone')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  document.getElementById('completionZoneTitle')?.focus({ preventScroll: true });
 }
 
 /** 輸出資料夾單一來源同步：辨識前列＋完成區列＋儲存鈕＋右欄鏡像同一 outFolderHandle。 */
@@ -7282,6 +7333,7 @@ document.addEventListener('keydown', (e) => {
 function bindCompletionUi() {
   document.getElementById('btnDeclareComplete')?.addEventListener('click', declareComplete);
   document.getElementById('btnBackToEdit')?.addEventListener('click', backToEdit);
+  document.getElementById('btnCompletionNextFile')?.addEventListener('click', () => fileInput.click());
   document.getElementById('btnDownloadShortcut')?.addEventListener('click', () => {
     document.getElementById('dlBtn')?.click(); // dirty 防護在 dlBtn 攔截層統一處理
   });
@@ -7303,8 +7355,12 @@ function bindCompletionUi() {
     document.getElementById('btnExportLog')?.click();
   });
   document.getElementById('btnCompletionViewLog')?.addEventListener('click', () => {
-    document.getElementById('progArea')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    const area = document.getElementById('progArea');
+    area?.classList.add('show'); // R2：目的地先確保可見，返回鈕才點得到
+    area?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    document.getElementById('btnReturnCompletionFromLog')?.focus({ preventScroll: true });
   });
+  document.getElementById('btnReturnCompletionFromLog')?.addEventListener('click', returnToCompletion);
   syncOutFolderUi();
   syncCompletionUi();
 }
@@ -8267,7 +8323,26 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/** 順暢收尾 R8：多檔時自訂輸出檔名不適用（getOutputBasename 沿用各檔檔名），誠實提示不靜默忽略。 */
+function syncOutFilenameBatchHint() {
+  const hint = document.getElementById('outFilenameBatchHint');
+  if (!hint) return;
+  const n = batchQueue.filter((i) => i.status !== 'cancelled').length;
+  hint.hidden = n <= 1;
+  if (n > 1) hint.textContent = `目前有 ${n} 檔：多檔時沿用各檔檔名，此欄只用於單檔。`;
+}
+/** 順暢收尾 R3：佇列同時有完成與待辨識（下一支）時的誠實提示。 */
+function syncQueueMixedNote() {
+  const note = document.getElementById('queueMixedNote');
+  if (!note) return;
+  const hasDone = batchQueue.some((i) => i.status === 'done');
+  const hasPending = batchQueue.some((i) => i.status === 'pending');
+  note.hidden = !(hasDone && hasPending);
+  if (!note.hidden) note.textContent = '已加入下一支：將用目前設定辨識（改設定請按「展開設定」）；上一支保留在佇列可下載；自訂輸出檔名在多檔時不適用，沿用各檔檔名。';
+}
 function renderBatchQueue() {
+  syncOutFilenameBatchHint();
+  syncQueueMixedNote();
   setTimeout(() => { try { maybeShowSelfTestPrompt(); } catch (_) {} }, 0);   // r10d：選了檔、沒測過 → 提示自測
   _previewNoticeCleanups.forEach(fn => fn());
   _previewNoticeCleanups = [];
@@ -8626,6 +8701,19 @@ function buildPreviewPanel(item) {
       ${mediaTag}
       <div class="preview-overlay"></div>
     </div>
+    <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
+    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
+      <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
+      <div class="focus-card-text"></div>
+      <div class="focus-card-reason"></div>
+      <div class="focus-card-actions">
+        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
+        <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
+        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
+        <button type="button" class="btn-sm focus-add-dict" title="把編輯器選取的誤辨字（或手打）加入詞典">加入詞典</button>
+        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
+      </div>
+    </div>
     <div class="preview-collapse-row">
     <details class="preview-style-details">
       <summary>字幕外觀：字級／位置／顏色</summary>
@@ -8647,19 +8735,7 @@ function buildPreviewPanel(item) {
     </div>
     <div class="preview-format-notice"></div>
     </details>
-    </div>
-    <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
-    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
-      <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
-      <div class="focus-card-text"></div>
-      <div class="focus-card-reason"></div>
-      <div class="focus-card-actions">
-        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
-        <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
-        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
-        <button type="button" class="btn-sm focus-add-dict" title="把編輯器選取的誤辨字（或手打）加入詞典">加入詞典</button>
-        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
-      </div>
+    <button type="button" class="btn-sm btn-return-completion" ${_completionDeclared ? '' : 'hidden'}>← 回完成區</button>
     </div>
   `;
   // 第一步骨架：外觀／燒入 details 預設關，展開記憶限單次 review（syncStage 切換時清除）
@@ -8758,6 +8834,7 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.textContent = findActiveChunkText(item.chunks, t);
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
+  panel.querySelector('.btn-return-completion')?.addEventListener('click', returnToCompletion);
   const focusCard = panel.querySelector('.focus-card');
   if (focusCard) {
     focusCard.querySelector('.focus-prev')?.addEventListener('click', () => focusStep(item, -1));
@@ -13203,13 +13280,20 @@ function pr3Init() {
     cell?.scrollIntoView({ block: 'start', behavior: railSmooth() });
     cell?.querySelector('button, [tabindex]')?.focus({ preventScroll: true });
   });
-  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
+  // 順暢收尾 R4：兩個展開設定入口（佇列列＋設定區提示列）共用 toggle，文案/aria 同步；
+  // 展開捲到設定區第一塊（資料夾列），收合不捲、焦點留原鈕。
+  function toggleStageSettings() {
     const open = document.body.classList.toggle('stage-settings-open');
-    const btn = document.getElementById('btnStageSettingsToggle');
-    if (btn) btn.textContent = open ? '收合設定' : '展開設定';
+    for (const id of ['btnStageSettingsToggle', 'btnStageSettingsToggleTop']) {
+      const btn = document.getElementById(id);
+      if (btn) { btn.textContent = open ? '收合設定' : '展開設定'; btn.setAttribute('aria-expanded', String(open)); }
+    }
     setAdvancedPanelOpen('postPanel', 'postPanelHeader', open);
     setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader', open);
-  });
+    if (open) document.querySelector('.model-folder-panel')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  }
+  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', toggleStageSettings);
+  document.getElementById('btnStageSettingsToggleTop')?.addEventListener('click', toggleStageSettings);
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
 document.getElementById('chkFullSnapshotLog')?.addEventListener('change', (e) => syncFullSnapshotChecks(e.target));
