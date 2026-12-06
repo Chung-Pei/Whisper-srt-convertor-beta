@@ -1155,8 +1155,11 @@
     .app-dialog-body { max-height: 100dvh; height: 100%; }
   }
   /* 加檔案入口只在編輯階段出現（辨識前用拖放區、辨識中不加檔擋路） */
-  #btnAddFiles { display: none; min-height: 44px; margin-left: auto; }
+  #btnAddFiles { display: none; min-height: 44px; }
   body[data-stage="review"] #btnAddFiles { display: inline-flex; align-items: center; }
+  /* 順暢收尾 R4：展開設定入口前移佇列列（review 才顯示，與加檔案同屬下一次語意群） */
+  #btnStageSettingsToggleTop { display: none; min-height: 44px; margin-left: auto; }
+  body[data-stage="review"] #btnStageSettingsToggleTop { display: inline-flex; align-items: center; }
   /* 預覽面板收合列：外觀／燒入各一行（並排），左清單收合總覽內捲上限 */
   .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
   .preview-style-details, .burnin-details { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); padding: 0 0.6rem; }
@@ -1206,6 +1209,8 @@
 
   .batch-queue-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     align-items: center;
     justify-content: space-between;
     padding: 0.75rem 1rem;
@@ -1948,6 +1953,7 @@
     <div class="batch-queue-header">
       <span class="batch-queue-title">📋 批次佇列</span>
       <span class="batch-count" id="batchCount">0 個檔案</span>
+      <button type="button" class="btn-sm" id="btnStageSettingsToggleTop" aria-expanded="false">展開設定</button>
       <button type="button" class="btn-sm" id="btnAddFiles">＋ 加檔案</button>
     </div>
     <div id="batchList"></div>
@@ -2440,7 +2446,7 @@
   <div class="stage-note" id="stageSettingsNote">
     <span>設定已收合：原設定只影響下一次辨識，不會改變已經產出的字幕。</span>
     <span>
-      <button class="btn-diag" id="btnStageSettingsToggle" type="button">展開設定</button>
+      <button class="btn-diag" id="btnStageSettingsToggle" type="button" aria-expanded="false">展開設定</button>
     </span>
   </div>
 
@@ -6188,8 +6194,10 @@ function syncStage() {
     // 離開 review 時還原「展開設定」為預設收合（下次進 review 仍預設收合）
     if (stage !== 'review') {
       document.body.classList.remove('stage-settings-open');
-      const tgl = document.getElementById('btnStageSettingsToggle');
-      if (tgl) tgl.textContent = '展開設定';
+      for (const id of ['btnStageSettingsToggle', 'btnStageSettingsToggleTop']) {
+        const tgl = document.getElementById(id);
+        if (tgl) { tgl.textContent = '展開設定'; tgl.setAttribute('aria-expanded', 'false'); }
+      }
     }
     // 第一步骨架 Q10：預覽 details 展開記憶限單次 review——進出 review 都清除，
     // 下次進編輯路徑乾淨（左清單永久記憶抵銷預設的教訓）。
@@ -13232,13 +13240,20 @@ function pr3Init() {
     cell?.scrollIntoView({ block: 'start', behavior: railSmooth() });
     cell?.querySelector('button, [tabindex]')?.focus({ preventScroll: true });
   });
-  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', () => {
+  // 順暢收尾 R4：兩個展開設定入口（佇列列＋設定區提示列）共用 toggle，文案/aria 同步；
+  // 展開捲到設定區第一塊（資料夾列），收合不捲、焦點留原鈕。
+  function toggleStageSettings() {
     const open = document.body.classList.toggle('stage-settings-open');
-    const btn = document.getElementById('btnStageSettingsToggle');
-    if (btn) btn.textContent = open ? '收合設定' : '展開設定';
+    for (const id of ['btnStageSettingsToggle', 'btnStageSettingsToggleTop']) {
+      const btn = document.getElementById(id);
+      if (btn) { btn.textContent = open ? '收合設定' : '展開設定'; btn.setAttribute('aria-expanded', String(open)); }
+    }
     setAdvancedPanelOpen('postPanel', 'postPanelHeader', open);
     setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader', open);
-  });
+    if (open) document.querySelector('.model-folder-panel')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  }
+  document.getElementById('btnStageSettingsToggle')?.addEventListener('click', toggleStageSettings);
+  document.getElementById('btnStageSettingsToggleTop')?.addEventListener('click', toggleStageSettings);
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
 document.getElementById('chkFullSnapshotLog')?.addEventListener('change', (e) => syncFullSnapshotChecks(e.target));
