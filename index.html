@@ -4626,9 +4626,11 @@ let _editorEditTimes = [];
 let _editorFirstEditAt = null, _editorLastEditAt = null;
 let _editorAutoMergeRuns = [];
 let _measureActions = null;
+let _dictAddMeasure = null; // 案二之二①：編輯器加入詞典 session 計數（②加入流程寫入；initEditor 歸零）
 function resetEditorMeasure() {
   _editorOpCounts = { merge: 0, split: 0, autoMergeEvents: 0, autoMergeTotal: 0, delete: 0, add: 0, reset: 0, apply: 0, searchReplaceEvents: 0, searchReplacePlaces: 0, undo: 0, redo: 0, textEditEvents: 0, timeEditEvents: 0, reviewToggleEvents: 0 };
   _editorEditTimes = []; _editorFirstEditAt = null; _editorLastEditAt = null; _editorAutoMergeRuns = [];
+  _dictAddMeasure = { events: 0, merged: 0, conflicts: 0, appliedPlaces: 0, appliedSegments: 0, saveFailures: 0, examples: [] };
   _measureActions = { downloads: 0, downloadsByFormat: {}, dirtyChoices: {}, burninAssDownloads: 0, burninRecordAttempts: 0, ffmpegCmdCopies: 0, declaredCompleteAt: null };
 }
 resetEditorMeasure();
@@ -7397,6 +7399,7 @@ firstEditAt: bound && _editorFirstEditAt? new Date(_editorFirstEditAt).toISOStri
 lastEditAt: bound && _editorLastEditAt? new Date(_editorLastEditAt).toISOString(): null,
 activeEditSecEstimate: activeSec,
 actions: bound? JSON.parse(JSON.stringify(_measureActions)): null,
+dictAdds: bound? JSON.parse(JSON.stringify(_dictAddMeasure)): null,
 };
 }
 function measureFullSnapshotChecked() {
@@ -7430,14 +7433,18 @@ const baseChunks = snap?.baselineChunks?? item.chunks?? [];
 // 後處理範例跨步封頂 30（每步計數保留）
 let postAudit = null;
 if (snap?.postAudit) {
-let budget = 30;
+let budget = 30, placeBudget = 20;
 postAudit = { steps: snap.postAudit.steps.map((st) => {
 const ex = (st.examples || []).slice(0, Math.max(0, budget)); budget -= ex.length;
-return { step: st.step, changedSegments: st.changedSegments, segmentsBefore: st.segmentsBefore, segmentsAfter: st.segmentsAfter, examples: ex};
+const pex = (st.placeExamples || []).slice(0, Math.min(10, Math.max(0, placeBudget))); placeBudget -= pex.length;
+return { step: st.step, changedSegments: st.changedSegments, segmentsBefore: st.segmentsBefore, segmentsAfter: st.segmentsAfter, examples: ex,
+changedPlaces: (typeof st.changedPlaces === 'number') ? st.changedPlaces : null, placeExamples: pex};
 })};
 const byStep = {};
 for (const st of postAudit.steps) byStep[st.step] = st.changedSegments;
 postAudit.changedByStep = byStep;
+const placesOf = (name) => postAudit.steps.find((st) => st.step === name)?.changedPlaces ?? 0;
+postAudit.changedPlacesByStep = { medicalExact: placesOf('medicalExact'), fuzzy: placesOf('fuzzy') };
 }
 const f = {
 file: snap?.file?? { name: item.file.name, sizeBytes: item.file.size?? null, extension: (item.file.name.split('.').pop() || '').toLowerCase(), lastModified: item.file.lastModified?? null},
@@ -7458,7 +7465,7 @@ schemaVersion: 1,
 exportStage: anyEditing? 'after_editing': 'recognition_done',
 exportedAt: new Date().toISOString(),
 privacy: { includeFullSnapshot: full, includesReviewMarkText: true, includesChangeExamples: true,
-includesFullTranscript: full, includesPromptText: full, includesDictionaryContent: false, uploaded: false},
+includesFullTranscript: full, includesPromptText: full, includesDictionaryContent: false, includesDictionaryExamples: true, uploaded: false},
 app: { version: R10D_VERSION, transformersVersion: _lastTransformersVersion?? HF_TRANSFORMERS_VERSION},
 environment: measureEnvironment(),
 exportState: {
@@ -7478,6 +7485,8 @@ reviewMarks: sum((f) => f.recognition?.review?.total),
 tooFast12Baseline: sum((f) => f.recognition?.stats?.cps?.tooFastByThreshold?.['12']),
 tooFast12AtExport: sum((f) => f.editorAtExport.stats.cps.tooFastByThreshold['12']),
 changedSegments: sum((f) => f.editorAtExport.changedSegments),
+dictAddEvents: sum((f) => f.editorAtExport.dictAdds?.events),
+dictAddAppliedPlaces: sum((f) => f.editorAtExport.dictAdds?.appliedPlaces),
 },
 };
 }
@@ -7490,6 +7499,8 @@ const tf = (s) => s? `7:${s.cps.tooFastByThreshold['7']} 9:${s.cps.tooFastByThre
 lines.push(`【${f.file.name}】${f.durationSec!= null? `${(f.durationSec / 60).toFixed(1)} 分鐘`: ''} 模型 ${f.settings?.model?? '—'} 後端 ${f.settings?.backend?? '—'} dtype ${typeof f.settings?.dtype === 'object'? JSON.stringify(f.settings.dtype): (f.settings?.dtype?? '—')}`);
 if (r) lines.push(` 辨識基線：${r.stats.segments} 段，待確認 ${r.review.total} 處，太快（門檻 7/9/12/15）${tf(r.stats)}，CPS 中位 ${r.stats.cps.distribution.median?.toFixed(1)?? '—'}／最大 ${r.stats.cps.distribution.max?.toFixed(1)?? '—'}`);
 lines.push(` 匯出當下：${e.stats.segments} 段，太快 ${tf(e.stats)}（目前選用門檻 ${data.exportState.cpsThresholdSelected}），已改 ${e.changedSegments} 段，待確認已打勾 ${e.review.reviewed}/${e.review.total}`);
+const _cp = f.postAudit?.changedPlacesByStep, _da = e.dictAdds;
+if ((_cp && (_cp.medicalExact > 0 || _cp.fuzzy > 0)) || (_da && _da.events > 0)) lines.push(` 詞典校正：精確 ${_cp?.medicalExact ?? 0} 處／模糊 ${_cp?.fuzzy ?? 0} 處；本檔加入詞典 ${_da?.events ?? 0} 條（套用 ${_da?.appliedPlaces ?? 0} 處）`);
 if (f.performance?.elapsedSec!= null) lines.push(` 辨識耗時 ${(f.performance.elapsedSec / 60).toFixed(1)} 分鐘（realtime factor ${f.performance.realtimeFactor?.toFixed(2)?? '—'}）`);
 }
 return lines;
@@ -7526,8 +7537,8 @@ function buildLogText() {
     `模型：${model}／輸出格式：${fmt}`,
     `匯出階段：${data ? (data.exportStage === 'after_editing' ? '校對後' : '辨識完成（尚未校對）') : '—'}（${data?.exportStage ?? 'unknown'}）`,
     full
-      ? '隱私提示：本檔含檔案名稱、待確認逐條、改動範例，以及完整快照（全段落＋提示詞原文）；不含詞典內容。僅本機下載、不會上傳。'
-      : '隱私提示：本檔含檔案名稱、待確認逐條與改動範例，不含字幕全文、提示詞原文與詞典內容。僅本機下載、不會上傳。',
+      ? '隱私提示：本檔含檔案名稱、待確認逐條、改動範例、最多 20 處詞典校正範例（誤辨字→標準詞），以及完整快照（全段落＋提示詞原文）；不含詞典全文。僅本機下載、不會上傳。'
+      : '隱私提示：本檔含檔案名稱、待確認逐條、改動範例與最多 20 處詞典校正範例（誤辨字→標準詞），不含字幕全文、提示詞原文與詞典全文。僅本機下載、不會上傳。',
     '檔案：',
     files,
     '',
@@ -11732,12 +11743,12 @@ function guardMarker(i) { return '\x00' + String.fromCharCode(GUARD_BASE + i) + 
 /** 3c. 醫學專有名詞標注
  *  v24：正規式與跳脫只建立一次（原本每行 × 每個 variant 都重建）；逐行流程與 v23.2 完全相同。
  *  改為 async 並接受切片器；不傳切片器時行為等同同步。 */
-async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER) {
+async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER, audit = null) {
   const entries = [];
   for (const [raw, { zh, en }] of dictMap) {
     const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // 避免替換已被標注的位置（已標注者後面緊接「(」；守護標記的格式見 guardMarker）
-    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: en ? `${zh} (${en})` : zh });
+    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: en ? `${zh} (${en})` : zh, raw, zh, en: en ?? '' });
   }
 
   const out = new Array(subs.length);
@@ -11755,7 +11766,13 @@ async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER) {
 
       const marker = guardMarker(placeholders.length);
       placeholders.push({ marker, result: e.result });
-      text = text.replace(e.re, marker);
+      if (audit) {
+        let places = 0;
+        text = text.replace(e.re, () => { places++; return marker; });
+        if (places > 0) audit.push({ segmentIndex: k, raw: e.raw, zh: e.zh, en: e.en, places, similarity: null });
+      } else {
+        text = text.replace(e.re, marker);
+      }
     }
 
     // 展開所有 placeholder（由後往前避免 index 錯位）
@@ -12086,7 +12103,7 @@ function countCandidateHits(text, idx, hits) {
 }
 
 /** 聲學模糊匹配。v24：async＋切片器＋候選詞預篩；逐行替換流程與 v23.2 完全相同。 */
-async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEFAULT, slicer = NOOP_SLICER) {
+async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEFAULT, slicer = NOOP_SLICER, audit = null) {
   if (!dict || dict.length === 0) return subs;
 
   // 建立候選術語列表（zh + raw 所有 variants）
@@ -12161,6 +12178,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
           if (phoneticSimilarityUpperBound(wp, prof) < threshold - 1e-9) { start++; continue; }
           const sim = phoneticSimilarityFromProfiles(wp, prof);
           if (sim >= threshold) {
+            if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim });
             text = text.slice(0, start) + guard(en ? `${zh} (${en})` : zh) + text.slice(start + winLen);
             replaced = true;
             break; // 外層 for 因 replaced=true 隨即結束，start 不再被讀取
@@ -12303,7 +12321,16 @@ async function applyPostProcessing(chunks, opts = {}) {
   let subs = chunksToSubs(chunks);
   if (subs.length === 0) return chunks;
   let _auditPrev = subs;
-  const _audit = (name) => { _lastPostAudit.steps.push(postAuditStep(name, _auditPrev, subs)); _auditPrev = subs; };
+  const _audit = (name, collector = null) => {
+    const step = postAuditStep(name, _auditPrev, subs);
+    if (collector) {
+      step.changedPlaces = collector.reduce((a, x) => a + (x.places || 0), 0);
+      step.placeExamples = collector.slice(0, 10).map((x) => ({ segmentIndex: x.segmentIndex,
+        raw: String(x.raw ?? '').slice(0, 30), zh: String(x.zh ?? '').slice(0, 30),
+        en: String(x.en ?? '').slice(0, 60), similarity: x.similarity ?? null }));
+    } else { step.changedPlaces = null; step.placeExamples = []; }
+    _lastPostAudit.steps.push(step); _auditPrev = subs;
+  };
 
   const lang = document.getElementById('language').value || 'zh';
 
@@ -12340,14 +12367,16 @@ async function applyPostProcessing(chunks, opts = {}) {
   });
   if (cfg.medical) {
     const dictMap = buildDictMap(dictSnap);
-    subs = await applyMedicalDict(subs, dictMap, slicer);
-    _audit('medicalExact');
+    const exactAudit = [];
+    subs = await applyMedicalDict(subs, dictMap, slicer, exactAudit);
+    _audit('medicalExact', exactAudit);
   }
   // 聲學模糊匹配：在精確匹配後執行，捕捉同音異字
   if (cfg.fuzzy) {
     stage = { from: 96.3, to: 99, label: '模糊比對' };
-    subs = await applyFuzzyMedicalDict(subs, dictSnap, cfg.fuzzyThreshold, slicer);
-    _audit('fuzzy');
+    const fuzzyAudit = [];
+    subs = await applyFuzzyMedicalDict(subs, dictSnap, cfg.fuzzyThreshold, slicer, fuzzyAudit);
+    _audit('fuzzy', fuzzyAudit);
   }
 
   // 幻覺偵測：在所有後處理完成後執行（保留最終文字狀態）
