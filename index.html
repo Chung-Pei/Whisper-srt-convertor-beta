@@ -1525,11 +1525,11 @@
   .param-group input[type="number"]:focus { border-color: var(--accent); }
 
   /* Medical dict editor */
-  .dict-editor {
-    display: none;
-    margin-top: 0.6rem;
-  }
-  .dict-editor.show { display: block; }
+  .dict-editor { display: block; margin-top: 0.6rem; }
+  .dict-dialog { width: min(880px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
+  .dict-dialog .dict-table-wrap { max-height: min(52dvh, 520px); }
+  .vocab-save-status { min-height: 1.2em; font-size: 0.75rem; color: var(--muted); }
+  .vocab-save-status[data-state="error"] { color: var(--danger, #e5534b); }
 
   .dict-editor-toolbar {
     display: flex;
@@ -2149,13 +2149,21 @@
       寫幾個這堂課會講到的詞，辨識會更準。
       <details id="promptHelpMore" class="mini-help">
         <summary aria-label="提示詞的更多說明">？</summary>
-        <div>開啟「智慧後處理」裡的「醫學專有名詞標注」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
+        <div>開啟「把醫學英文名詞加入提示詞」時，會自動加上免疫學、微生物學常用英文名詞（如 antibody、IgG、MHC、Staphylococcus aureus）與詞典裡的英文名詞，不用自己打；中文術語不會進提示詞。若模型把提示詞原文照抄進字幕，會自動刪除並在完成時告訴你。</div>
       </details>
     </div>
     <label id="shortPromptRow" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.45rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
       <input type="checkbox" id="tog_short_prompt" style="width:18px;height:18px;">
-      <span><span id="shortPromptText">沒有顯示卡時用短提示詞：轉得較快，但自動加入的醫學名詞較少</span><span id="shortPromptHint" style="color:var(--text);">（要先填提示詞或開「醫學專有名詞標注」才有作用）</span></span>
+      <span><span id="shortPromptText">沒有顯示卡時用短提示詞：轉得較快，但自動加入的醫學名詞較少</span><span id="shortPromptHint" style="color:var(--text);">（要先填提示詞或開「把醫學英文名詞加入提示詞」才有作用）</span></span>
     </label>
+    <label style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.8rem;color:var(--muted);cursor:pointer;min-height:24px;">
+      <input type="checkbox" id="tog_prompt_terms" style="width:18px;height:18px;margin-top:0.1rem;">
+      <span>把醫學英文名詞加入提示詞（實驗中，預設關閉）<br><span style="font-size:0.75rem;">只加入英文名詞；含內建免疫／微生物核心名詞與課程引導句，清空詞典也不會移除，課程主題不同時請勿開啟。效果尚未驗證，可能讓辨識變慢。</span></span>
+    </label>
+    <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-top:0.55rem;">
+      <button class="btn-sm" id="btnOpenDictEditor" type="button">編輯詞典</button>
+      <span class="vocab-save-status" id="vocabSaveStatus" role="status" aria-live="polite"></span>
+    </div>
   </div>
 
   <div class="options-row stage-hide-review">
@@ -2339,7 +2347,7 @@
       <div class="post-toggle-row">
         <div class="post-toggle-info">
           <div class="post-toggle-name">醫學專有名詞標注</div>
-          <div class="post-toggle-desc">辨識醫學術語並在後方加上 [英文對照]，可自訂詞典</div>
+          <div class="post-toggle-desc">精確命中詞典原始字時，改為標準術語並在後方加上 (英文對照)；不控制提示詞名詞</div>
         </div>
         <label class="toggle-switch"><input type="checkbox" id="tog_medical"><span class="toggle-slider"></span></label>
       </div>
@@ -2347,7 +2355,7 @@
       <div class="post-toggle-row" style="border-top:1px solid rgba(255,255,255,0.04);margin-top:0.2rem;padding-top:0.45rem;">
         <div class="post-toggle-info">
           <div class="post-toggle-name">聲學模糊匹配 <span class="fuzzy-badge">v2·注音</span></div>
-          <div class="post-toggle-desc">注音聲學距離 (70%) + 字元距離 (30%) 雙層比較，可識別「具勢細胞」→「巨噬細胞」等同音異字</div>
+          <div class="post-toggle-desc">注音聲學距離 (70%) + 字元距離 (30%) 雙層比較，可識別「具勢細胞」→「巨噬細胞」等同音異字；命中時改為標準術語並加上 (英文對照)</div>
         </div>
         <label class="toggle-switch"><input type="checkbox" id="tog_fuzzy" checked><span class="toggle-slider"></span></label>
       </div>
@@ -2374,42 +2382,6 @@
         <div class="param-group"><label>前後沒字幕超過幾秒，中間的短句算可疑</label><input type="number" id="p_halluc_gap" value="3.0" min="1.0" max="10.0" step="0.5"></div>
         <div class="param-group"><label>每秒超過幾個字（英文以單字算）算太快</label><input type="number" id="p_halluc_speed" value="12" min="6" max="30" step="1"></div>
       </div>
-      <div class="dict-editor" id="dictEditor">
-        <div class="dict-editor-toolbar">
-          <select id="dictFormatSelect" class="btn-sm" style="cursor:pointer;padding:0.45rem 0.6rem;">
-            <option value="json">JSON</option>
-            <option value="csv">CSV</option>
-            <option value="tsv">TSV（Excel 可開）</option>
-          </select>
-          <button class="btn-sm" id="btnDictImport">📥 匯入</button>
-          <button class="btn-sm" id="btnDictExport">📤 匯出</button>
-          <button class="btn-sm danger" id="btnDictReset">↺ 還原預設</button>
-          <input type="file" id="dictImportFile" accept=".json,.csv,.tsv,.txt" style="display:none">
-        </div>
-        <div class="dict-table-wrap">
-          <table class="dict-table">
-            <thead>
-              <tr>
-                <th>原始／誤辨字（| 分隔）</th>
-                <th>標準中文術語</th>
-                <th>英文對照</th>
-                <th style="width:28px"></th>
-              </tr>
-            </thead>
-            <tbody id="dictTableBody"></tbody>
-          </table>
-        </div>
-        <div class="dict-add-row">
-          <input type="text" id="dictAddRaw" placeholder="原始字，可用 | 分隔多個">
-          <input type="text" id="dictAddZh" placeholder="標準中文術語">
-          <input type="text" id="dictAddEn" placeholder="English Term">
-          <button class="btn-sm" id="btnDictAdd">＋</button>
-        </div>
-        <div style="font-size:0.75rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:0.4rem;opacity:0.7;">
-          ℹ 原始字欄可用 | 分隔多個別字／Whisper 誤辨字，均對應同一術語
-        </div>
-      </div>
-
     </div>
   </div>
 
@@ -2555,6 +2527,52 @@ VAD：開・音訊正規化：關・UVR：關</div>
     <h2 class="app-dialog-title" id="appDialogTitle"></h2>
     <div class="app-dialog-text" id="appDialogText"></div>
     <div class="app-dialog-actions" id="appDialogActions"></div>
+  </div>
+</dialog>
+
+<dialog class="app-dialog dict-dialog" id="dictDialog" aria-labelledby="dictDialogTitle">
+  <div class="app-dialog-body">
+    <h2 class="app-dialog-title" id="dictDialogTitle">編輯詞典</h2>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+      <input type="search" id="dictSearch" placeholder="搜尋原始字、標準術語或英文" aria-label="搜尋詞典" style="flex:1;min-width:180px;padding:0.45rem 0.6rem;">
+      <button class="btn-sm" id="btnCloseDictEditor" type="button">完成</button>
+    </div>
+      <div class="dict-editor" id="dictEditor">
+        <div class="dict-editor-toolbar">
+          <select id="dictFormatSelect" class="btn-sm" style="cursor:pointer;padding:0.45rem 0.6rem;">
+            <option value="json">JSON</option>
+            <option value="csv">CSV</option>
+            <option value="tsv">TSV（Excel 可開）</option>
+          </select>
+          <button class="btn-sm" id="btnDictImport">📥 匯入</button>
+          <button class="btn-sm" id="btnDictExport">📤 匯出</button>
+          <button class="btn-sm danger" id="btnDictReset">↺ 還原預設</button>
+          <input type="file" id="dictImportFile" accept=".json,.csv,.tsv,.txt" style="display:none">
+        </div>
+        <div class="dict-table-wrap">
+          <table class="dict-table">
+            <thead>
+              <tr>
+                <th>原始／誤辨字（| 分隔）</th>
+                <th>標準中文術語</th>
+                <th>英文對照</th>
+                <th style="width:28px"></th>
+              </tr>
+            </thead>
+            <tbody id="dictTableBody"></tbody>
+          </table>
+        </div>
+        <div class="dict-add-row">
+          <input type="text" id="dictAddRaw" placeholder="原始字，可用 | 分隔多個">
+          <input type="text" id="dictAddZh" placeholder="標準中文術語">
+          <input type="text" id="dictAddEn" placeholder="English Term（可留空）">
+          <button class="btn-sm" id="btnDictAdd">＋</button>
+        </div>
+        <div style="font-size:0.75rem;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:0.4rem;opacity:0.7;">
+          ℹ 原始字欄可用 | 分隔多個別字／Whisper 誤辨字；英文對照可留空，留空時不加括號。修改會即時保存到這台裝置。
+        </div>
+      </div>
+
   </div>
 </dialog>
 
@@ -6260,7 +6278,11 @@ function railRenderSettings() {
   const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
   const folder = outFolderHandle ? `${outFolderHandle.name}/` : '瀏覽器預設下載路徑'; // 必修 B：讀 handle 真值，不讀 div.value
   const postN = railBadgeCount('postActiveBadge');
-  const dictN = document.querySelectorAll('#dictTableBody tr').length;
+  const dictN = (typeof medicalDict !== 'undefined' && Array.isArray(medicalDict)) ? medicalDict.length : 0;
+  const promptChars = (railEl('initialPrompt')?.value || '').trim().length;
+  const promptTerms = railEl('tog_prompt_terms')?.checked ? '開' : '關';
+  const medical = railEl('tog_medical')?.checked ? '開' : '關';
+  const fuzzy = railEl('tog_fuzzy')?.checked ? '開' : '關';
   const lang = railEl('language');
   const langText = lang ? (lang.options[lang.selectedIndex]?.textContent || '').trim() : '';
   const task = railEl('task');
@@ -6279,7 +6301,7 @@ function railRenderSettings() {
     `格式：${fmt}\n檔名：${fname}\n資料夾：${folder}`);
   set('railSumPost', 'railSumPostDetail', 'railSumPostVal', _rail.sumOpen.post,
     `已啟用 ${postN} 項`,
-    `已啟用 ${postN} 項（共 11 項）\n醫學詞典 ${dictN} 條`);
+    `已啟用 ${postN} 項（共 11 項）\n醫學詞典 ${dictN} 條\n提示詞自填 ${promptChars} 字・名詞加入提示詞 ${promptTerms}・精確標注 ${medical}・模糊校正 ${fuzzy}`);
   set('railSumRecog', 'railSumRecogDetail', 'railSumRecogVal', _rail.sumOpen.recog,
     `${langText}・${taskText}・VAD ${vad}`,
     `語言：${langText}\n任務：${taskText}\nVAD：${vad}・音訊正規化：${norm}・UVR：${uvr}`);
@@ -7250,7 +7272,8 @@ promptTextChars: (st.promptText || '').length, promptTextHash: st.promptText? me
 promptMaxTokens: st.promptMaxTokens?? null, shortPrompt:!!st.shortPrompt,
 promptTokensUsed: m.promptInfo?.used?? null, promptTokensTotal: m.promptInfo?.total?? null,
 dictEntries: st.dictEntries?? null, dictHash: st.dictJson? measureHash(st.dictJson): null,
-useDictInPrompt:!!st.useDictInPrompt,
+useDictInPrompt:!!st.useDictInPrompt, promptTermsEnabled:!!st.promptTermsEnabled,
+ dictCustomEntries: st.dictCustomEntries?? null, vocabSettingsVersion: st.vocabSettingsVersion?? null, dictSource: st.dictSource?? null,
 vadEnabled:!!st.vadEnabled, normalizeEnabled:!!st.normalizeEnabled,
 uvrEnabled:!!m.uvrEnabled, diarizationEnabled:!!st.diarizationEnabled,
 threadsSetting: st.threadsSetting?? null, outFormatAtRecognition: st.outFormatAtRecognition?? null,
@@ -9761,7 +9784,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     const task       = document.getElementById('task').value;
     // r9：提示詞＝醫學詞典英文名詞（開啟「醫學專有名詞標注」時）＋使用者輸入的提示詞；真正送進模型（見 Worker 的 decoder_input_ids）
     const userPrompt = document.getElementById('initialPrompt').value.trim();
-    const useDictInPrompt = !!document.getElementById('tog_medical')?.checked;
+    const useDictInPrompt = !!document.getElementById('tog_prompt_terms')?.checked;
     const promptText = composeWhisperPrompt(userPrompt, medicalDict, useDictInPrompt);
     _promptInfoLogged = false;
     _promptLeak.segs = 0; _promptLeak.words = 0;
@@ -9773,6 +9796,10 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       threadsSetting: document.getElementById('advThreads')?.value ?? null,
       outFormatAtRecognition: document.getElementById('outFormat')?.value ?? null,
       dictEntries: Array.isArray(medicalDict) ? medicalDict.length : null,
+      promptTermsEnabled: useDictInPrompt,
+      dictCustomEntries: (typeof vocabCustomEntryCount === 'function') ? vocabCustomEntryCount() : null,
+      vocabSettingsVersion: 1,
+      dictSource: (typeof _vocabDictSource !== 'undefined') ? _vocabDictSource : 'builtin',
       dictJson: JSON.stringify(medicalDict ?? []) };
     if (promptText) log(`💬 初始提示詞已啟用（${[userPrompt ? '你的提示詞' : '', useDictInPrompt ? '免疫／微生物等醫學英文名詞' : ''].filter(Boolean).join('＋')}）`, 'info');
     const CHUNK_SEC  = 30;
@@ -11380,6 +11407,141 @@ const DEFAULT_MEDICAL_DICT = [
 
 let medicalDict = JSON.parse(JSON.stringify(DEFAULT_MEDICAL_DICT));
 
+// ── 案二之一：詞彙持久化（白名單＋三態）與詞典整份保存 ─────────────
+// 只保存詞彙相關：提示詞、名詞加入提示詞、精確標注、模糊＋門檻、OpenCC、短提示詞、詞典。
+// 未曾由使用者改過的項目不寫入，未來改程式預設時仍可跟隨；明確開／關才保存。
+const VOCAB_STORAGE_KEY = 'whisper-vocab-settings';
+const VOCAB_SCHEMA_VERSION = 1;
+const VOCAB_BASE_DICT_VERSION = 1;
+const _vocabExplicit = new Set();
+let _vocabDictExplicit = false;
+let _vocabDictSource = 'builtin';
+let _vocabSaveTimer = null;
+let _vocabSaveFailed = false;
+const _vocabControls = [
+  ['initialPrompt', 'initialPrompt', 'value'],
+  ['tog_prompt_terms', 'promptTerms', 'checked'],
+  ['tog_medical', 'medical', 'checked'],
+  ['tog_fuzzy', 'fuzzy', 'checked'],
+  ['p_fuzzy_threshold', 'fuzzyThreshold', 'value'],
+  ['tog_opencc', 'opencc', 'checked'],
+  ['tog_short_prompt', 'shortPrompt', 'checked'],
+];
+function vocabStatus(msg, isError = false) {
+  const el = document.getElementById('vocabSaveStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.dataset.state = isError ? 'error' : 'ok';
+}
+function vocabCustomEntryCount() {
+  const builtin = new Set(DEFAULT_MEDICAL_DICT.map((e) => JSON.stringify(e)));
+  return medicalDict.filter((e) => !builtin.has(JSON.stringify(e))).length;
+}
+function vocabValidEntry(x) {
+  if (!x || typeof x !== 'object' || typeof x.raw !== 'string' || typeof x.zh !== 'string') return null;
+  if (x.en != null && typeof x.en !== 'string') return null;
+  const e = { raw: x.raw.trim(), zh: x.zh.trim(), en: (x.en || '').trim() };
+  if (!e.raw || !e.zh || !e.raw.split('|').some((v) => v.trim())) return null;
+  return e;
+}
+function saveVocabState() {
+  const settings = {};
+  for (const [id, key, prop] of _vocabControls) {
+    if (!_vocabExplicit.has(key)) continue;
+    const el = document.getElementById(id);
+    if (el) settings[key] = prop === 'checked' ? !!el.checked : el.value;
+  }
+  const payload = { version: VOCAB_SCHEMA_VERSION, baseDictVersion: VOCAB_BASE_DICT_VERSION,
+    savedAt: new Date().toISOString(), settings };
+  if (_vocabDictExplicit) payload.dict = medicalDict;
+  try {
+    const text = JSON.stringify(payload);
+    localStorage.setItem(VOCAB_STORAGE_KEY, text);
+    if (localStorage.getItem(VOCAB_STORAGE_KEY) !== text) throw new Error('readback mismatch');
+    const wasFailed = _vocabSaveFailed;
+    _vocabSaveFailed = false;
+    vocabStatus(`詞彙設定已保存 ${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`);
+    if (wasFailed) showToast('詞彙設定已恢復保存');
+    return true;
+  } catch (err) {
+    _vocabSaveFailed = true;
+    vocabStatus('詞彙設定未能保存到這台裝置，重新整理後會消失；請匯出詞典備份。', true);
+    showToast('詞彙設定保存失敗，請匯出詞典備份');
+    return false;
+  }
+}
+function scheduleVocabSave() {
+  clearTimeout(_vocabSaveTimer);
+  _vocabSaveTimer = setTimeout(saveVocabState, 400);
+}
+function markVocabDictChanged(source = 'saved') {
+  _vocabDictExplicit = true;
+  _vocabDictSource = source;
+  saveVocabState();
+  updateDictEntryButton();
+}
+function updateDictEntryButton() {
+  const btn = document.getElementById('btnOpenDictEditor');
+  if (btn) btn.textContent = `編輯詞典（${medicalDict.length} 條）`;
+}
+(function restoreVocabState() {
+  let raw = null;
+  try { raw = localStorage.getItem(VOCAB_STORAGE_KEY); } catch (_) {}
+  if (!raw) { updateDictEntryButton(); return; }
+  let data;
+  try { data = JSON.parse(raw); } catch (_) {
+    vocabStatus('已保存的詞彙設定損壞，已改用預設值；原資料未套用。', true);
+    updateDictEntryButton(); return;
+  }
+  if (!data || data.version !== VOCAB_SCHEMA_VERSION || typeof data.settings !== 'object' || !data.settings) {
+    vocabStatus('已保存的詞彙設定版本不相容，已改用預設值。', true);
+    updateDictEntryButton(); return;
+  }
+  for (const [id, key, prop] of _vocabControls) {
+    if (!Object.prototype.hasOwnProperty.call(data.settings, key)) continue;
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (prop === 'checked') el.checked = !!data.settings[key];
+    else if (key === 'fuzzyThreshold') {
+      const v = Number(data.settings[key]);
+      if (!Number.isFinite(v)) continue;
+      el.value = String(Math.min(0.95, Math.max(0.5, v)));
+    } else el.value = String(data.settings[key] ?? '');
+    _vocabExplicit.add(key);
+  }
+  // 遷移：舊保存只有精確標注開、尚無名詞提示開關時，跟隨舊行為，避免名詞靜默消失。
+  if (!_vocabExplicit.has('promptTerms') && data.settings.medical === true) {
+    const el = document.getElementById('tog_prompt_terms');
+    if (el) { el.checked = true; _vocabExplicit.add('promptTerms'); }
+  }
+  if (Array.isArray(data.dict)) {
+    const valid = data.dict.map(vocabValidEntry).filter(Boolean);
+    const dropped = data.dict.length - valid.length;
+    medicalDict = valid;
+    _vocabDictExplicit = true;
+    _vocabDictSource = 'saved';
+    if (dropped) vocabStatus(`已還原詞典 ${valid.length} 條；略過 ${dropped} 條損壞條目。`, true);
+    else vocabStatus(`已還原保存的詞彙設定與詞典 ${valid.length} 條`);
+  } else if (data.dict != null) {
+    vocabStatus('已保存的詞典格式損壞，已改用內建詞典；其他詞彙設定已還原。', true);
+  } else {
+    vocabStatus('已還原保存的詞彙設定');
+  }
+  updateDictEntryButton();
+})();
+for (const [id, key] of _vocabControls) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  const evt = id === 'initialPrompt' ? 'input' : 'change';
+  el.addEventListener(evt, () => {
+    _vocabExplicit.add(key);
+    if (id === 'initialPrompt') scheduleVocabSave(); else saveVocabState();
+    if (typeof railRenderSettings === 'function') railRenderSettings();
+  });
+}
+window.addEventListener('pagehide', () => { if (_vocabSaveTimer) { clearTimeout(_vocabSaveTimer); saveVocabState(); } });
+
+
 // 建立匹配 trie（扁平化 raw variants → { zh, en }）
 function buildDictMap(dict) {
   const map = new Map();
@@ -11544,7 +11706,7 @@ async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER) {
   for (const [raw, { zh, en }] of dictMap) {
     const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // 避免替換已被標注的位置（已標注者後面緊接「(」；守護標記的格式見 guardMarker）
-    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: `${zh} (${en})` });
+    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: en ? `${zh} (${en})` : zh });
   }
 
   const out = new Array(subs.length);
@@ -11968,7 +12130,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
           if (phoneticSimilarityUpperBound(wp, prof) < threshold - 1e-9) { start++; continue; }
           const sim = phoneticSimilarityFromProfiles(wp, prof);
           if (sim >= threshold) {
-            text = text.slice(0, start) + guard(`${zh} (${en})`) + text.slice(start + winLen);
+            text = text.slice(0, start) + guard(en ? `${zh} (${en})` : zh) + text.slice(start + winLen);
             replaced = true;
             break; // 外層 for 因 replaced=true 隨即結束，start 不再被讀取
           } else {
@@ -12205,7 +12367,7 @@ document.getElementById('audioEnhanceHeader').addEventListener('click', () => {
 });
 
 // 模糊門檻輸入框的初始值來自 FUZZY_THRESHOLD_DEFAULT（HTML 不再寫死，避免出現第二份預設值）
-{ const el = document.getElementById('p_fuzzy_threshold'); if (el) el.value = FUZZY_THRESHOLD_DEFAULT; }
+{ const el = document.getElementById('p_fuzzy_threshold'); if (el && !_vocabExplicit.has('fuzzyThreshold')) el.value = FUZZY_THRESHOLD_DEFAULT; }
 
 // Toggle → 顯示/隱藏參數區，並更新 badge
 function updatePostBadge() {
@@ -12238,7 +12400,6 @@ const toggleParamMap = {
   tog_merge:        'params_merge',
   tog_split:        'params_split',
   tog_mindur:       'params_mindur',
-  tog_medical:      'dictEditor',
   tog_fuzzy:        'params_fuzzy',
   tog_vad:          'params_vad',
   tog_hallucination:'params_hallucination',
@@ -12276,7 +12437,7 @@ updateAudioEnhanceBadge();
 // 覆核 r1 S7：沒有提示詞、也沒開醫學名詞時，短提示詞選項用不到 → 灰掉
 (function syncShortPrompt() {
   const cb = document.getElementById('tog_short_prompt'), row = document.getElementById('shortPromptRow');
-  const ip = document.getElementById('initialPrompt'), med = document.getElementById('tog_medical'), hint = document.getElementById('shortPromptHint');
+  const ip = document.getElementById('initialPrompt'), med = document.getElementById('tog_prompt_terms'), hint = document.getElementById('shortPromptHint');
   if (!cb || !row) return;
   const upd = () => {
     const on = !!(ip && ip.value.trim()) || !!(med && med.checked);
@@ -12321,7 +12482,9 @@ updateAudioEnhanceBadge();
 function renderDictTable() {
   const tbody = document.getElementById('dictTableBody');
   tbody.innerHTML = '';
+  const q = (document.getElementById('dictSearch')?.value || '').trim().toLowerCase();
   medicalDict.forEach((entry, idx) => {
+    if (q && !`${entry.raw} ${entry.zh} ${entry.en}`.toLowerCase().includes(q)) return;
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><input type="text" value="${escapeHtml(entry.raw)}" data-idx="${idx}" data-field="raw"></td>
@@ -12337,7 +12500,15 @@ function renderDictTable() {
     inp.addEventListener('change', e => {
       const i = parseInt(e.target.dataset.idx);
       const f = e.target.dataset.field;
-      medicalDict[i][f] = e.target.value;
+      const candidate = { ...medicalDict[i], [f]: e.target.value };
+      const entry = normalizeDictEntry(candidate);
+      if (!entry || dictRawConflict(entry, i)) {
+        log('詞典修改未保存：原始字與標準術語不可空白，且原始字不可與其他條目衝突', 'warn');
+        renderDictTable(); return;
+      }
+      medicalDict[i] = entry;
+      markVocabDictChanged();
+      renderDictTable();
     });
   });
 
@@ -12345,6 +12516,7 @@ function renderDictTable() {
   tbody.querySelectorAll('.dict-rm-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       medicalDict.splice(parseInt(btn.dataset.idx, 10), 1);
+      markVocabDictChanged();
       renderDictTable();
     });
   });
@@ -12355,11 +12527,18 @@ function renderDictTable() {
 // 辨識全部完成後的後處理才失敗）。合格＝三欄皆為字串、去前後空白後非空，且 raw 至少有一個非空別稱。
 function normalizeDictEntry(x) {
   if (!x || typeof x !== 'object') return null;
-  if (typeof x.raw !== 'string' || typeof x.zh !== 'string' || typeof x.en !== 'string') return null;
-  const e = { raw: x.raw.trim(), zh: x.zh.trim(), en: x.en.trim() };
-  if (!e.raw || !e.zh || !e.en) return null;
+  if (typeof x.raw !== 'string' || typeof x.zh !== 'string' || (x.en != null && typeof x.en !== 'string')) return null;
+  const e = { raw: x.raw.trim(), zh: x.zh.trim(), en: (x.en || '').trim() };
+  if (!e.raw || !e.zh) return null;
   if (!e.raw.split('|').some(v => v.trim())) return null;
   return e;
+}
+
+function dictRawConflict(entry, exceptIdx = -1) {
+  const variants = new Set(entry.raw.split('|').map((v) => v.trim()).filter(Boolean));
+  return medicalDict.some((other, i) => i !== exceptIdx &&
+    other.raw.split('|').some((v) => variants.has(v.trim())) &&
+    (other.zh !== entry.zh || other.en !== entry.en));
 }
 
 // 新增條目
@@ -12369,8 +12548,14 @@ document.getElementById('btnDictAdd').addEventListener('click', () => {
     zh:  document.getElementById('dictAddZh').value,
     en:  document.getElementById('dictAddEn').value,
   });
-  if (!entry) { log('請填寫原始字、標準術語與英文對照', 'warn'); return; }
-  medicalDict.push(entry);
+  if (!entry) { log('請填寫原始字與標準術語（英文對照可留空）', 'warn'); return; }
+  if (dictRawConflict(entry)) { log('未新增：原始字已對應其他標準術語，請先搜尋既有條目再修改', 'warn'); return; }
+  const same = medicalDict.find((e) => e.zh === entry.zh && e.en === entry.en);
+  if (same) {
+    const merged = [...new Set([...same.raw.split('|'), ...entry.raw.split('|')].map((v) => v.trim()).filter(Boolean))];
+    same.raw = merged.join('|');
+  } else medicalDict.push(entry);
+  markVocabDictChanged();
   renderDictTable();
   ['dictAddRaw','dictAddZh','dictAddEn'].forEach(id => { document.getElementById(id).value = ''; });
 });
@@ -12379,6 +12564,7 @@ document.getElementById('btnDictAdd').addEventListener('click', () => {
 document.getElementById('btnDictReset').addEventListener('click', () => {
   if (!confirm('確定要還原為預設詞典？自訂條目將全部清除。')) return;
   medicalDict = JSON.parse(JSON.stringify(DEFAULT_MEDICAL_DICT));
+  markVocabDictChanged('builtin');
   renderDictTable();
   log('醫學詞典已還原為預設', 'ok');
 });
@@ -12450,8 +12636,8 @@ function importDelimited(text, sep) {
     const line = lines[i].trim();
     if (!line) continue;
     const cols = parseCsvLine(line, sep);
-    if (cols.length < 3) continue;
-    const [rawVal, zhVal, enVal] = cols.map(c => c.trim());
+    if (cols.length < 2) continue;
+    const [rawVal, zhVal, enVal = ''] = cols.map(c => c.trim());
     // 跳過標題列：① 本程式匯出的標題列（DICT_CSV_HEADER）；② 第一列若第一欄不含 CJK 且第三欄含有英文字母（英文標題列）
     if (i === 0 && ((rawVal === DICT_CSV_HEADER[0] && zhVal === DICT_CSV_HEADER[1] && enVal === DICT_CSV_HEADER[2]) ||
                     (!/[\u4e00-\u9fff]/.test(rawVal) && /[a-zA-Z]/.test(enVal)))) continue;
@@ -12476,7 +12662,7 @@ document.getElementById('dictImportFile').addEventListener('change', async (e) =
       const parsed = JSON.parse(text);
       if (!Array.isArray(parsed)) throw new Error('JSON 格式錯誤：需為陣列');
       entries = parsed.map(normalizeDictEntry).filter(Boolean);
-      if (entries.length < parsed.length) log(`⚠ 略過 ${parsed.length - entries.length} 條不合格條目（三欄皆須為非空字串，原始字至少一個別稱）`, 'warn');
+      if (entries.length < parsed.length) log(`⚠ 略過 ${parsed.length - entries.length} 條不合格條目（原始字與標準術語須為非空字串，英文可留空）`, 'warn');
     } else if (name.endsWith('.tsv') || name.endsWith('.txt')) {
       entries = importDelimited(text.replace(/^\uFEFF/, ''), '\t');
     } else {
@@ -12484,8 +12670,11 @@ document.getElementById('dictImportFile').addEventListener('change', async (e) =
       entries = importDelimited(text.replace(/^\uFEFF/, ''), ',');
       if (entries.length === 0) entries = importDelimited(text.replace(/^\uFEFF/, ''), '\t');
     }
-    if (entries.length === 0) throw new Error('未找到有效資料列，請確認欄位順序：原始字 / 標準術語 / 英文');
+    const isEmptyJson = name.endsWith('.json') && entries.length === 0;
+    if (entries.length === 0 && !isEmptyJson) throw new Error('未找到有效資料列，請確認欄位順序：原始字 / 標準術語 / 英文（可留空）');
+    if (!confirm(`匯入將取代目前 ${medicalDict.length} 條詞典，改為 ${entries.length} 條。確定要取代嗎？`)) return;
     medicalDict = entries;
+    markVocabDictChanged('imported');
     renderDictTable();
     log(`✓ 已匯入 ${entries.length} 條詞典條目`, 'ok');
   } catch(err) {
@@ -12494,8 +12683,29 @@ document.getElementById('dictImportFile').addEventListener('change', async (e) =
   e.target.value = '';
 });
 
+// 詞典 pop-up：prep 單一入口、即時保存、搜尋、Esc／backdrop 關閉、焦點歸還
+(function bindDictDialog() {
+  const dlg = document.getElementById('dictDialog');
+  const openBtn = document.getElementById('btnOpenDictEditor');
+  if (!dlg || !openBtn) return;
+  let composing = false;
+  dlg.addEventListener('compositionstart', () => { composing = true; });
+  dlg.addEventListener('compositionend', () => { composing = false; });
+  dlg.addEventListener('cancel', (e) => { if (composing) e.preventDefault(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => openBtn.focus({ preventScroll: true }));
+  openBtn.addEventListener('click', () => {
+    renderDictTable();
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    document.getElementById('dictSearch')?.focus();
+  });
+  document.getElementById('btnCloseDictEditor')?.addEventListener('click', () => dlg.close());
+  document.getElementById('dictSearch')?.addEventListener('input', renderDictTable);
+})();
+
 // 初始化詞典表格
 renderDictTable();
+updateDictEntryButton();
 
 // 繫結字幕編輯器事件（需在所有函式定義後呼叫）
 bindEditorEvents();
