@@ -607,7 +607,7 @@
     color: color-mix(in srgb, var(--muted) 62%, var(--text));
     --editor-warn: color-mix(in srgb, var(--warn) 58%, var(--text));
   }
-  .editor-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+  .editor-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; } /* skill 預設：觸控間距 ≥8px（impeccable/ui-ux-pro-max），3b 真機微調 */
   .editor-toolbar-ops { margin-top: 0.5rem; }
   .editor-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
   .editor-current-info { color: var(--text); font-weight: 600; }
@@ -1850,6 +1850,7 @@
      T1 主 CTA ≥48 不縮；T2 高頻迴圈（焦點卡/右欄/套用/暫停取消）全裝置 44 不縮；
      T3 工具列次要、T4 prep/完成次要：觸控 44、桌機滑鼠 36。
      例外：toggle 視覺 36x20、mini-help 擴命中區。禁止手動密度切換，裝置自動判斷。
+     手機預設來源：impeccable/ui-ux-pro-max 觸控 ≥44、間距 ≥8px、CTA 48（Android 48 與 iOS 44 整合取 CTA48/其餘44）；使用者實機經驗此類尺寸好按，3b 僅微調。
      Tab 2235 停點（745 段 x3）本步只以 skip link 緩解，roving 明確延後。 */
   .density-select { min-height: 44px; }
   .audio-enhance-header, .post-panel-header { width: 100%; min-height: 44px; box-sizing: border-box; background: none; border: none; font: inherit; text-align: left; }
@@ -5393,7 +5394,7 @@ function gotoEditorMatch(pos) {
   updateEditorSearchUi();
   return true;
 }
-function editorSearchStep(dir) {
+function editorSearchStep(dir, keepSearchFocus = false) {
   updateEditorSearchUi();
   const matches = _editorSearch.matches;
   if (!matches.length) { announceEditor('找不到符合的文字'); return; }
@@ -5405,8 +5406,8 @@ function editorSearchStep(dir) {
   } else {
     gotoEditorMatch(_editorSearch.pos + dir);
   }
-  // D3：步進後焦點留搜尋框，Enter 可連跳（命中段已在清單內捲動反白）
-  document.getElementById('editorSearchFind')?.focus({ preventScroll: true });
+  // D3：Enter 步進後焦點留搜尋框可連跳；按鈕步進保留段落選取反白
+  if (keepSearchFocus) document.getElementById('editorSearchFind')?.focus({ preventScroll: true });
 }
 function editorReplaceCurrent() {
   const findEl = document.getElementById('editorSearchFind');
@@ -5635,7 +5636,7 @@ function bindEditorEvents() {
     updateEditorSearchUi();
   });
   document.getElementById('editorSearchFind')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1, true); }
   });
   document.getElementById('editorSearchBar')?.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); toggleEditorSearch(false); }

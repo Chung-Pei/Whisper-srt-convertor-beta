@@ -226,7 +226,7 @@ test.describe('PR-4 編輯器結構操作', () => {
 				{ timestamp: [20, 20.4], text: '孤' },
 			], 'srt');
 		});
-		await expect(page.locator('#editorAutoMergeBtn')).toContainText('共 3 段');
+		await expect(page.locator('#editorAutoMergeBtn')).toContainText('（3 段）');
 		await page.locator('#editorAutoMergeBtn').click();
 		await expect(page.locator('#editorAutoMergePanel')).toBeVisible();
 		await expect(page.locator('#editorAutoMergeText')).toContainText('將合併 2 處');
@@ -240,7 +240,7 @@ test.describe('PR-4 編輯器結構操作', () => {
 		await expect(page.locator('.editor-row')).toHaveCount(5);
 		// 門檻改 0.8 秒：0.5/0.4/0.4 仍全過短；改回確認計數同步
 		await page.locator('#editorShortThresholdSel').selectOption('0.8');
-		await expect(page.locator('#editorAutoMergeBtn')).toContainText('共 3 段');
+		await expect(page.locator('#editorAutoMergeBtn')).toContainText('（3 段）');
 		await ctx.close();
 	});
 
