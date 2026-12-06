@@ -2437,7 +2437,7 @@
       <div class="completion-section-title">🎬 把字幕燒進影片
         <button type="button" class="btn-burnin-help" id="btnBurninHelpBatch" aria-label="燒入說明">？</button>
       </div>
-      <div class="completion-note">影片檔辨識完成後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
+      <div class="completion-note">批次沒有「完成編輯」宣告步驟：請先逐檔預覽核對待確認，再下載或燒入。影片檔辨識完成後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
       <div id="batchBurninList"></div>
     </div>
   </div>
@@ -6258,7 +6258,7 @@ function railRenderSettings() {
     : '以下設定只影響下一次辨識，不會改變已經產出的字幕。如需套用新設定，請重新辨識。';
   const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
   const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
-  const folder = (railEl('outFolderPath')?.value || '').trim() || '瀏覽器預設下載路徑';
+  const folder = outFolderHandle ? `${outFolderHandle.name}/` : '瀏覽器預設下載路徑'; // 必修 B：讀 handle 真值，不讀 div.value
   const postN = railBadgeCount('postActiveBadge');
   const dictN = document.querySelectorAll('#dictTableBody tr').length;
   const lang = railEl('language');
@@ -6299,12 +6299,13 @@ function railRenderExport() {
   const vocalBtn = railEl('dlVocalBtn');
   const zipBtn = railEl('btnDownloadZip');
   btns.innerHTML = '';
-  const mkBtn = (label, secondary, disabled, onClick) => {
+  const mkBtn = (label, secondary, disabled, onClick, title) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'rail-export-btn' + (secondary ? ' secondary' : '');
     b.textContent = label;
     b.disabled = !!disabled;
+    if (title) b.title = title;
     b.addEventListener('click', onClick);
     btns.appendChild(b);
     return b;
@@ -6319,21 +6320,33 @@ function railRenderExport() {
     // 單檔：下載／存資料夾／人聲 WAV，重用既有控制
     if (note) note.hidden = true;
     mkBtn(dlBtn?.textContent?.trim() || '⬇ 下載字幕', false, false, () => dlBtn?.click());
-    mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click());
+    mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click(), saveBtn?.title || '');
     if (vocalBtn && vocalBtn.style.display !== 'none') mkBtn('🎤 下載人聲音訊（WAV）', true, false, () => vocalBtn.click());
   } else {
     // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
     if (note) note.hidden = false;
-    if (outFolderHandle) {
-      mkNote('📁 已自動儲存至指定資料夾');
+    const savedN = done.filter((i) => i.savedToFolder).length;
+    const unsaved = done.filter((i) => !i.savedToFolder && i.dlUrl);
+    if (outFolderHandle && unsaved.length === 0 && savedN > 0) {
+      mkNote(`📁 已自動儲存 ${savedN} 個至指定資料夾`);
     } else {
-      const zipable = done.filter((i) => i.dlUrl).length;
-      if (zipable > 1) mkBtn(zipBtn?.textContent?.trim() || '⬇ 全部打包下載 ZIP', false, false, () => zipBtn?.click());
-      else mkNote('請點各檔案旁的 ⬇ 下載按鈕。');
+      if (outFolderHandle && savedN > 0) mkNote(`📁 已自動儲存 ${savedN} 個；另 ${unsaved.length} 個未存入，請下載：`);
+      else if (outFolderHandle) mkNote('⚠️ 自動儲存未成功，請下載字幕（勿直接關閉頁面）：');
+      if (unsaved.length > 1 && !isRunning) mkBtn(`⬇ 全部打包下載 ZIP（${unsaved.length} 個字幕）`, false, false, () => zipBtn?.click());
+      else if (unsaved.length > 1) mkNote('辨識全部完成後可打包 ZIP 下載。');
+      else if (unsaved.length === 1) mkNote('請在批次佇列點該檔案的 ⬇ 下載按鈕。');
+      else if (!outFolderHandle) mkNote('請在批次佇列點各檔案的 ⬇ 下載按鈕。');
     }
   }
-  // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
-  mkNote('🎬 燒入影片：在左欄按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  // 必修 B：燒入文案依模式分岔，不叫批次使用者按不存在的「完成編輯」，
+  // 已宣告者也不再叫他去按已消失的宣告鈕；手機無左欄，不寫方向。
+  if (_rail.editorActive && done.length === 1) {
+    mkNote(_completionDeclared
+      ? '🎬 燒入影片：完成區已展開，可下載 ASS＋複製 ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。'
+      : '🎬 燒入影片：按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  } else {
+    mkNote('🎬 燒入影片：批次完成區已逐檔列出 ASS 下載＋ffmpeg 指令，請先逐檔預覽核對待確認再燒入（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  }
 }
 
 /** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
@@ -6410,7 +6423,7 @@ function railInit() {
     }
   });
   // 設定控制改動時同步摘要（不動既有 handler，只多掛一個監聽）
-  ['outFormat', 'outFilename', 'outFolderPath', 'language', 'task'].forEach((id) => {
+  ['outFormat', 'outFilename', 'language', 'task'].forEach((id) => {
     railEl(id)?.addEventListener('change', railRenderSettings);
     railEl(id)?.addEventListener('input', railRenderSettings);
   });
@@ -6613,7 +6626,13 @@ function buildBurninRow(item) {
  *  避免錄製中按鈕被換掉）。 */
 function renderCompletionBurnin() {
   const done = batchQueue.filter((i) => i.status === 'done' && i.chunks && i.chunks.length);
-  const sig = done.map((i) => `${i.id}:${i.file.name}`).join('|');
+  // 簽名含字幕尾時長與預覽開合：套用編輯／媒體 metadata 可用後錄製閘門要重算；
+  // 錄製中不重建，避免進行中的按鈕被換掉。
+  const sig = done.map((i) => {
+    const tail = i.chunks.length ? (i.chunks[i.chunks.length - 1].timestamp?.[1] ?? 0) : 0;
+    return `${i.id}:${i.file.name}:${i.chunks.length}:${tail}:${i.previewOpen ? 1 : 0}`;
+  }).join('|');
+  if (_burninRec) return;
   if (sig === _burninRenderSig && document.querySelector('.burnin-row')) return;
   _burninRenderSig = sig;
   for (const listId of ['completionBurninList', 'batchBurninList']) {
@@ -6719,7 +6738,15 @@ function syncOutFolderUi() {
     pickComp.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
   }
   const saveBtn = document.getElementById('btnSaveToFolder');
-  if (saveBtn) saveBtn.disabled = !outFolderHandle || !FSA_SUPPORTED;
+  if (saveBtn) {
+    saveBtn.disabled = !outFolderHandle || !FSA_SUPPORTED;
+    saveBtn.title = !FSA_SUPPORTED
+      ? '此瀏覽器不支援本地資料夾 API，請用「下載至預設路徑」'
+      : (!outFolderHandle ? '先在上方選擇輸出資料夾，才能儲存至指定資料夾' : '');
+  }
+  const pickPrep = document.getElementById('btnPickOutFolder');
+  if (pickPrep) pickPrep.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
+  if (typeof railRenderSettings === 'function') railRenderSettings();
 }
 async function pickOutFolder() {
   if (!FSA_SUPPORTED) return;
@@ -7734,7 +7761,7 @@ async function applyOpenCC(subs) {
 
 async function downloadAllAsZip() {
   const btn = document.getElementById('btnDownloadZip');
-  const readyItems = batchQueue.filter(i => i.status === 'done' && i.dlUrl && i.dlFilename);
+  const readyItems = batchQueue.filter(i => i.status === 'done' && i.dlUrl && i.dlFilename && !i.savedToFolder);
   if (readyItems.length === 0) { log('沒有可打包的完成項目', 'warn'); return; }
 
   btn.disabled = true;
@@ -7990,10 +8017,13 @@ async function burninStartRecording(item, panel) {
   if (_burninRec) return;
   if (_measureActions) _measureActions.burninRecordAttempts++;
   const mediaEl = panel.querySelector('.preview-media-el');
-  // 第二步：錄製按鈕在完成區燒入列（不在預覽面板），依 item id 取
-  const burninRow = document.querySelector(`.burnin-row[data-item-id="${item.id}"]`);
-  const recBtn = burninRow?.querySelector('.burnin-record-btn') || panel.querySelector('.burnin-record-btn');
-  const recNote = burninRow?.querySelector('.burnin-record-note') || panel.querySelector('.burnin-record-note');
+  // 必修 B：燒入列有單檔完成區與批次完成區兩份，錄製狀態同步更新兩份，
+  // 不可只寫第一份（批次時那份隱藏，使用者看不到進度／停止）。
+  const burninRows = [...document.querySelectorAll(`.burnin-row[data-item-id="${item.id}"]`)];
+  const recBtns = burninRows.map((r) => r.querySelector('.burnin-record-btn')).filter(Boolean);
+  const recNotes = burninRows.map((r) => r.querySelector('.burnin-record-note')).filter(Boolean);
+  const recBtn = recBtns[0] || panel.querySelector('.burnin-record-btn');
+  const recNote = recNotes[0] || panel.querySelector('.burnin-record-note');
   if (!mediaEl || !recBtn) return;
   const gate = burninRecordGate(item, mediaEl);
   if (!gate.ok) { showToast(gate.reason); return; }
@@ -8022,7 +8052,7 @@ async function burninStartRecording(item, panel) {
   try {
     recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 });
   } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
-  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
+  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recBtns, recNotes, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
   recorder.ondataavailable = (e) => {
     if (!e.data || !e.data.size) return;
     if (rec.writer) writeChain = writeChain.then(() => rec.writer.write(e.data)).catch(() => {});
@@ -8058,7 +8088,8 @@ async function burninStartRecording(item, panel) {
   };
   const onTime = () => {
     if (_burninRec !== rec) return;
-    recBtn.textContent = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+    const label = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+    recBtns.forEach((b) => { b.textContent = label; });
   };
   const onEnded = () => burninStopRecording();
   rec.onTime = onTime; rec.onEnded = onEnded;
@@ -8073,8 +8104,8 @@ async function burninStartRecording(item, panel) {
     showToast('錄製啟動失敗：' + err.message);
     return;
   }
-  recBtn.textContent = '⏹ 停止錄製';
-  if (recNote) recNote.textContent = '錄製中：進度＝播放進度，播完自動停止。';
+  recBtns.forEach((b) => { b.textContent = '⏹ 停止錄製'; });
+  recNotes.forEach((n) => { n.textContent = '錄製中：進度＝播放進度，播完自動停止。'; });
   log(`🎬 開始錄製含字幕影片：${filename}`, 'info');
   draw();
 }
@@ -8110,8 +8141,8 @@ async function burninFinishRecording(rec, writeChain) {
     log('⚠️ 錄製完成但儲存失敗：' + err.message, 'warn');
     showToast('錄製完成但儲存失敗：' + err.message);
   }
-  rec.recBtn.textContent = '● 錄製含字幕影片（短片專用）';
-  if (rec.recNote) rec.recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。`;
+  (rec.recBtns?.length ? rec.recBtns : [rec.recBtn]).forEach((b) => { if (b) b.textContent = '● 錄製含字幕影片（短片專用）'; });
+  (rec.recNotes?.length ? rec.recNotes : [rec.recNote]).forEach((n) => { if (n) n.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。瀏覽器錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。`; });
 }
 
 function togglePreviewPanel(id) {
@@ -8964,10 +8995,11 @@ async function* audioChunkGenerator(audioOrDesc, sampleRate = SR, chunkSec = 30,
 
 btnSaveToFolder.addEventListener('click', async () => {
   if (!outFolderHandle || !outputContent) return;
-  const fmt      = document.getElementById('outFormat').value;
-  const ext      = getExtension(fmt);
-  // 【Bug 5 修復】：明確傳入 selectedFile（當前最後辨識的檔案）以取得正確檔名
-  const baseName = getOutputBasename(selectedFile);
+  // 必修 B：副檔名依 outputContent 實際格式（辨識／套用當下 _editorFmt），
+  // 不讀目前畫面 outFormat——review 展開設定改格式後不可把 SRT 內容寫成 .ass。
+  const ext = getExtension(_editorFmt);
+  const dlName = document.getElementById('dlBtn')?.download || '';
+  const baseName = dlName ? dlName.replace(/\.[^.]+$/, '') : getOutputBasename(selectedFile);
   const filename = `${baseName}.${ext}`;
 
   let writer = null;
@@ -10211,6 +10243,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     const ext2 = getExtension(fmt2);
     const baseName = getOutputBasename(file);
 
+    let savedToFolder = false;
+    let saveError = null;
     if (outFolderHandle) {
       let writerOut = null;
       try {
@@ -10219,14 +10253,17 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         await writerOut.write(new Blob([outputContent], { type: 'text/plain;charset=utf-8' }));
         await writerOut.close();
         writerOut = null;
+        savedToFolder = true;
         log(`✓ 已儲存：${outFolderHandle.name}/${baseName}.${ext2}`, 'ok');
       } catch (saveErr) {
         if (writerOut) await writerOut.abort().catch(()=>{});
-        log(`⚠ 資料夾自動儲存失敗：${saveErr.message}`, 'warn');
+        saveError = saveErr.message;
+        log(`⚠ 資料夾自動儲存失敗：${saveErr.message}（字幕仍可下載，請勿直接關閉頁面）`, 'warn');
+        showToast('⚠ 自動儲存至資料夾失敗，字幕仍可下載，請勿直接關閉頁面');
       }
     }
 
-    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000, measure: _m, totalSec };
+    return { success: true, chunks, outputContent, baseName, ext: ext2, savedToFolder, saveError, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000, measure: _m, totalSec };
 
   } catch(e) {
     if (e.message === 'CANCELLED') {
@@ -10894,27 +10931,25 @@ startBtn.addEventListener('click', async () => {
         }));
         initEditor(result.chunks, result.ext, item.id); // PR-4 M0：綁定 item，套用後同步回 item.chunks
 
-        const btnSaveToFolder = document.getElementById('btnSaveToFolder');
-        btnSaveToFolder.disabled = !outFolderHandle;
+        syncOutFolderUi(); // 儲存鈕 disabled／原因文案與資料夾狀態同一來源
         document.getElementById('resultCard').classList.add('show');
         // 必修 A1：單檔辨識完成自動開預覽，播放器＋焦點卡第一秒就在編輯器上方；
         // 批次維持手動逐檔開（記憶體考量）。落點捲動在 finally 統一處理。
         _landReviewItemId = item.id;
         const doneItem = batchQueue.find(qi => qi.id === item.id);
+        if (doneItem) { doneItem.savedToFolder = !!result.savedToFolder; doneItem.saveError = result.saveError || null; }
         if (doneItem && !doneItem.previewOpen) togglePreviewPanel(item.id);
       } else {
-        if (!outFolderHandle) {
-          const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
-          const qItem = batchQueue.find(qi => qi.id === item.id);
-          if (qItem) {
-            if (qItem.dlUrl) URL.revokeObjectURL(qItem.dlUrl);
-            qItem.dlUrl = URL.createObjectURL(blob);
-            qItem.dlFilename = `${result.baseName}.${result.ext}`;
-            qItem.savedToFolder = false;
-          }
-        } else {
-          const qItem = batchQueue.find(qi => qi.id === item.id);
-          if (qItem) qItem.savedToFolder = true;
+        // 必修 B：不論自動儲存成敗都保留 dlUrl 退路；savedToFolder 只認真的寫入成功，
+        // 失敗時佇列下載錨點與 ZIP 才會出現，不宣稱假已儲存。
+        const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
+        const qItem = batchQueue.find(qi => qi.id === item.id);
+        if (qItem) {
+          if (qItem.dlUrl) URL.revokeObjectURL(qItem.dlUrl);
+          qItem.dlUrl = URL.createObjectURL(blob);
+          qItem.dlFilename = `${result.baseName}.${result.ext}`;
+          qItem.savedToFolder = !!result.savedToFolder;
+          qItem.saveError = result.saveError || null;
         }
       }
       railPruneReviewed(item.id);   // PR-2：新結果產生時重置該檔的打勾（規劃 §5.3）
@@ -10933,18 +10968,26 @@ startBtn.addEventListener('click', async () => {
   renderRightRail();   // PR-2：迴圈結束後補一次右欄同步（最後一項的 ZIP／匯出狀態）
 
   if (pendingItems.length > 1) {
-    const zipableCount = batchQueue.filter(i => i.status === 'done' && i.dlUrl).length;
+    const doneItems = batchQueue.filter(i => i.status === 'done');
+    const savedCount = doneItems.filter(i => i.savedToFolder).length;
+    const unsavedItems = doneItems.filter(i => !i.savedToFolder && i.dlUrl);
+    const zipableCount = unsavedItems.length;
+    const saveLine = !outFolderHandle
+      ? '⬇ 請在批次佇列點各檔案的 ⬇ 下載，或打包 ZIP'
+      : unsavedItems.length === 0
+        ? `📁 已自動儲存 ${savedCount} 個至：${escapeHtml(outFolderHandle.name)}/`
+        : `⚠️ 自動儲存：${savedCount} 個成功、${unsavedItems.length} 個未存入資料夾（請在批次佇列點 ⬇ 下載未存的檔案，勿直接關閉頁面）`;
     batchSummaryStats.innerHTML = `
       ✅ 完成：${doneCount} 個
       ❌ 失敗：${errorCount} 個
       ⚠️ 取消：${cancelledCount} 個<br>
-      ${outFolderHandle ? `📁 已自動儲存至：${escapeHtml(outFolderHandle.name)}/` : '⬇ 請點擊各檔案的下載按鈕'}
+      ${saveLine}
     `;
     batchSummaryEl.classList.add('show');
 
-    // 顯示 ZIP 打包按鈕（無資料夾時才需要）
+    // ZIP 只打包未存入資料夾的完成檔（downloadAllAsZip 同口徑）；全存成功不需 ZIP
     const zipBtn = document.getElementById('btnDownloadZip');
-    if (!outFolderHandle && zipableCount > 1) {
+    if (zipableCount > 1) {
       zipBtn.style.display = 'block';
       zipBtn.textContent   = `⬇ 全部打包下載 ZIP（${zipableCount} 個字幕）`;
     } else {
