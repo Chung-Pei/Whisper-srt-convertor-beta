@@ -5796,6 +5796,11 @@ function syncStage() {
   } else {
     document.body.dataset.stage = stage; // 首次呼叫也要設
   }
+  // 必修 A3：prep 沒有完成結果，編輯器／完成區／批次摘要一律不殘留（舊版不可下載）
+  if (stage === 'prep') {
+    document.getElementById('resultCard')?.classList.remove('show');
+    document.getElementById('batchSummary')?.classList.remove('show');
+  }
   if (typeof syncCompletionUi === 'function') syncCompletionUi();
 }
 
@@ -12397,13 +12402,39 @@ function pr3Init() {
   // M2：完成態「重新辨識」——把已完成／失敗／已取消的項目放回待辨識，恢復完整操作列與設定區；
   //   不自動開跑，讓使用者先檢查設定再按「開始辨識」。
   document.getElementById('btnRerun')?.addEventListener('click', () => {
-    batchQueue.forEach((i) => { if (i.status === 'done' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending'; });
+    // 必修 A3：未套用編輯先確認，不無聲清掉
+    if (_editorDirty && !confirm('目前有未套用的編輯，重新辨識會清掉這些編輯。確定要重新辨識嗎？')) return;
+    batchQueue.forEach((i) => {
+      if (i.status === 'done' || i.status === 'error' || i.status === 'failed' || i.status === 'cancelled') i.status = 'pending';
+      // 舊結果離場：關預覽、釋放舊下載連結，prep 不殘留可下載的舊版
+      if (i.previewUrl) { URL.revokeObjectURL(i.previewUrl); i.previewUrl = null; }
+      i.previewOpen = false;
+      if (i.dlUrl) { URL.revokeObjectURL(i.dlUrl); i.dlUrl = null; i.dlFilename = null; }
+      i.savedToFolder = false;
+      railPruneReviewed(i.id);
+    });
     _runWasCancelled = false;
+    _completionDeclared = false;
+    _rail.lastMarkKey = null;
+    _editorChunks = []; _editorOriginal = []; _editorItemId = null;
+    _editorDirty = false; _editorAppliedKey = ''; _editorCurrentIndex = 0;
+    document.getElementById('editorList')?.replaceChildren();
+    const dlBtn = document.getElementById('dlBtn');
+    if (dlBtn) {
+      if (dlBtn.href && dlBtn.href.startsWith('blob:')) URL.revokeObjectURL(dlBtn.href);
+      dlBtn.removeAttribute('href'); dlBtn.removeAttribute('download');
+    }
+    document.getElementById('resultCard')?.classList.remove('show');
+    document.getElementById('batchSummary')?.classList.remove('show');
+    document.getElementById('progArea')?.classList.remove('show');
+    const pf = document.getElementById('preflight');
+    if (pf) { pf.classList.remove('show'); pf.dataset.state = 'hidden'; }
     renderBatchQueue();
     checkReady();
     renderRightRail(); // syncStage：階段回 prep，設定區恢復顯示、操作列恢復完整
-    const startBtn = document.getElementById('startBtn');
-    if (startBtn) startBtn.focus();
+    // 落點回準備區頂部（佇列／設定），焦點給開始鍵但不捲到底部 sticky 列
+    document.getElementById('batchQueue')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    document.getElementById('startBtn')?.focus({ preventScroll: true });
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
   // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）
