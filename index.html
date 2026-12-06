@@ -732,7 +732,8 @@
   border-radius: 7px; cursor: pointer;
 }
 .editor-split-menu button:hover { background: var(--panel2); }
-.editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; }
+.editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; }
+#editorAutoMergeBtn { margin-left: auto; }
 .editor-threshold-sel {
   min-height: 44px; background: var(--panel); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: .3rem .45rem;
@@ -1895,6 +1896,10 @@
   </div>
 </div>
 
+<nav class="skip-links" aria-label="跳過連結">
+  <a class="skip-link" id="skipToEditor" href="#editorToolbar">跳到字幕編輯器</a>
+  <a class="skip-link" id="skipToCompletion" href="#btnDeclareComplete">跳到完成編輯宣告</a>
+</nav>
 <div class="wrap">
   <header>
     <div class="badge-offline">完全離線 · 無資料外傳</div>
@@ -2233,14 +2238,14 @@
 
   <!-- ── 音訊增強面板 ── -->
   <div class="audio-enhance-panel" id="audioEnhancePanel">
-    <div class="audio-enhance-header" id="audioEnhanceHeader">
+    <button type="button" class="audio-enhance-header" id="audioEnhanceHeader" aria-expanded="false" aria-controls="audioEnhanceBody">
       <span class="audio-enhance-title">
         🎛 音訊前處理增強
         <span class="post-badge" id="audioEnhanceBadge">0 項啟用</span>
       </span>
-      <span class="audio-enhance-chevron">▾</span>
-    </div>
-    <div class="audio-enhance-body">
+      <span class="audio-enhance-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div class="audio-enhance-body" id="audioEnhanceBody">
       <div class="post-section-label" style="margin-top:0.7rem;">效能優化</div>
 
       <div class="post-toggle-row">
@@ -2285,14 +2290,14 @@
   <div class="section-title stage-hide-review">智慧後處理</div>
 
   <div class="post-panel" id="postPanel">
-    <div class="post-panel-header" id="postPanelHeader">
+    <button type="button" class="post-panel-header" id="postPanelHeader" aria-expanded="false" aria-controls="postPanelBody">
       <span class="post-panel-title">
         ✦ 後處理功能設定
         <span class="post-badge" id="postActiveBadge">0 項啟用</span>
       </span>
-      <span class="post-panel-chevron">▾</span>
-    </div>
-    <div class="post-panel-body">
+      <span class="post-panel-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div class="post-panel-body" id="postPanelBody">
       <!-- PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） -->
       <div class="post-honesty">以下設定只影響下一次辨識，不會改變已經產出的字幕。</div>
 
@@ -5400,6 +5405,8 @@ function editorSearchStep(dir) {
   } else {
     gotoEditorMatch(_editorSearch.pos + dir);
   }
+  // D3：步進後焦點留搜尋框，Enter 可連跳（命中段已在清單內捲動反白）
+  document.getElementById('editorSearchFind')?.focus({ preventScroll: true });
 }
 function editorReplaceCurrent() {
   const findEl = document.getElementById('editorSearchFind');
@@ -5629,7 +5636,9 @@ function bindEditorEvents() {
   });
   document.getElementById('editorSearchFind')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1); }
-    if (e.key === 'Escape') toggleEditorSearch(false);
+  });
+  document.getElementById('editorSearchBar')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); toggleEditorSearch(false); }
   });
   document.getElementById('editorSearchPrevBtn')?.addEventListener('click', () => editorSearchStep(-1));
   document.getElementById('editorSearchNextBtn')?.addEventListener('click', () => editorSearchStep(1));
@@ -12378,14 +12387,16 @@ function getPostConfig() {
 // ── 後處理面板 UI 互動 ────────────────────────────────────────────
 
 // 折疊/展開
-document.getElementById('postPanelHeader').addEventListener('click', () => {
-  document.getElementById('postPanel').classList.toggle('open');
-});
-
-// 音訊增強面板折疊
-document.getElementById('audioEnhanceHeader').addEventListener('click', () => {
-  document.getElementById('audioEnhancePanel').classList.toggle('open');
-});
+function setAdvancedPanelOpen(panelId, headerId, open) {
+  const panel = document.getElementById(panelId);
+  const header = document.getElementById(headerId);
+  if (!panel || !header) return;
+  const next = open != null ? open : !panel.classList.contains('open');
+  panel.classList.toggle('open', next);
+  header.setAttribute('aria-expanded', String(next));
+}
+document.getElementById('postPanelHeader').addEventListener('click', () => setAdvancedPanelOpen('postPanel', 'postPanelHeader'));
+document.getElementById('audioEnhanceHeader').addEventListener('click', () => setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader'));
 
 // 模糊門檻輸入框的初始值來自 FUZZY_THRESHOLD_DEFAULT（HTML 不再寫死，避免出現第二份預設值）
 { const el = document.getElementById('p_fuzzy_threshold'); if (el && !_vocabExplicit.has('fuzzyThreshold')) el.value = FUZZY_THRESHOLD_DEFAULT; }
@@ -12771,6 +12782,17 @@ function pr3Init() {
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
   // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）
+  document.getElementById('skipToEditor')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
+  });
+  document.getElementById('skipToCompletion')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnDeclareComplete');
+    btn?.scrollIntoView({ block: 'center', behavior: railSmooth() });
+    btn?.focus({ preventScroll: true });
+  });
   document.getElementById('btnJumpEditor')?.addEventListener('click', () => {
     const toolbar = document.getElementById('editorToolbar');
     toolbar?.scrollIntoView({ block: 'start', behavior: railSmooth() });
@@ -12785,9 +12807,8 @@ function pr3Init() {
     const open = document.body.classList.toggle('stage-settings-open');
     const btn = document.getElementById('btnStageSettingsToggle');
     if (btn) btn.textContent = open ? '收合設定' : '展開設定';
-    ['postPanel', 'audioEnhancePanel'].forEach((id) => {
-      document.getElementById(id)?.classList.toggle('open', open);
-    });
+    setAdvancedPanelOpen('postPanel', 'postPanelHeader', open);
+    setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader', open);
   });
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
