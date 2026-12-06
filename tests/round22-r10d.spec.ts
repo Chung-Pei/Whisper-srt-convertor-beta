@@ -127,7 +127,7 @@ test.describe('r10d 一鍵自測', () => {
     await expect(btn).toHaveAttribute('data-state', 'idle');
     // 沒選檔 → 白話說明，不跑
     await btn.click();
-    await expect(page.locator('#selfTestHint')).toContainText('請先在下方選一個錄音檔');
+    await expect(page.locator('#selfTestHint')).toContainText('請先在上方選一個錄音檔');
     await page.locator('#fileInput').setInputFiles({ name: 'st.wav', mimeType: 'audio/wav', buffer: wav(130) });
     await expect(page.locator('#selfTestPrompt')).toBeVisible();   // 第一次：提示列
     await page.locator('#btnSelfTestGo').click();
