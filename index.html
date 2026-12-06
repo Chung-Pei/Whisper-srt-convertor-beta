@@ -5806,6 +5806,9 @@ function syncStage() {
   if (stage === 'prep') {
     document.getElementById('resultCard')?.classList.remove('show');
     document.getElementById('batchSummary')?.classList.remove('show');
+  } else if (stage === 'review' && _rail.editorActive && _editorChunks.length) {
+    // 單檔編輯器在 review 帶出（與 prep 守衛成對，避免焦點落進隱藏編輯器）
+    document.getElementById('resultCard')?.classList.add('show');
   }
   if (typeof syncCompletionUi === 'function') syncCompletionUi();
 }
@@ -12476,7 +12479,7 @@ function pr3Init() {
     _runWasCancelled = false;
     _completionDeclared = false;
     _rail.lastMarkKey = null;
-    _editorChunks = []; _editorOriginal = []; _editorItemId = null;
+    _editorChunks = []; _editorOriginal = []; _editorItemId = null; _rail.editorActive = false;
     _editorDirty = false; _editorAppliedKey = ''; _editorCurrentIndex = 0;
     document.getElementById('editorList')?.replaceChildren();
     const dlBtn = document.getElementById('dlBtn');
