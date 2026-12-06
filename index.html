@@ -538,8 +538,8 @@
   .log-info { color: #7aa2f7; }
   /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
   .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
-  .measure-summary { white-space: pre-line; font-size: .85rem; line-height: 1.6; color: var(--text); background: var(--surface, rgba(127,127,127,.08)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
-.log-full-check { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; min-height: 44px; cursor: pointer; }
+  .measure-summary { white-space: pre-line; overflow-wrap: anywhere; box-sizing: border-box; max-width: 100%; font-size: .85rem; line-height: 1.6; color: var(--text); background: var(--surface, rgba(127,127,127,.08)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
+.log-full-check { display: inline-flex; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; align-items: center; gap: .4rem; font-size: .85rem; min-height: 44px; cursor: pointer; }
 .log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
@@ -7145,7 +7145,7 @@ function freezeRecognitionSnapshot(item, result) {
 try {
 const m = result.measure || {};
 const st = m.settings || {};
-const marks = (result.reviewMarks?? []).map((x) => ({...x}));
+const marks = (result.reviewMarks?? []).map((x) => ({...x, text: (result.chunks?? []).filter((c) => (c.timestamp?.[0]?? 0) < (x.endSec?? 0) && resolveChunkEnd(c) > (x.startSec?? 0)).map((c) => c.text?? '').join(' ').slice(0, 160)}));
 item.snapshot = {
 frozenAt: new Date().toISOString(),
 file: { name: item.file.name, sizeBytes: item.file.size?? null,
@@ -7203,7 +7203,7 @@ function measureEditorAtExport(item) {
 const snap = item.snapshot;
 const bound = _editorItemId === item.id && _editorChunks.length > 0;
 const current = bound? _editorChunks: (item.chunks?? []);
-const baseline = snap?.baselineChunks?? [];
+const baseline = (bound && _editorOriginal.length) ? _editorOriginal : (snap?.baselineChunks?? []);
 const baseByEid = new Map(baseline.filter((c) => c._eid!= null).map((c) => [c._eid, c]));
 const curEids = new Set(current.map((c) => c._eid).filter((x) => x!= null));
 let changed = 0, timeChanged = 0, added = 0;
@@ -7211,7 +7211,7 @@ const examples = [], changedRanges = [];
 const stripPunct = (t) => String(t?? '').replace(/[\s，。？！；：、,.!?;:「」『』（）()]/g, '');
 const cats = { punctuationOnly: 0, numberChange: 0, englishChange: 0, other: 0};
 current.forEach((c, idx) => {
-const b = c._eid!= null? baseByEid.get(c._eid): baseline[idx];
+const b = (c._eid!= null && baseByEid.has(c._eid)) ? baseByEid.get(c._eid) : baseline[idx];
 if (!b) { added++; return;}
 if ((c.text?? '')!== (b.text?? '')) {
 changed++;
@@ -7343,7 +7343,7 @@ const lines = ['── 量測摘要（程式自動記錄，不需手抄）──
 for (const f of data.files) {
 const r = f.recognition, e = f.editorAtExport;
 const tf = (s) => s? `7:${s.cps.tooFastByThreshold['7']} 9:${s.cps.tooFastByThreshold['9']} 12:${s.cps.tooFastByThreshold['12']} 15:${s.cps.tooFastByThreshold['15']}`: '—';
-lines.push(`${f.durationSec!= null? `${(f.durationSec / 60).toFixed(1)} 分鐘`: ''} 模型 ${f.settings?.model?? '—'} 後端 ${f.settings?.backend?? '—'} dtype ${typeof f.settings?.dtype === 'object'? JSON.stringify(f.settings.dtype): (f.settings?.dtype?? '—')}`);
+lines.push(`【${f.file.name}】${f.durationSec!= null? `${(f.durationSec / 60).toFixed(1)} 分鐘`: ''} 模型 ${f.settings?.model?? '—'} 後端 ${f.settings?.backend?? '—'} dtype ${typeof f.settings?.dtype === 'object'? JSON.stringify(f.settings.dtype): (f.settings?.dtype?? '—')}`);
 if (r) lines.push(` 辨識基線：${r.stats.segments} 段，待確認 ${r.review.total} 處，太快（門檻 7/9/12/15）${tf(r.stats)}，CPS 中位 ${r.stats.cps.distribution.median?.toFixed(1)?? '—'}／最大 ${r.stats.cps.distribution.max?.toFixed(1)?? '—'}`);
 lines.push(` 匯出當下：${e.stats.segments} 段，太快 ${tf(e.stats)}（目前選用門檻 ${data.exportState.cpsThresholdSelected}），已改 ${e.changedSegments} 段，待確認已打勾 ${e.review.reviewed}/${e.review.total}`);
 if (f.performance?.elapsedSec!= null) lines.push(` 辨識耗時 ${(f.performance.elapsedSec / 60).toFixed(1)} 分鐘（realtime factor ${f.performance.realtimeFactor?.toFixed(2)?? '—'}）`);
