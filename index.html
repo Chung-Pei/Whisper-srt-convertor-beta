@@ -7355,7 +7355,9 @@ function bindCompletionUi() {
     document.getElementById('btnExportLog')?.click();
   });
   document.getElementById('btnCompletionViewLog')?.addEventListener('click', () => {
-    document.getElementById('progArea')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    const area = document.getElementById('progArea');
+    area?.classList.add('show'); // R2：目的地先確保可見，返回鈕才點得到
+    area?.scrollIntoView({ block: 'start', behavior: railSmooth() });
     document.getElementById('btnReturnCompletionFromLog')?.focus({ preventScroll: true });
   });
   document.getElementById('btnReturnCompletionFromLog')?.addEventListener('click', returnToCompletion);
