@@ -163,7 +163,7 @@ test.describe('r10c 可疑字幕併入待確認', () => {
     for (const k of ['抗體的結構，抗體的功能', '謝謝觀看', '最後一句']) expect(txt).toContain(k);
     await expect(page.locator('#uvrNotice')).toContainText('句字幕可能有誤');
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-    await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+    // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
     // PR-3 M4：左欄標題改為不含計數的短句（計數只留右欄）；PR-3 M13：字速原因去數字，不再含「每秒」
     await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');

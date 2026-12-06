@@ -46,7 +46,10 @@ async function runFiles(page: Page, names: string[]) {
 }
 async function openPreview(page: Page) {
   const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
-  await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+  // 必修 A1：單檔完成自動開預覽；批次維持手動點開
+  if (await page.locator(`.item-preview-panel[data-id="${id}"]`).count() === 0) {
+    await page.locator(`.batch-item-preview-btn[data-id="${id}"]`).click();
+  }
   return page.locator(`.item-preview-panel[data-id="${id}"]`);
 }
 
