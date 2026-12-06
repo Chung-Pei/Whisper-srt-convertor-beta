@@ -5754,8 +5754,8 @@ function syncStage() {
   if (jumpEditor) jumpEditor.hidden = !(_rail.editorActive && _editorChunks.length);
   // 必修 A3：prep 沒有完成結果，編輯器／完成區／批次摘要一律不殘留（舊版不可下載）
   if (stage === 'prep') {
+    // 只藏編輯器；批次摘要在取消／失敗收尾（stage 回 prep）仍要顯示結果
     document.getElementById('resultCard')?.classList.remove('show');
-    document.getElementById('batchSummary')?.classList.remove('show');
   } else if (stage === 'review' && _rail.editorActive && _editorChunks.length) {
     // 單檔編輯器在 review 帶出（與 prep 守衛成對，避免焦點落進隱藏編輯器）
     document.getElementById('resultCard')?.classList.add('show');
@@ -7488,9 +7488,10 @@ function exportLog() {
 
 function log(msg, type = '') {
   const progArea = document.getElementById('progArea');
-  // 必修 A5：prep 只累積紀錄、不叫醒進度區（選資料夾／切模型不帶出「準備中」整區）；
-  // 錯誤仍即時顯示。辨識開始時 progArea 本來就會 show，歷史訊息看得到。
-  if (type === 'err' || (typeof railStage === 'function' && railStage() !== 'prep')) {
+  // 必修 A5：prep 一般紀錄只累積、不叫醒進度區（選資料夾／切模型不帶出「準備中」整區）；
+  // 結果型訊息（ok／warn／err，如詞典匯入完成）仍即時顯示，使用者需要回饋。
+  if (type === 'ok' || type === 'warn' || type === 'err'
+      || (typeof railStage === 'function' && railStage() !== 'prep')) {
     if (!progArea.classList.contains('show')) progArea.classList.add('show');
   }
   logBox.classList.add('show');
