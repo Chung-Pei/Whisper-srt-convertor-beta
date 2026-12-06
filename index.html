@@ -538,7 +538,9 @@
   .log-info { color: #7aa2f7; }
   /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
   .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
-  .log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
+  .measure-summary { white-space: pre-line; font-size: .85rem; line-height: 1.6; color: var(--text); background: var(--surface, rgba(127,127,127,.08)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
+.log-full-check { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; min-height: 44px; cursor: pointer; }
+.log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
     display: none;
@@ -2053,7 +2055,9 @@
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
-        <div class="completion-note">處理紀錄在下方進度區；匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳。</div>
+        <div class="completion-note">處理紀錄在下方進度區；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
+        <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
+        <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
           <button type="button" class="btn-sm" id="btnCompletionExportLog" style="min-height:44px;">⬇ 匯出處理紀錄</button>
           <button type="button" class="btn-sm" id="btnCompletionViewLog" style="min-height:44px;">查看處理紀錄</button>
@@ -2460,7 +2464,8 @@
       <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
       <button class="btn-diag" id="btnCopyLog" type="button" disabled>📋 複製紀錄</button>
       <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
-      <span class="log-toolbar-note">匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳</span>
+      <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotLog"> 含完整快照（全段落＋提示詞原文）</label>
+      <span class="log-toolbar-note">匯出含檔案名稱、待確認逐條與改動範例，不含字幕全文，僅本機下載、不會上傳</span>
     </div>
     <div class="log-box" id="logBox"></div>
   </div>
@@ -6653,6 +6658,8 @@ function syncCompletionUi() {
   const exportLogBtn = document.getElementById('btnCompletionExportLog');
   const srcLogBtn = document.getElementById('btnExportLog');
   if (exportLogBtn && srcLogBtn) exportLogBtn.disabled = srcLogBtn.disabled;
+  const measureEl = document.getElementById('completionMeasureSummary');
+  if (measureEl && typeof measureSummaryText === 'function') measureEl.textContent = measureSummaryText();
   renderCompletionBurnin();
 }
 
@@ -7042,25 +7049,355 @@ function logLinesClear() {
   }
 }
 
-/** PR-4 Stretch S4：處理紀錄全文（匯出與複製共用同一份，內容一致）。 */
+// ══════════════════════════════════════════════════════════════════════
+// 案一量測包：辨識完成凍結基線快照＋匯出時疊加編輯狀態，同一.txt 三段式
+// （既有檔頭逐行不動＋人類可讀量測摘要＋WHISPER-LOG-DATA v1 JSON）。
+// 隱私分級：預設含待確認逐條與改動範例（封頂 30），不含字幕全文／提示詞
+// 原文／詞典內容（只記計數、長度、hash）；勾選「含完整快照」才加全段落
+// 與提示詞原文。組裝在匯出當下進行、不進 logLines；失敗不擋 log 匯出。
+// ══════════════════════════════════════════════════════════════════════
+function measureHash(str) {
+let h = 0x811c9dc5;
+const t = String(str?? '');
+for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0;}
+return h.toString(16).padStart(8, '0');
+}
+function measurePct(sorted, q) {
+if (!sorted.length) return null;
+const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
+return sorted[idx];
+}
+function measureDist(values) {
+const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+if (!v.length) return { count: 0, median: null, p90: null, max: null, min: null};
+return { count: v.length, median: measurePct(v, 0.5), p90: measurePct(v, 0.9), max: v[v.length - 1], min: v[0]};
+}
+/** 段落統計（基線與匯出當下共用同一口徑）：CPS 四檔、過短四檔、分布、行長。 */
+function measureChunkStats(chunks) {
+const list = Array.isArray(chunks)? chunks: [];
+const durs = [], cpsVals = [], charsList = [];
+const tooFast = { '7': 0, '9': 0, '12': 0, '15': 0};
+const tooShort = { '0.8': 0, '1.0': 0, '1.5': 0, '2.0': 0};
+const hist = { under7: 0, from7to9: 0, from9to12: 0, from12to15: 0, over15: 0};
+let unitsTotal = 0, over16 = 0, over2Lines = 0, maxLine = 0;
+for (const c of list) {
+const dur = editorChunkDuration(c);
+durs.push(dur);
+for (const t of [0.8, 1.0, 1.5, 2.0]) if (dur < t) tooShort[t.toFixed(1)]++;
+const chars = speechUnits(c.text?? '');
+charsList.push(chars); unitsTotal += chars;
+const lines = String(c.text?? '').split('\n');
+if (lines.length > 2) over2Lines++;
+for (const ln of lines) { const n = speechUnits(ln); if (n > maxLine) maxLine = n; if (n > 16) over16++;}
+if (chars >= 4) {
+const cps = chars / Math.max(dur, 0.5);
+cpsVals.push(cps);
+for (const t of [7, 9, 12, 15]) if (cps > t) tooFast[String(t)]++;
+if (cps < 7) hist.under7++; else if (cps < 9) hist.from7to9++;
+else if (cps < 12) hist.from9to12++; else if (cps < 15) hist.from12to15++; else hist.over15++;
+}
+}
+return {
+segments: list.length, speechUnitsTotal: unitsTotal,
+durationSec: measureDist(durs), charsPerSegment: measureDist(charsList),
+cps: { includedSegments: cpsVals.length, distribution: measureDist(cpsVals), tooFastByThreshold: tooFast, histogram: hist},
+tooShortByThreshold: tooShort,
+lineLength: { maxLineUnits: maxLine, linesOver16Units: over16, segmentsOver2Lines: over2Lines},
+};
+}
+/** 自動合併四檔模擬（純計算，不動編輯器）：合併次數／合併後段數／合併後太快數。 */
+function measureAutoMergeSim(chunks) {
+const base = (chunks || []).map((c, i) => ({...cloneEditorChunk(c, true), _eid: c._eid?? i + 1}));
+const out = {};
+for (const t of [0.8, 1.0, 1.5, 2.0]) {
+const dry = editorAutoMergeShort(base.map((c) => ({...c})), t);
+const st = measureChunkStats(dry.chunks);
+out[t.toFixed(1)] = { mergedCount: dry.mergedCount, skippedCount: dry.skippedCount, shortCount: dry.shortCount,
+segmentsAfter: dry.chunks.length, tooFast12After: st.cps.tooFastByThreshold['12'],
+tooFastSelectedAfter: st.cps.tooFastByThreshold[String(_editorCpsThreshold)]?? null};
+}
+return out;
+}
+/** 啟發式替代門檻模擬（純計算）：字速 9/12/15、間隔 2/3/5 秒的待確認數與分類。 */
+function measureHeuristicSim(chunks) {
+const subs = chunksToSubs(chunks || []);
+const count = (gap, speed) => {
+const flagged = (detectHallucinations(subs, gap, speed) || []).filter((x) => x._hallucination);
+const byCode = {};
+for (const x of flagged) for (const r of x._halluReasons) byCode[r.code] = (byCode[r.code] || 0) + 1;
+return { total: flagged.length, byCode};
+};
+return {
+speed9: count(3, 9), speed12: count(3, 12), speed15: count(3, 15),
+gap2: count(2, 12), gap3: count(3, 12), gap5: count(5, 12),
+};
+}
+function measureReviewSummary(marks) {
+const byKind = {}, byCode = {};
+for (const m of marks || []) {
+byKind[m.kind || 'unknown'] = (byKind[m.kind || 'unknown'] || 0) + 1;
+for (const c of m.codes || []) byCode[c] = (byCode[c] || 0) + 1;
+}
+return { total: (marks || []).length, byKind, byCode};
+}
+/** 辨識完成凍結基線快照掛批次項目（設定讀辨識當下實際用值，之後改畫面不污染）。 */
+function freezeRecognitionSnapshot(item, result) {
+try {
+const m = result.measure || {};
+const st = m.settings || {};
+const marks = (result.reviewMarks?? []).map((x) => ({...x}));
+item.snapshot = {
+frozenAt: new Date().toISOString(),
+file: { name: item.file.name, sizeBytes: item.file.size?? null,
+extension: (item.file.name.split('.').pop() || '').toLowerCase(), lastModified: item.file.lastModified?? null},
+durationSec: result.totalSec?? null,
+settings: {
+model: st.model?? null, language: st.language?? null, task: st.task?? null,
+backend: m.backend?? null, dtype: m.dtype?? null, transformersVersion: m.transformersVersion?? null,
+promptSource: [st.userPrompt? 'user': '', st.useDictInPrompt? 'dictionary': ''].filter(Boolean).join('+') || 'none',
+userPromptChars: (st.userPrompt || '').length, userPromptHash: st.userPrompt? measureHash(st.userPrompt): null,
+promptTextChars: (st.promptText || '').length, promptTextHash: st.promptText? measureHash(st.promptText): null,
+promptMaxTokens: st.promptMaxTokens?? null, shortPrompt:!!st.shortPrompt,
+promptTokensUsed: m.promptInfo?.used?? null, promptTokensTotal: m.promptInfo?.total?? null,
+dictEntries: st.dictEntries?? null, dictHash: st.dictJson? measureHash(st.dictJson): null,
+useDictInPrompt:!!st.useDictInPrompt,
+vadEnabled:!!st.vadEnabled, normalizeEnabled:!!st.normalizeEnabled,
+uvrEnabled:!!m.uvrEnabled, diarizationEnabled:!!st.diarizationEnabled,
+threadsSetting: st.threadsSetting?? null, outFormatAtRecognition: st.outFormatAtRecognition?? null,
+cpsThresholdAtRecognition: _editorCpsThreshold, shortThresholdAtRecognition: _editorShortThreshold,
+post: m.postCfg?? null,
+settingsHash: measureHash(JSON.stringify([st.model, st.language, st.task, m.backend, m.dtype, st.promptText, st.dictJson, m.postCfg])),
+},
+audio: m.audioMeta?? null,
+vad: m.vadMeta?? null,
+plan: m.plan?? null,
+recognition: {
+rawSegmentsBeforeDedup: m.rawSegmentsBeforeDedup?? null, dedupRemoved: m.dedupRemoved?? null,
+stats: measureChunkStats(result.chunks?? []),
+review: measureReviewSummary(marks), reviewMarks: marks,
+skippedWindows: m.skippedWindows?? [], skippedCount: result.skippedCount?? 0,
+loopTrimmedTotal: m.loopTrimmedTotal?? 0, loopRetryEvents: m.loopRetryEvents?? 0, loopRetryOk: m.loopRetryOk?? 0,
+seekRetryEvents: m.seekRetryEvents?? 0, flaggedWindows: m.flaggedWindows?? 0,
+chunkFailures: m.chunkFailures?? 0, errorKinds: m.errorKinds?? {}, workerReloads: m.workerReloads?? 0,
+gapFillAttempts: m.gapFillAttempts?? 0, gapFillWords: m.gapFillWords?? 0, seamMarks: m.seamMarks?? 0,
+promptLeak: m.promptLeak?? null, resumeFromChunk: m.resumeFromChunk?? 0, resumedChunks: m.resumedChunks?? 0,
+},
+postAudit: m.postAudit?? null,
+diar: m.diar?? null,
+performance: {
+elapsedSec: result.elapsedSec?? null,
+realtimeFactor: (result.totalSec > 0 && result.elapsedSec!= null)? result.elapsedSec / result.totalSec: null,
+modelLoadMs: m.modelLoadMs?? null, uvrMs: m.uvr?.ms?? null, uvr: m.uvr?? null,
+decodeMs: m.decodeMs?? null, vadMs: m.vadMs?? null, planMs: m.planMs?? null,
+inferenceMs: m.inferenceMs?? null, diarMs: m.diarMs?? null, postMs: m.postMs?? null,
+backendAtStart: m.backendAtStart?? null, dtypeAtStart: m.dtypeAtStart?? null,
+perf: m.perf?? null, startedAt: m.startedAt?? null,
+},
+baselineChunks: (result.chunks?? []).map((c) => ({ timestamp: c.timestamp? [...c.timestamp]: null, text: c.text?? '', _eid: c._eid?? null, _speaker: c._speaker?? null})),
+promptTextFull: st.promptText || '', userPromptFull: st.userPrompt || '',
+};
+} catch (_) { /* 快照失敗不影響辨識結果 */}
+}
+/** 匯出當下編輯狀態（與基線 diff）：被改段、分類、範例封頂 30、待確認打勾×被改代理。 */
+function measureEditorAtExport(item) {
+const snap = item.snapshot;
+const bound = _editorItemId === item.id && _editorChunks.length > 0;
+const current = bound? _editorChunks: (item.chunks?? []);
+const baseline = snap?.baselineChunks?? [];
+const baseByEid = new Map(baseline.filter((c) => c._eid!= null).map((c) => [c._eid, c]));
+const curEids = new Set(current.map((c) => c._eid).filter((x) => x!= null));
+let changed = 0, timeChanged = 0, added = 0;
+const examples = [], changedRanges = [];
+const stripPunct = (t) => String(t?? '').replace(/[\s，。？！；：、,.!?;:「」『』（）()]/g, '');
+const cats = { punctuationOnly: 0, numberChange: 0, englishChange: 0, other: 0};
+current.forEach((c, idx) => {
+const b = c._eid!= null? baseByEid.get(c._eid): baseline[idx];
+if (!b) { added++; return;}
+if ((c.text?? '')!== (b.text?? '')) {
+changed++;
+changedRanges.push([c.timestamp?.[0]?? 0, resolveChunkEnd(c)]);
+if (stripPunct(c.text) === stripPunct(b.text)) cats.punctuationOnly++;
+else if ((String(c.text).match(/\d+/g) || []).join()!== (String(b.text).match(/\d+/g) || []).join()) cats.numberChange++;
+else if ((String(c.text).match(/[A-Za-z]+/g) || []).join()!== (String(b.text).match(/[A-Za-z]+/g) || []).join()) cats.englishChange++;
+else cats.other++;
+if (examples.length < 30) examples.push({ index: idx, startSec: c.timestamp?.[0]?? null, before: String(b.text?? '').slice(0, 120), after: String(c.text?? '').slice(0, 120)});
+}
+if (JSON.stringify(c.timestamp)!== JSON.stringify(b.timestamp)) timeChanged++;
+});
+const removed = baseline.filter((c) => c._eid!= null &&!curEids.has(c._eid)).length;
+const marks = snap?.recognition?.reviewMarks?? item.reviewMarks?? [];
+let reviewed = 0, reviewedChanged = 0, reviewedUnchanged = 0, unreviewedChanged = 0;
+marks.forEach((mk, i) => {
+const isRev = _rail.reviewed.has(`${item.id}:${i}`);
+const hit = changedRanges.some(([a, b]) => a < (mk.endSec?? 0) && b > (mk.startSec?? 0));
+if (isRev) { reviewed++; if (hit) reviewedChanged++; else reviewedUnchanged++;}
+else if (hit) unreviewedChanged++;
+});
+let activeSec = null;
+if (bound && _editorEditTimes.length) {
+let sum = 0;
+for (let i = 1; i < _editorEditTimes.length; i++) sum += Math.min(300, (_editorEditTimes[i] - _editorEditTimes[i - 1]) / 1000);
+activeSec = sum;
+}
+return {
+boundToEditor: bound, dirty: bound? _editorDirty: false,
+stats: measureChunkStats(current),
+changedSegments: changed, timeChangedSegments: timeChanged, addedSegments: added, removedSegments: removed,
+changeCategories: cats, changeExamples: examples,
+review: { total: marks.length, reviewed, unreviewed: marks.length - reviewed,
+reviewedAndChanged: reviewedChanged, reviewedUnchanged, unreviewedChanged,
+precisionProxy: reviewed > 0? reviewedChanged / reviewed: null},
+ops: bound? {..._editorOpCounts}: null,
+autoMergeRuns: bound? _editorAutoMergeRuns.slice(): [],
+firstEditAt: bound && _editorFirstEditAt? new Date(_editorFirstEditAt).toISOString(): null,
+lastEditAt: bound && _editorLastEditAt? new Date(_editorLastEditAt).toISOString(): null,
+activeEditSecEstimate: activeSec,
+actions: bound? JSON.parse(JSON.stringify(_measureActions)): null,
+};
+}
+function measureFullSnapshotChecked() {
+return!!(document.getElementById('chkFullSnapshotLog')?.checked || document.getElementById('chkFullSnapshotCompletion')?.checked);
+}
+function measureEnvironment() {
+const ua = navigator.userAgent || '';
+const browser = /Edg\//.test(ua)? 'Edge': /Chrome\//.test(ua)? 'Chrome': /Firefox\//.test(ua)? 'Firefox': /Safari\//.test(ua)? 'Safari': 'other';
+const os = /Windows/.test(ua)? 'Windows': /Android/.test(ua)? 'Android': /iPhone|iPad/.test(ua)? 'iOS': /Mac OS/.test(ua)? 'macOS': /Linux/.test(ua)? 'Linux': 'other';
+return {
+browser, os, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+devicePixelRatio: window.devicePixelRatio?? null,
+touch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0,
+webgpuAvailable:!!navigator.gpu, gpuKind: _gpuKind?? null,
+hardwareConcurrency: navigator.hardwareConcurrency?? null,
+deviceMemoryGb: navigator.deviceMemory?? null,
+crossOriginIsolated:!!window.crossOriginIsolated,
+wasmThreads: (() => { try { return wasmThreadCount();} catch (_) { return null;}})(),
+online: navigator.onLine,
+widthClass: window.innerWidth < 768? 'mobile': window.innerWidth < 1024? 'tablet': 'desktop',
+};
+}
+/** 組裝 WHISPER-LOG-DATA v1（匯出當下；欄位只增不改名）。 */
+function buildLogData() {
+const full = measureFullSnapshotChecked();
+const items = batchQueue.filter((i) => i.snapshot || (i.chunks && i.chunks.length));
+const files = items.map((item) => {
+const snap = item.snapshot;
+const editor = measureEditorAtExport(item);
+const baseChunks = snap?.baselineChunks?? item.chunks?? [];
+// 後處理範例跨步封頂 30（每步計數保留）
+let postAudit = null;
+if (snap?.postAudit) {
+let budget = 30;
+postAudit = { steps: snap.postAudit.steps.map((st) => {
+const ex = (st.examples || []).slice(0, Math.max(0, budget)); budget -= ex.length;
+return { step: st.step, changedSegments: st.changedSegments, segmentsBefore: st.segmentsBefore, segmentsAfter: st.segmentsAfter, examples: ex};
+})};
+const byStep = {};
+for (const st of postAudit.steps) byStep[st.step] = st.changedSegments;
+postAudit.changedByStep = byStep;
+}
+const f = {
+file: snap?.file?? { name: item.file.name, sizeBytes: item.file.size?? null, extension: (item.file.name.split('.').pop() || '').toLowerCase(), lastModified: item.file.lastModified?? null},
+status: item.status, durationSec: snap?.durationSec?? null, frozenAt: snap?.frozenAt?? null,
+settings: snap?.settings?? null, audio: snap?.audio?? null, vad: snap?.vad?? null, plan: snap?.plan?? null,
+recognition: snap?.recognition?? null, postAudit, diar: snap?.diar?? null,
+performance: snap?.performance?? null, editorAtExport: editor,
+simulations: { autoMergeByThreshold: measureAutoMergeSim(baseChunks), heuristicByThreshold: measureHeuristicSim(baseChunks)},
+};
+if (full && snap) f.fullSnapshot = { segments: snap.baselineChunks, promptText: snap.promptTextFull, userPrompt: snap.userPromptFull};
+return f;
+});
+const anyEditing = _completionDeclared || files.some((f) => (f.editorAtExport.changedSegments > 0)
+|| (f.editorAtExport.ops && Object.values(f.editorAtExport.ops).some((v) => v > 0)));
+const sum = (fn) => files.reduce((a, f) => a + (fn(f) || 0), 0);
+return {
+schemaVersion: 1,
+exportStage: anyEditing? 'after_editing': 'recognition_done',
+exportedAt: new Date().toISOString(),
+privacy: { includeFullSnapshot: full, includesReviewMarkText: true, includesChangeExamples: true,
+includesFullTranscript: full, includesPromptText: full, includesDictionaryContent: false, uploaded: false},
+app: { version: R10D_VERSION, transformersVersion: _lastTransformersVersion?? HF_TRANSFORMERS_VERSION},
+environment: measureEnvironment(),
+exportState: {
+outFormat: document.getElementById('outFormat')?.value?? null,
+cpsThresholdSelected: _editorCpsThreshold, shortThresholdSelected: _editorShortThreshold,
+completionDeclared: _completionDeclared,
+previewStyle: (() => { try { return {...previewStyleOpts(), linePct: previewStyleLinePct()};} catch (_) { return null;}})(),
+},
+session: { queueFiles: batchQueue.length, measuredFiles: files.length},
+files,
+totals: {
+files: files.length,
+durationSec: sum((f) => f.durationSec), elapsedSec: sum((f) => f.performance?.elapsedSec),
+segmentsBaseline: sum((f) => f.recognition?.stats?.segments),
+segmentsAtExport: sum((f) => f.editorAtExport.stats.segments),
+reviewMarks: sum((f) => f.recognition?.review?.total),
+tooFast12Baseline: sum((f) => f.recognition?.stats?.cps?.tooFastByThreshold?.['12']),
+tooFast12AtExport: sum((f) => f.editorAtExport.stats.cps.tooFastByThreshold['12']),
+changedSegments: sum((f) => f.editorAtExport.changedSegments),
+},
+};
+}
+function measureSummaryLines(data) {
+const lines = ['── 量測摘要（程式自動記錄，不需手抄）──',
+`匯出階段：${data.exportStage === 'after_editing'? '校對後': '辨識完成（尚未校對）'}；檔案 ${data.totals.files} 個`];
+for (const f of data.files) {
+const r = f.recognition, e = f.editorAtExport;
+const tf = (s) => s? `7:${s.cps.tooFastByThreshold['7']} 9:${s.cps.tooFastByThreshold['9']} 12:${s.cps.tooFastByThreshold['12']} 15:${s.cps.tooFastByThreshold['15']}`: '—';
+lines.push(`${f.durationSec!= null? `${(f.durationSec / 60).toFixed(1)} 分鐘`: ''} 模型 ${f.settings?.model?? '—'} 後端 ${f.settings?.backend?? '—'} dtype ${typeof f.settings?.dtype === 'object'? JSON.stringify(f.settings.dtype): (f.settings?.dtype?? '—')}`);
+if (r) lines.push(` 辨識基線：${r.stats.segments} 段，待確認 ${r.review.total} 處，太快（門檻 7/9/12/15）${tf(r.stats)}，CPS 中位 ${r.stats.cps.distribution.median?.toFixed(1)?? '—'}／最大 ${r.stats.cps.distribution.max?.toFixed(1)?? '—'}`);
+lines.push(` 匯出當下：${e.stats.segments} 段，太快 ${tf(e.stats)}（目前選用門檻 ${data.exportState.cpsThresholdSelected}），已改 ${e.changedSegments} 段，待確認已打勾 ${e.review.reviewed}/${e.review.total}`);
+if (f.performance?.elapsedSec!= null) lines.push(` 辨識耗時 ${(f.performance.elapsedSec / 60).toFixed(1)} 分鐘（realtime factor ${f.performance.realtimeFactor?.toFixed(2)?? '—'}）`);
+}
+return lines;
+}
+/** 完成區量測摘要（與 log 同源，唯讀顯示）。 */
+function measureSummaryText() {
+try {
+const data = buildLogData();
+if (!data.files.length) return '尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字，匯出處理紀錄時一併帶出。';
+return measureSummaryLines(data).slice(1).join('\n');
+} catch (_) { return '量測摘要暫時無法組裝（不影響下載與匯出）。';}
+}
+function syncFullSnapshotChecks(source) {
+const a = document.getElementById('chkFullSnapshotLog');
+const b = document.getElementById('chkFullSnapshotCompletion');
+if (a && b) { if (source === a) b.checked = a.checked; else if (source === b) a.checked = b.checked;}
+}
+
+/** PR-4 Stretch S4：處理紀錄全文（匯出與複製共用同一份，內容一致）。案一：三段式，尾端量測摘要＋JSON。 */
 function buildLogText() {
   const now = new Date();
   const modelBtn = document.querySelector('.model-btn.active');
-  const model = modelBtn ? modelBtn.textContent.trim() : '—';
+  const snapItem = batchQueue.find((i) => i.snapshot);
+  const model = snapItem?.snapshot?.settings?.model || (modelBtn ? modelBtn.textContent.trim() : '—');
   const fmt = (document.getElementById('outFormat')?.value || 'srt').toUpperCase();
   const files = batchQueue.map((i) => `  - ${i.file.name}（${i.status}）`).join('\n') || '  （無）';
+  let data = null;
+  try { data = buildLogData(); } catch (_) { data = null; }
+  const full = measureFullSnapshotChecked();
   const head = [
     'Whisper-srt-convertor-beta 處理紀錄',
     `匯出時間：${now.toLocaleString('zh-TW')}`,
     `瀏覽器：${navigator.userAgent}`,
     `模型：${model}／輸出格式：${fmt}`,
+    `匯出階段：${data ? (data.exportStage === 'after_editing' ? '校對後' : '辨識完成（尚未校對）') : '—'}（${data?.exportStage ?? 'unknown'}）`,
+    full
+      ? '隱私提示：本檔含檔案名稱、待確認逐條、改動範例，以及完整快照（全段落＋提示詞原文）；不含詞典內容。僅本機下載、不會上傳。'
+      : '隱私提示：本檔含檔案名稱、待確認逐條與改動範例，不含字幕全文、提示詞原文與詞典內容。僅本機下載、不會上傳。',
     '檔案：',
     files,
     '',
   ].join('\n');
   const body = logLines.map((l) => `[${l.ts}]${l.type ? ` [${l.type}]` : ''} ${l.msg}`).join('\n');
+  let tail = '';
+  if (data) {
+    try {
+      const json = JSON.stringify(data, (k, v) => (typeof v === 'number' ? (Number.isFinite(v) ? Math.round(v * 10000) / 10000 : null) : v), 1);
+      tail = `\n\n${measureSummaryLines(data).join('\n')}\n\n=== WHISPER-LOG-DATA v1 BEGIN ===\n${json}\n=== WHISPER-LOG-DATA v1 END ===`;
+    } catch (_) { tail = ''; }
+  }
   const foot = `\n\n── 共 ${logLines.length} 行，匯出於 ${now.toLocaleString('zh-TW')} ──\n`;
-  return head + body + foot;
+  return head + body + tail + foot;
 }
 /** PR-4 Stretch S4：一鍵複製處理紀錄（回報問題時免下載檔案）。 */
 async function copyLog() {
@@ -10423,7 +10760,7 @@ startBtn.addEventListener('click', async () => {
       // 須在 setBatchItemStatus() 觸發的重繪之前完成賦值，否則該次重繪會缺少 chunks 而不顯示預覽按鈕
       {
         const qItemForPreview = batchQueue.find(qi => qi.id === item.id);
-        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; qItemForPreview.elapsedSec = result.elapsedSec ?? null; }
+        if (qItemForPreview) { qItemForPreview.chunks = result.chunks; qItemForPreview.skippedCount = result.skippedCount ?? 0; qItemForPreview.reviewMarks = result.reviewMarks ?? []; qItemForPreview.elapsedSec = result.elapsedSec ?? null; freezeRecognitionSnapshot(qItemForPreview, result); }
       }
       setBatchItemStatus(item.id, 'done');
       doneCount++;
@@ -12034,6 +12371,8 @@ function pr3Init() {
   });
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+document.getElementById('chkFullSnapshotLog')?.addEventListener('change', (e) => syncFullSnapshotChecks(e.target));
+document.getElementById('chkFullSnapshotCompletion')?.addEventListener('change', (e) => syncFullSnapshotChecks(e.target));
   document.getElementById('btnCopyLog')?.addEventListener('click', copyLog);
   document.getElementById('btnToggleLog')?.addEventListener('click', () => {
     const area = document.getElementById('progArea');
