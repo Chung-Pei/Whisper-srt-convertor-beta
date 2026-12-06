@@ -6299,12 +6299,13 @@ function railRenderExport() {
   const vocalBtn = railEl('dlVocalBtn');
   const zipBtn = railEl('btnDownloadZip');
   btns.innerHTML = '';
-  const mkBtn = (label, secondary, disabled, onClick) => {
+  const mkBtn = (label, secondary, disabled, onClick, title) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'rail-export-btn' + (secondary ? ' secondary' : '');
     b.textContent = label;
     b.disabled = !!disabled;
+    if (title) b.title = title;
     b.addEventListener('click', onClick);
     btns.appendChild(b);
     return b;
@@ -6319,7 +6320,7 @@ function railRenderExport() {
     // 單檔：下載／存資料夾／人聲 WAV，重用既有控制
     if (note) note.hidden = true;
     mkBtn(dlBtn?.textContent?.trim() || '⬇ 下載字幕', false, false, () => dlBtn?.click());
-    mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click());
+    mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click(), saveBtn?.title || '');
     if (vocalBtn && vocalBtn.style.display !== 'none') mkBtn('🎤 下載人聲音訊（WAV）', true, false, () => vocalBtn.click());
   } else {
     // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
@@ -6730,7 +6731,14 @@ function syncOutFolderUi() {
     pickComp.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
   }
   const saveBtn = document.getElementById('btnSaveToFolder');
-  if (saveBtn) saveBtn.disabled = !outFolderHandle || !FSA_SUPPORTED;
+  if (saveBtn) {
+    saveBtn.disabled = !outFolderHandle || !FSA_SUPPORTED;
+    saveBtn.title = !FSA_SUPPORTED
+      ? '此瀏覽器不支援本地資料夾 API，請用「下載至預設路徑」'
+      : (!outFolderHandle ? '先在上方選擇輸出資料夾，才能儲存至指定資料夾' : '');
+  }
+  const pickPrep = document.getElementById('btnPickOutFolder');
+  if (pickPrep) pickPrep.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
 }
 async function pickOutFolder() {
   if (!FSA_SUPPORTED) return;
@@ -8979,10 +8987,11 @@ async function* audioChunkGenerator(audioOrDesc, sampleRate = SR, chunkSec = 30,
 
 btnSaveToFolder.addEventListener('click', async () => {
   if (!outFolderHandle || !outputContent) return;
-  const fmt      = document.getElementById('outFormat').value;
-  const ext      = getExtension(fmt);
-  // 【Bug 5 修復】：明確傳入 selectedFile（當前最後辨識的檔案）以取得正確檔名
-  const baseName = getOutputBasename(selectedFile);
+  // 必修 B：副檔名依 outputContent 實際格式（辨識／套用當下 _editorFmt），
+  // 不讀目前畫面 outFormat——review 展開設定改格式後不可把 SRT 內容寫成 .ass。
+  const ext = getExtension(_editorFmt);
+  const dlName = document.getElementById('dlBtn')?.download || '';
+  const baseName = dlName ? dlName.replace(/\.[^.]+$/, '') : getOutputBasename(selectedFile);
   const filename = `${baseName}.${ext}`;
 
   let writer = null;
@@ -10914,8 +10923,7 @@ startBtn.addEventListener('click', async () => {
         }));
         initEditor(result.chunks, result.ext, item.id); // PR-4 M0：綁定 item，套用後同步回 item.chunks
 
-        const btnSaveToFolder = document.getElementById('btnSaveToFolder');
-        btnSaveToFolder.disabled = !outFolderHandle;
+        syncOutFolderUi(); // 儲存鈕 disabled／原因文案與資料夾狀態同一來源
         document.getElementById('resultCard').classList.add('show');
         // 必修 A1：單檔辨識完成自動開預覽，播放器＋焦點卡第一秒就在編輯器上方；
         // 批次維持手動逐檔開（記憶體考量）。落點捲動在 finally 統一處理。
