@@ -1250,6 +1250,7 @@
     flex-shrink: 0;
   }
   .batch-item-rm:hover { color: var(--err); }
+  .batch-item-retry { background: none; border: 1px solid var(--border2); border-radius: 4px; color: var(--accent); cursor: pointer; font-size: 0.75rem; padding: 2px 8px; min-height: 44px; flex-shrink: 0; }
 
   .batch-item-preview-btn {
     background: none;
@@ -7843,7 +7844,9 @@ function renderBatchQueue() {
       <span class="batch-item-size">${formatSize(item.file.size)}</span>
       <span class="batch-item-status ${statusClass}">${statusLabels[item.status] || '等待中'}${item.status === 'done' && item.skippedCount ? `（${item.skippedCount} 段跳過）` : ''}</span>
       ${previewBtn}
-      ${item.status === 'pending' ? `<button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>` : dlAnchor}
+      ${(item.status === 'error' || item.status === 'cancelled')
+        ? `<button class="batch-item-retry" data-id="${item.id}" title="重新加入待辨識">↻ 重新加入</button><button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>`
+        : item.status === 'pending' ? `<button class="batch-item-rm" data-id="${item.id}" title="移除" aria-label="移除">✕</button>` : dlAnchor}
     `;
     batchListEl.appendChild(el);
 
@@ -7856,6 +7859,16 @@ function renderBatchQueue() {
 
   batchListEl.querySelectorAll('.batch-item-rm').forEach(btn => {
     btn.addEventListener('click', () => removeFromBatch(Number(btn.dataset.id)));
+  });
+  batchListEl.querySelectorAll('.batch-item-retry').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const item = batchQueue.find(i => i.id === Number(btn.dataset.id));
+      if (!item) return;
+      item.status = 'pending';
+      _runWasCancelled = false;
+      renderBatchQueue(); checkReady(); renderRightRail();
+      document.getElementById('startBtn')?.focus({ preventScroll: true });
+    });
   });
   batchListEl.querySelectorAll('.batch-item-preview-btn').forEach(btn => {
     btn.addEventListener('click', () => togglePreviewPanel(Number(btn.dataset.id)));
@@ -8359,7 +8372,15 @@ function setBatchItemStatus(id, status) {
 }
 
 function checkReady() {
-  startBtn.disabled = batchQueue.filter(i => i.status === 'pending').length === 0 || isRunning;
+  const pending = batchQueue.filter(i => i.status === 'pending').length;
+  startBtn.disabled = pending === 0 || isRunning;
+  // 必修 A4：停用原因寫明，不留死按鈕
+  startBtn.title = isRunning ? '辨識中'
+    : pending > 0 ? ''
+    : batchQueue.some(i => i.status === 'error' || i.status === 'cancelled')
+      ? '沒有待辨識檔案：請按檔案旁的「↻ 重新加入」，或移除後重新選檔'
+      : batchQueue.length ? '沒有待辨識檔案：已完成的檔案請按「重新辨識」，或加新檔案'
+      : '請先選一個錄音檔';
 }
 
 document.getElementById('btnAddFiles')?.addEventListener('click', () => fileInput.click());
@@ -10893,7 +10914,7 @@ startBtn.addEventListener('click', async () => {
     setModelButtonsDisabled(false);   // 放在任何 await 之前：即使後面的清理丟出例外，按鈕也會恢復
     stopMemMonitor(); // 記憶體監控橫跨整個批次（非單一檔案），故與 startMemMonitor() 對應置於此
     await releaseWakeLock(); // 🔓 辨識結束，釋放螢幕常亮
-    startBtn.disabled = batchQueue.filter(i => i.status === 'pending').length === 0;
+    checkReady();
     fileInput.disabled = false;
     dropZone.classList.remove('disabled');
     cancelBtn.classList.remove('show');
