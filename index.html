@@ -3823,9 +3823,11 @@ function spawnWorker(code, options) {
 
 // r9：提示詞實際送進模型的情形，每次辨識只記一次（每段都會回報）
 let _promptInfoLogged = false;
+let _lastPromptInfo = null; // 案一：提示詞 token 實際使用量（旁路保存，供量測快照）
 // r9 覆核 N12：這個檔案被自動移除「照抄提示詞」的段數／字詞數，辨識完成時在畫面上說明
 const _promptLeak = { segs: 0, words: 0 };
 function reportPromptInfo(x) {
+  if (!_lastPromptInfo) _lastPromptInfo = { used: x.used ?? null, total: x.total ?? null, reason: x.reason ?? null };
   if (_promptInfoLogged) return;
   _promptInfoLogged = true;
   if (x.reason || !x.used) {
@@ -4054,7 +4056,9 @@ const OOM_ERROR_PATTERNS = [
   /RangeError:.*(invalid typed array length|array buffer)/i,   // 只認記憶體相關的 RangeError；Maximum call stack、Invalid time value 等不是 OOM
 ];
 const DTYPE_LADDER = ['fp32', 'fp16', 'q8', 'q4'];
-let _lastBackend = null;            // 最近一次 BACKEND 訊息的 backend（'webgpu'｜'wasm'｜'wasm-fallback'）
+let _lastBackend = null;
+let _lastDtype = null; // 案一：Worker 實際 dtype（第一洞：原本只寫畫面 hint）
+let _lastTransformersVersion = null;            // 最近一次 BACKEND 訊息的 backend（'webgpu'｜'wasm'｜'wasm-fallback'）
 
 function classifyInferenceError(msg) {
   const m = String(msg ?? '');
@@ -4228,6 +4232,7 @@ function flushCpuWarn() {
 
 function applyBackendInfo(x) {
   _lastBackend = x.backend ?? null;
+  if (x.dtype != null) _lastDtype = (typeof x.dtype === 'object') ? { ...x.dtype } : x.dtype;
   flushCpuWarn();
   if (x.reason === 'gpu-weights-offline')
     log(`目前沒有網路，顯示卡模式需要的模型檔還沒下載過，改用電腦裡已有的一般模式模型（${x.dtype}）`, 'warn');
@@ -4559,6 +4564,28 @@ function editorTooFastIndexes() {
 }
 let _editorAppliedKey = ''; // 上次套用（或初始）內容的序列化，dirty 判準
 let _editorLastSelection = null; // { index, start, end} 最後游標位置（拆分用，PR-4 M4）
+// 案一量測：編輯操作計數（旁路 ++，undo 不回退＝操作次數非淨效果）＋編輯時間戳（主動時間估計）
+let _editorOpCounts = null;
+let _editorEditTimes = [];
+let _editorFirstEditAt = null, _editorLastEditAt = null;
+let _editorAutoMergeRuns = [];
+let _measureActions = null;
+function resetEditorMeasure() {
+  _editorOpCounts = { merge: 0, split: 0, autoMergeEvents: 0, autoMergeTotal: 0, delete: 0, add: 0, reset: 0, apply: 0, searchReplaceEvents: 0, searchReplacePlaces: 0, undo: 0, redo: 0, textEditEvents: 0, timeEditEvents: 0, reviewToggleEvents: 0 };
+  _editorEditTimes = []; _editorFirstEditAt = null; _editorLastEditAt = null; _editorAutoMergeRuns = [];
+  _measureActions = { downloads: 0, downloadsByFormat: {}, dirtyChoices: {}, burninAssDownloads: 0, burninRecordAttempts: 0, ffmpegCmdCopies: 0, declaredCompleteAt: null };
+}
+resetEditorMeasure();
+function touchEditorMeasure() {
+  const now = Date.now();
+  if (_editorFirstEditAt == null) _editorFirstEditAt = now;
+  _editorLastEditAt = now;
+  if (!_editorEditTimes.length || now - _editorEditTimes[_editorEditTimes.length - 1] >= 1000) {
+    _editorEditTimes.push(now);
+    if (_editorEditTimes.length > 10000) _editorEditTimes.shift();
+  }
+}
+function editorOp(key, n = 1) { if (_editorOpCounts && key in _editorOpCounts) _editorOpCounts[key] += n; touchEditorMeasure(); }
 
 /** 深拷貝一個編輯器 chunk（timestamp 陣列獨立；_eid 依參數保留或剝掉）。 */
 function cloneEditorChunk(c, keepEid = true) {
@@ -4881,6 +4908,7 @@ function initEditor(chunks, fmt, itemId = null) {
   if (toolbar)  toolbar.style.display  = 'block'; // PR-4 M1：工具列改兩行（身分行＋操作列）
   if (list)     list.style.display     = 'block';
   if (applyBtn) applyBtn.style.display = 'block';
+  resetEditorMeasure(); // 案一：新一輪編輯計數歸零
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
   renderEditor();
@@ -4928,6 +4956,7 @@ function applyEditorChanges() {
   updateEditorDirtyUi();
   if (typeof renderDoneSummary === 'function') renderDoneSummary();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
+  editorOp('apply');
   log(`✎ 已套用編輯（${_editorChunks.length} 段落）`, 'ok');
 }
 
@@ -4971,6 +5000,7 @@ function undoEditor() {
   if (!snap) return false;
   _editorRedoStack.push(editorSnapshot(snap.label));
   restoreEditorSnapshot(snap);
+  editorOp('undo');
   announceEditor(`已復原：${snap.label}（目前 ${_editorChunks.length} 段）`);
   log(`↩ 已復原：${snap.label}`, 'info');
   return true;
@@ -4980,6 +5010,7 @@ function redoEditor() {
   if (!snap) return false;
   _editorUndoStack.push(editorSnapshot(snap.label));
   restoreEditorSnapshot(snap);
+  editorOp('redo');
   announceEditor(`已重做：${snap.label}（目前 ${_editorChunks.length} 段）`);
   log(`↪ 已重做：${snap.label}`, 'info');
   return true;
@@ -5055,6 +5086,7 @@ function mergeEditorDirection(dir) {
   const dur = editorChunkDuration(result.merged);
   const warn = dur > 7 ? `，合併後長達 ${dur.toFixed(1)} 秒` : (gap > 3 ? `，兩段間隔 ${gap.toFixed(1)} 秒` : '');
   announceEditor(`已合併第 ${i + 1}、${i + 2} 段（目前 ${_editorChunks.length} 段${warn}），可按復原上一步`);
+  editorOp('merge');
   log(`⬆⬇ 已合併第 ${i + 1}、${i + 2} 段（目前 ${_editorChunks.length} 段）`, 'info');
   return true;
 }
@@ -5162,6 +5194,7 @@ function splitEditorCurrent(mode = 'cursor') {
   markEditorEdited();
   focusEditorSegment(idx + 1, 0);
   announceEditor(`${fellBack ? '游標不在文字中，已從中間' : '已'}拆分第 ${idx + 1} 段為兩段（目前 ${_editorChunks.length} 段），可按復原上一步`);
+  editorOp('split');
   log(`✂ 已拆分第 ${idx + 1} 段（目前 ${_editorChunks.length} 段）`, 'info');
   return true;
 }
@@ -5243,6 +5276,7 @@ function executeEditorAutoMerge() {
     return false;
   }
   const before = _editorChunks.length;
+  const _amBeforeTooFast = editorTooFastIndexes().length;
   pushEditorUndo(`自動合併過短段落（${dry.mergedCount} 處）`);
   _editorChunks = dry.chunks;
   setEditorCurrentIndex(Math.max(0, dry.firstMergedIndex));
@@ -5250,6 +5284,8 @@ function executeEditorAutoMerge() {
   markEditorEdited();
   announceEditor(`已自動合併 ${dry.mergedCount} 處（${before} → ${_editorChunks.length} 段`
     + (dry.skippedCount > 0 ? `，跳過 ${dry.skippedCount} 段` : '') + '），可按復原上一步整批還原');
+  editorOp('autoMergeEvents'); _editorOpCounts.autoMergeTotal += dry.mergedCount;
+  _editorAutoMergeRuns.push({ at: new Date().toISOString(), thresholdSec: _editorShortThreshold, mergedCount: dry.mergedCount, skippedCount: dry.skippedCount, segmentsBefore: before, segmentsAfter: _editorChunks.length, tooFastBefore: _amBeforeTooFast, tooFastAfter: editorTooFastIndexes().length, cpsThreshold: _editorCpsThreshold });
   log(`⬆⬇ 已自動合併過短段落 ${dry.mergedCount} 處（${before} → ${_editorChunks.length} 段）`, 'info');
   return true;
 }
@@ -5332,6 +5368,7 @@ function editorReplaceCurrent() {
   const keepPos = _editorSearch.pos;
   updateEditorSearchUi();
   if (_editorSearch.matches.length) gotoEditorMatch(Math.min(keepPos, _editorSearch.matches.length - 1));
+  editorOp('searchReplaceEvents'); _editorOpCounts.searchReplacePlaces += 1;
   announceEditor(`已取代第 ${m.index + 1} 段的一處文字，可按復原上一步`);
   return true;
 }
@@ -5354,6 +5391,7 @@ function editorReplaceAll() {
   _editorSearch.pos = -1;
   updateEditorSearchUi();
   announceEditor(`已全部取代 ${matches.length} 處，可按復原上一步整批還原`);
+  editorOp('searchReplaceEvents'); _editorOpCounts.searchReplacePlaces += matches.length;
   log(`🔍 已全部取代 ${matches.length} 處文字`, 'info');
   return matches.length;
 }
@@ -5381,6 +5419,7 @@ function deleteEditorSegment(idx) {
   updateEditorSegCount();
   setEditorCurrentIndex(Math.min(idx, _editorChunks.length - 1));
   markEditorEdited();
+  editorOp('delete');
   announceEditor(`已刪除第 ${idx + 1} 段（目前 ${_editorChunks.length} 段），可按復原上一步`);
   if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
 }
@@ -5401,6 +5440,7 @@ function bindEditorEvents() {
       if (e.target.classList.contains('editor-text')) {
         if (!_editorChunks[idx]) return;
         _editorChunks[idx].text = e.target.value;
+        editorOp('textEditEvents');
         autoResize(e.target);
         _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
         updateEditorRowMeta(row, idx); // CPS：打字即時重算該列字速標籤
@@ -5421,6 +5461,7 @@ function bindEditorEvents() {
       // 新起始時間若已不早於既有結束時間（例如「新增段落」的列被改到很後面），舊結束時間會讓該段落
       // 被 resolveChunkEnd() 夾成只有 1 毫秒；此時改用與「新增段落」相同的預設長度（2 秒）
       if (stamp[1] == null || stamp[1] <= sec) stamp[1] = sec + 2;
+      editorOp('timeEditEvents');
     updateEditorRowMeta(row, idx);
     updateEditorCurrentUi();
       markEditorEdited(); // 改時間時同步 dirty＋右欄「已編輯段數」
@@ -5581,6 +5622,7 @@ function bindEditorEvents() {
     }
     pushEditorUndo(`修改第 ${idx + 1} 段結束時間`);
     chunk.timestamp[1] = sec;
+    editorOp('timeEditEvents');
     const row = document.getElementById('editorList')?.children[idx];
     if (row) updateEditorRowMeta(row, idx);
     updateEditorCurrentUi();
@@ -5629,6 +5671,7 @@ function bindEditorEvents() {
       setEditorCurrentIndex(0);
       renderEditor({ preserveScroll: true });
       markEditorEdited();
+      editorOp('reset');
       log('↺ 已還原至辨識結果', 'info');
     }
   });
@@ -5649,6 +5692,7 @@ function bindEditorEvents() {
     }
     updateEditorSegCount();
     setEditorCurrentIndex(_editorChunks.length - 1);
+    editorOp('add');
     markEditorEdited();
   });
 }
@@ -5982,6 +6026,7 @@ function railJumpPreview(item, t, opts = {}) {
 function railToggleReviewed(itemId, markIndex, checked) {
   const key = `${itemId}:${markIndex}`;
   if (checked) _rail.reviewed.add(key); else _rail.reviewed.delete(key);
+  editorOp('reviewToggleEvents');
   syncReviewedUi(itemId, markIndex);
   railUpdateReviewCount();
   railUpdateSegNav();
@@ -6431,6 +6476,7 @@ async function confirmDirtyBeforeDownload() {
       { id: 'cancel', label: '取消，回去編輯' },
     ],
   });
+  if (_measureActions) { const k = choice || 'cancel'; _measureActions.dirtyChoices[k] = (_measureActions.dirtyChoices[k] || 0) + 1; }
   if (choice === 'apply') { applyEditorChanges(); return true; }
   return choice === 'applied-only';
 }
@@ -6438,10 +6484,15 @@ async function confirmDirtyBeforeDownload() {
 /** 攔截下載類動作（capture，先於既有 handler）：dirty 時先跳三選一，
  *  選定後以 bypass 重觸發原動作；取消則什麼都不發生。 */
 function guardDownloadClick(e) {
-  if (_dirtyGuardBypass) return;
   const target = e.target.closest('#dlBtn, #btnSaveToFolder, #btnDownloadZip, .burnin-ass-btn, .burnin-record-btn, .batch-item a[download]');
   if (!target) return;
   if (target.disabled) return;
+  if (!_dirtyGuardBypass && _measureActions && !target.classList.contains('burnin-ass-btn') && !target.classList.contains('burnin-record-btn')) {
+    _measureActions.downloads++;
+    const _fmt = target.id === 'btnDownloadZip' ? 'zip' : (document.getElementById('outFormat')?.value || 'srt');
+    _measureActions.downloadsByFormat[_fmt] = (_measureActions.downloadsByFormat[_fmt] || 0) + 1;
+  }
+  if (_dirtyGuardBypass) return;
   if (target.classList.contains('burnin-record-btn') && _burninRec) return; // 停止錄製不擋
   if (!dirtyEditorFiles().length) return;
   e.preventDefault();
@@ -6496,6 +6547,7 @@ function buildBurninRow(item) {
   copyBtn.style.minHeight = '44px';
   copyBtn.textContent = '📋 複製 ffmpeg 指令';
   copyBtn.addEventListener('click', async () => {
+    if (_measureActions) _measureActions.ffmpegCmdCopies++;
     const ok = await copyText(burninFfmpegCmd(item));
     showToast(ok ? '已複製 ffmpeg 指令，貼到終端機執行即可' : '複製失敗，請手動選取指令複製');
   });
@@ -6606,6 +6658,7 @@ function syncCompletionUi() {
 
 function declareComplete() {
   _completionDeclared = true;
+  if (_measureActions && !_measureActions.declaredCompleteAt) _measureActions.declaredCompleteAt = new Date().toISOString();
   syncCompletionUi();
   const zone = document.getElementById('completionZone');
   if (zone) zone.scrollIntoView({ block: 'start', behavior: railSmooth() });
@@ -7465,6 +7518,7 @@ function burninFfmpegCmd(item) {
 }
 /** Tier 0：下載 ASS（用目前預覽樣式，所見即所得；不動 item.dlUrl）。 */
 function downloadAssForItem(item) {
+  if (_measureActions) _measureActions.burninAssDownloads++;
   syncPreviewStyle(item);
   const content = chunksToAss(item.chunks, previewStyleOpts());
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
@@ -7517,6 +7571,7 @@ function burninWrapText(ctx, text, maxW) {
 
 async function burninStartRecording(item, panel) {
   if (_burninRec) return;
+  if (_measureActions) _measureActions.burninRecordAttempts++;
   const mediaEl = panel.querySelector('.preview-media-el');
   // 第二步：錄製按鈕在完成區燒入列（不在預覽面板），依 item id 取
   const burninRow = document.querySelector(`.burnin-row[data-item-id="${item.id}"]`);
@@ -8097,6 +8152,15 @@ async function readAudioShard(cacheKey, shardIdx) {
 // 解碼用 AudioContext 優先以目標取樣率建立：瀏覽器在解碼時直接輸出 16 kHz，
 // 省下「整段高取樣率緩衝＋離線重取樣＋多份複本」。實測（Chromium）峰值 −64%～−86%、音調振幅誤差不增反減。
 // 不支援該選項時退回預設；實際取樣率一律以 decoded.sampleRate 判斷（Safari 是否忽略此選項，來源互相矛盾，必須執行期驗證）。
+// 案一量測旁路狀態（每檔辨識覆寫、快照時複製；不進任何條件判斷）
+let _lastDecodeMeta = null, _lastVadMeta = null, _lastVadMethod = null, _lastVadMs = null, _lastUvrMeta = null, _lastNormalizeMeta = null;
+function sampledRms(samples) {
+  if (!samples || !samples.length) return null;
+  const stride = Math.max(1, Math.ceil(samples.length / 4000000));
+  let sum = 0, n = 0;
+  for (let i = 0; i < samples.length; i += stride) { sum += samples[i] * samples[i]; n++; }
+  return n ? Math.sqrt(sum / n) : null;
+}
 function createDecodeContext(rate) {
   const AC = window.AudioContext || window.webkitAudioContext;
   try { return new AC({ sampleRate: rate }); } catch (_) { return new AC(); }
@@ -8154,6 +8218,9 @@ function mixToMono(buffer) {
 async function decodeToMono16k(file) {
   log('解碼音訊中...', 'info');
   let decoded = await decodeFileToBuffer(file, SR);
+  const _chRms = [];
+  for (let ch = 0; ch < decoded.numberOfChannels; ch++) _chRms.push(sampledRms(decoded.getChannelData(ch)));
+  _lastDecodeMeta = { decodedSampleRate: decoded.sampleRate, channels: decoded.numberOfChannels, channelRms: _chRms, durationSec: decoded.duration ?? null };
   const mono = mixToMono(decoded);                  // 單聲道時不複製：AudioBuffer 的聲道資料由此陣列持有
   const decodedRate = decoded.sampleRate;
   decoded = null;
@@ -8169,9 +8236,11 @@ async function decodeAudio(file, mono16k = null) {
 
   // ── 音訊正規化（Peak Normalization → -1dBTP）────────────────────
   if (document.getElementById('tog_normalize')?.checked) {
+    const _rmsBefore = sampledRms(mono);
     mono = applyPeakNormalizationInPlace(mono);
+    _lastNormalizeMeta = { applied: true, rmsBefore: _rmsBefore, rmsAfter: sampledRms(mono) };
     log('✓ 音訊正規化完成（Peak Normalization）', 'ok');
-  }
+  } else _lastNormalizeMeta = { applied: false, rmsBefore: sampledRms(mono), rmsAfter: null };
 
   // 保留 mono 快照供後續 Diarization 使用（大檔案路徑會清空 mono）
   let monoSnapshot = null;
@@ -8324,6 +8393,7 @@ const RMS_VAD_THRESHOLD    = 0.02;
 
 async function runVAD(samples, sampleRate = SR, sileroThreshold = SILERO_VAD_THRESHOLD, onProgress = null) {
   const vadInst = await getVadInstance(sileroThreshold);
+  _lastVadMethod = vadInst ? 'silero' : 'rms';
   if (vadInst) {
     try {
       const segments = [];
@@ -8339,6 +8409,7 @@ async function runVAD(samples, sampleRate = SR, sileroThreshold = SILERO_VAD_THR
       return mergeCloseSegments(segments);
     } catch (e) {
       if (e?.message === 'CANCELLED') throw e;
+      _lastVadMethod = 'rms-fallback';
       log(`⚠ Silero VAD 執行失敗（${e.message}），降級 RMS`, 'warn');
     }
   }
@@ -8374,13 +8445,20 @@ function runVAD_rms(samples, sampleRate = SR, threshold = RMS_VAD_THRESHOLD) {
 async function runVadForPlan(samples, sampleRate = SR) {
   const uiThreshold = parseFloat(document.getElementById('p_vad_threshold')?.value);
   const sileroThreshold = uiThreshold >= 0.1 && uiThreshold <= 0.9 ? uiThreshold : SILERO_VAD_THRESHOLD;
+  const _vadT0 = performance.now();
   const speechSegs = await runVAD(samples, sampleRate, sileroThreshold, (pct) => setProgress(58, '找出說話段落…')); // PR-3 M12：修掉內外雙 %（VAD 自身進度不再寫進文字，畫面只留一個 %）
+  _lastVadMs = performance.now() - _vadT0;
   if (!speechSegs || speechSegs.length === 0) {
+    _lastVadMeta = { method: _lastVadMethod, threshold: sileroThreshold, speechSegments: 0, speechSec: 0, speechRatio: 0, longestSilenceSec: samples.length / sampleRate };
     log('⚠ VAD：未偵測到語音段落，降級為全段處理', 'warn');
     return null;
   }
   const speechDur = speechSegs.reduce((acc, s) => acc + (s.end - s.start), 0);
   const totalDur  = samples.length / sampleRate;
+  let _longestSilence = Math.max(0, speechSegs[0].start);
+  for (let k = 1; k < speechSegs.length; k++) _longestSilence = Math.max(_longestSilence, speechSegs[k].start - speechSegs[k - 1].end);
+  _longestSilence = Math.max(_longestSilence, totalDur - speechSegs[speechSegs.length - 1].end);
+  _lastVadMeta = { method: _lastVadMethod, threshold: sileroThreshold, speechSegments: speechSegs.length, speechSec: speechDur, speechRatio: totalDur > 0 ? speechDur / totalDur : null, longestSilenceSec: _longestSilence };
   log(`✓ VAD：偵測到 ${speechSegs.length} 個語音段（${speechDur.toFixed(1)}s / ${totalDur.toFixed(1)}s = ${Math.round(speechDur/totalDur*100)}%）`, 'ok');
   return speechSegs;
 }
@@ -8412,15 +8490,17 @@ async function prepareChunkPlan(audioOrDesc, sampleRate = SR, chunkSec = 30, str
     else if (Array.isArray(audioOrDesc.speechSegs) && audioOrDesc.speechSegs.length) segs = audioOrDesc.speechSegs;
   }
   const windows = planChunkWindows(totalSec, segs, chunkSec, strideSec, VAD_PACK_MAX_GAP_SEC);
+  let _planOldCount = null, _planSkippedSilenceSec = null;
   if (segs) {
     // 對照：舊做法每個語音段各自成一段（長段再切）
     let oldCount = 0;
     for (const sg of segs) { const d = sg.end - sg.start; oldCount += d <= chunkSec ? 1 : Math.ceil((d - strideSec) / (chunkSec - strideSec)); }
     let speechSec = 0, reach = -Infinity;   // 視窗聯集長度（接續視窗有重疊，不可直接加總）
     for (const w of windows) { const s0 = Math.max(w.startSec, reach); if (w.endSec > s0) speechSec += w.endSec - s0; reach = Math.max(reach, w.endSec); }
+    _planOldCount = oldCount; _planSkippedSilenceSec = Math.max(0, totalSec - speechSec);
     log(`✓ 相鄰的語音合併處理：共 ${windows.length} 段要辨識（不合併要 ${oldCount} 段），跳過約 ${Math.max(0, Math.round(totalSec - speechSec))} 秒的靜音`, 'ok');
   }
-  return { windows, totalSec, usedVad: !!segs };
+  return { windows, totalSec, usedVad: !!segs, windowsWithoutPacking: _planOldCount, skippedSilenceSec: _planSkippedSilenceSec, speechSegments: segs ? segs.length : null, speechSec: segs ? segs.reduce((a, x) => a + (x.end - x.start), 0) : null };
 }
 
 /** 從 IndexedDB 分片讀出 [startSample, endSample)；分片讀不到回傳 null。st 為跨呼叫共用的分片快取 { idx, buf }。 */
@@ -8997,6 +9077,7 @@ function clearUvrNotice() {
 
 async function runVocalSeparation(file, { wantWav = true } = {}) {
   const skip = (why) => {
+    _lastUvrMeta = { outcome: 'skipped', reason: why, backend: null, segments: null, vocalRmsRatio: null, ms: null };
     log(`人聲分離略過（${why}），改用原始音訊辨識`, 'warn');
     showUvrNotice(`已跳過「去除背景音樂」（${why}）。字幕照常產生，只是背景音樂較多的段落可能較不準。`, file && file.name);
     return null;
@@ -9053,10 +9134,12 @@ async function runVocalSeparation(file, { wantWav = true } = {}) {
     vl = null;
     // r9：下載用的人聲 WAV 改由 16 kHz 單聲道編碼（原本 44.1 kHz 立體聲，整段辨識期間常駐記憶體，約為現在的 5.5 倍）
     const wavBlob = wantWav ? encodeWavMono16(mono16k, SR) : null;
+    _lastUvrMeta = { outcome: 'applied', reason: null, backend: initBackend, segments: total, vocalRmsRatio: rmsIn > 0 ? rmsOut / rmsIn : null, ms: performance.now() - t0 };
     log(`✓ 人聲分離完成（${total} 段，耗時 ${formatEtaSec((performance.now() - t0) / 1000)}；人聲能量為原音的 ${(rmsOut / rmsIn * 100).toFixed(0)}%）`, 'ok');
     return { mono16k, wavBlob };
   } catch (e) {
     if (e.message === 'CANCELLED') throw e;
+    _lastUvrMeta = { outcome: 'failed', reason: e.message, backend: null, segments: null, vocalRmsRatio: null, ms: null };
     log(`人聲分離失敗（${e.message}），改用原始音訊辨識`, 'warn');
     return null;
   } finally {
@@ -9119,6 +9202,14 @@ async function whisperModelAvailableOffline(modelId) {
 async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts = {}) {
   outputContent = '';
   const perf = newPerfStats();   // r10d：各階段計時
+  // 案一量測原始資料（旁路收集，辨識完成由組裝層凍結成快照；不參與任何判斷）
+  const _m = { startedAt: new Date().toISOString(), resumeFromChunk, resumedChunks: resumeChunks.length,
+    uvrEnabled: !!document.getElementById('tog_uvr')?.checked, uvr: null, modelLoadMs: null, decodeMs: null, planMs: null,
+    inferenceMs: null, diarMs: null, postMs: null, backendAtStart: _lastBackend, dtypeAtStart: _lastDtype,
+    loopTrimmedTotal: 0, loopRetryEvents: 0, loopRetryOk: 0, seekRetryEvents: 0, flaggedWindows: 0,
+    chunkFailures: 0, workerReloads: 0, errorKinds: {}, gapFillAttempts: 0, gapFillWords: 0, seamMarks: 0,
+    rawSegmentsBeforeDedup: null, dedupRemoved: null, diar: null, settings: null, plan: null, audioMeta: null, vadMeta: null, vadMs: null };
+  _lastDecodeMeta = null; _lastVadMeta = null; _lastVadMs = null; _lastUvrMeta = null; _lastNormalizeMeta = null; _lastPromptInfo = null;
   setPauseUi(pauseRequested ? 'pending' : 'hide');   // r10c 上線後覆核 S-C：批次下一檔準備中（下載模型、人聲分離）不顯示「暫停」，已按暫停則顯示等待中
   setProgress(0, '準備中...', true);
   log(`▸ 開始辨識：${file.name}`, 'info');
@@ -9148,6 +9239,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       if ((!workerReady || loadedModel !== selectedModel) && !(await whisperModelAvailableOffline(selectedModel)))
         throw new Error(`目前離線，且找不到「${selectedModel}」的本機模型檔。請連上網路下載一次模型，或在設定中選擇存放模型的資料夾後再試。`);
       vocal = await runVocalSeparation(file, { wantWav: opts.wantVocalWav !== false });
+      _m.uvr = _lastUvrMeta;
     }
     if (isCancelled) throw new Error('CANCELLED');
 
@@ -9177,6 +9269,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         } else if (t === 'LIB_VERSION') {
           // Worker 回報實際載入的 Transformers.js 版本
           const ver = x.version ?? '';
+          _lastTransformersVersion = ver;
           const isFb = ver.includes('fallback');
           log(`Transformers.js ${ver} ${isFb ? '（備用 CDN 載入）' : '✓'}`, isFb ? 'warn' : 'info');
           if (typeof x.threads === 'number') logCpuThreads(x.threads);
@@ -9195,6 +9288,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       workerReady  = true;
       loadedModel  = loadingModelId;  // 記錄實際載入成功的模型 ID
       perf.loadMs = performance.now() - _tLoad;
+      _m.modelLoadMs = perf.loadMs;
       log(`模型載入完成 ✓`, 'ok');
     }
     // 本次工作使用的模型：此處與上方的載入判斷之間沒有 await，所以必等於 selectedModel；
@@ -9208,7 +9302,10 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     // 但 vocal.mono16k 仍指向同一個陣列，會讓它在整個辨識期間無法回收（每小時音訊約 230 MB）。
     const vocalMono = vocal?.mono16k ?? null;
     if (vocal) vocal.mono16k = null;
+    const _tDecode = performance.now();
     const { audio, monoSnapshot } = await decodeAudio(file, vocalMono);
+    _m.decodeMs = performance.now() - _tDecode;
+    _m.audioMeta = { decode: _lastDecodeMeta, normalize: _lastNormalizeMeta, storage: audio instanceof Float32Array ? 'memory' : 'indexeddb' };
     const totalSec = (audio instanceof Float32Array ? audio.length : audio.totalSamples) / SR;
     log(`音訊解碼完成，長度：${totalSec.toFixed(1)}s`, 'ok');
 
@@ -9222,6 +9319,15 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     const promptText = composeWhisperPrompt(userPrompt, medicalDict, useDictInPrompt);
     _promptInfoLogged = false;
     _promptLeak.segs = 0; _promptLeak.words = 0;
+    _m.settings = { model: runModel, language: language ?? null, task, userPrompt, useDictInPrompt,
+      promptText, shortPrompt: !!document.getElementById('tog_short_prompt')?.checked,
+      vadEnabled: !!document.getElementById('tog_vad')?.checked,
+      normalizeEnabled: !!document.getElementById('tog_normalize')?.checked,
+      diarizationEnabled: !!document.getElementById('tog_diarization')?.checked,
+      threadsSetting: document.getElementById('advThreads')?.value ?? null,
+      outFormatAtRecognition: document.getElementById('outFormat')?.value ?? null,
+      dictEntries: Array.isArray(medicalDict) ? medicalDict.length : null,
+      dictJson: JSON.stringify(medicalDict ?? []) };
     if (promptText) log(`💬 初始提示詞已啟用（${[userPrompt ? '你的提示詞' : '', useDictInPrompt ? '免疫／微生物等醫學英文名詞' : ''].filter(Boolean).join('＋')}）`, 'info');
     const CHUNK_SEC  = 30;
     const STRIDE_SEC = 5;
@@ -9232,7 +9338,14 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     if (promptText && promptMaxTokens !== PROMPT_MAX_TOKENS) log(`💬 一般模式使用短提示詞（最多 ${promptMaxTokens} 個單位，速度較快）`, 'info');
 
     // r10b：先規劃好所有辨識視窗（含 VAD 打包），才能準確算剩餘時間
+    const _tPlan = performance.now();
     const plan = await prepareChunkPlan(audio, SR, CHUNK_SEC, STRIDE_SEC);
+    _m.planMs = performance.now() - _tPlan;
+    _m.plan = { usedVad: plan.usedVad, windows: plan.windows.length, windowsWithoutPacking: plan.windowsWithoutPacking ?? null,
+      skippedSilenceSec: plan.skippedSilenceSec ?? null, speechSegments: plan.speechSegments ?? null, speechSec: plan.speechSec ?? null,
+      workSec: plan.windows.reduce((a, w) => a + (w.endSec - w.startSec), 0), chunkSec: CHUNK_SEC, strideSec: STRIDE_SEC };
+    _m.vadMeta = _lastVadMeta; _m.vadMs = _lastVadMs;
+    if (_m.settings) _m.settings.promptMaxTokens = promptMaxTokens;
     const windows = plan.windows;
     const totalWorkSec = windows.reduce((a, w) => a + (w.endSec - w.startSec), 0);
     const segTimes = [];       // r10b f：每段 { audioSec, ms }，算移動平均的剩餘時間
@@ -9319,11 +9432,12 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         ? { ok: false, kind: 'io', error: '音訊分片讀取失敗（IndexedDB 暫存可能已被其他分頁清除）' }
         : await runChunkOnWorker(worker, base, seg.data.slice(0));
       if (!res.ok) {
+        _m.chunkFailures++; _m.errorKinds[res.kind || 'other'] = (_m.errorKinds[res.kind || 'other'] || 0) + 1;
         log(`⚠ 段落 ${i+1} 失敗（${res.kind}）：${res.error}`, 'warn');
         if (!seg.readError && failStreak < MAX_RETRY_STREAK) {   // 讀取失敗重試沒有意義（資料已不在）
           let reloaded = true;
           if (res.kind !== 'other') {
-            try { worker = await reloadWorkerForRetry(res.kind, runModel); }
+            try { _m.workerReloads++; worker = await reloadWorkerForRetry(res.kind, runModel); }
             catch (reloadErr) {
               // 重載失敗＝這次重試失敗：不放棄整個檔案（會丟掉已辨識的文字與續傳點），改走「跳過並標示」
               if (reloadErr.message === 'CANCELLED') throw reloadErr;
@@ -9341,7 +9455,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         }
       }
       if (!res.ok) {
-        skipped.push({ idx: i, startSec: seg.startSec });
+        skipped.push({ idx: i, startSec: seg.startSec, endSec: seg.endSec, kind: res.kind || 'other' });
         flushPending();   // 這一窗失敗：前一窗重疊區的字全部保留
         failStreak++;
         perf.retries++;
@@ -9395,6 +9509,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
             const slice = new Float32Array(len); let off = 0; for (const x of parts) { slice.set(x, off); off += x.length; }
             if (len > SR && mostlyVoiced(slice, SR)) {
               perf.gapFills++;
+              _m.gapFillAttempts++;
               const gr = await runChunkOnWorker(worker, { ...base, startSec: g0, gapFill: true }, slice);
               if (isCancelled) throw new Error('CANCELLED');
               if (gr.ok) {
@@ -9405,19 +9520,20 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                   const ws = a + gst;
                   if (ws >= gap.from - 0.2 && ws < gap.to - 0.05 && (resumeSec == null || ws >= resumeSec - 0.05)) gapWords.push({ text: c.text, s: ws, e: b + gst });
                 }
+                _m.gapFillWords += gapWords.length;
                 log(gapWords.length
                   ? `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處原本沒有字，已補聽一次，補回 ${gapWords.length} 個字`
                   : `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽一次，沒有聽到說話`, 'info');
                 // 覆核 r3 S-n：補聽結果本身鬼打牆（已截尾）→ 一樣在預覽標記
                 if (gr.evt.payload.stats?.flagged) {
-                  reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '這段一直重複同一句話或同一個詞，已自動截掉，可能漏字' });
+                  reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '這段一直重複同一句話或同一個詞，已自動截掉，可能漏字', kind: 'loop' });
                 }
               } else {
                 reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '兩段接縫處可能漏字，建議重聽', kind: 'seam' });   // S-k：往前留 2 秒
                 log(`⚠ ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽失敗，已標記待確認`, 'warn');
                 // 覆核 r3 S-i：逾時／當掉／記憶體不足 → 那個 Worker 可能還在跑，比照主段落重建再繼續（重建失敗只記錄，下一段照常處理）
                 if (gr.kind !== 'other') {
-                  try { worker = await reloadWorkerForRetry(gr.kind, runModel); }
+                  try { _m.workerReloads++; worker = await reloadWorkerForRetry(gr.kind, runModel); }
                   catch (reloadErr) {
                     if (reloadErr.message === 'CANCELLED') throw reloadErr;
                     worker = inferenceWorker;
@@ -9453,10 +9569,14 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         addPerfSeg(perf, st, seg.endSec - seg.startSec);
         log(formatSegStats(i, st), st.loop ? 'warn' : 'info');
         if (st.loop) loopSegs++;
+        _m.loopTrimmedTotal += st.loopTrimmed || 0;
+        if (st.retried) { _m.loopRetryEvents++; if (st.retryOk) _m.loopRetryOk++; }
+        if (st.mode === 'seek-retry') _m.seekRetryEvents++;
+        if (st.flagged) _m.flaggedWindows++;
         if (st.flagged) {
           const from = chunkStart + Math.max(0, Math.min(st.keptEnd || 0, seg.endSec - chunkStart));
           reviewMarks.push({ startSec: Math.max(seg.startSec, from - 2), endSec: seg.endSec,
-            reason: st.loop === 'budget' ? '這段模型一直重複輸出，已自動截掉，可能漏字' : '這段一直重複同一句話或同一個詞，已自動截掉，可能漏字' });
+            reason: st.loop === 'budget' ? '這段模型一直重複輸出，已自動截掉，可能漏字' : '這段一直重複同一句話或同一個詞，已自動截掉，可能漏字', kind: 'loop' });
         }
         const remain = windows.slice(i).reduce((a, w) => a + (w.endSec - w.startSec), 0);
         const est = estimateRemaining(segTimes, remain);
@@ -9580,6 +9700,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       const seamN = reviewMarks.filter((m) => m.kind === 'seam').length;
       showUvrNotice(`有 ${reviewMarks.length} 段可能漏字${seamN > 0 ? `（其中 ${seamN} 段在兩段接縫處）` : ''}，已在下方預覽標出，可點選重聽確認。`, file && file.name);
     }
+    _m.inferenceMs = Date.now() - _inferStart;
+    _m.seamMarks = reviewMarks.filter((m) => m.kind === 'seam').length;
     perf.backend = _lastBackend;
     _lastPerf = perf;
     if (perf.segs > 0) {
@@ -9597,6 +9719,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
 
     // ── 說話者分割（Diarization）──────────────────────────────────
     let diarSegments = null;
+    const _tDiar = performance.now();
     const diarEnabled = document.getElementById('tog_diarization')?.checked;
     if (diarEnabled && (monoSnapshot || audio instanceof Float32Array)) {
       try {
@@ -9623,14 +9746,29 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         log(`⚠ 說話者分割失敗：${diarErr.message}，跳過`, 'warn');
       }
     }
+    _m.diarMs = diarEnabled ? performance.now() - _tDiar : null;
+    _m.diar = { enabled: !!diarEnabled, segments: diarSegments ? diarSegments.length : null,
+      speakers: diarSegments ? new Set(diarSegments.map(x => x.id)).size : null,
+      analyzedSec: diarSegments ? Math.min(totalSec, 600) : null };
     if (isCancelled) throw new Error('CANCELLED');
 
+    _m.rawSegmentsBeforeDedup = allChunks.length;
     const rawChunks = allChunks.filter((c, idx, arr) => idx === 0 || c.text.trim() !== arr[idx - 1].text.trim());
     // 套用說話者標籤（在後處理前，以保留 _speaker 屬性）
     const labelledChunks = diarSegments ? applyDiarizationToChunks(rawChunks, diarSegments) : rawChunks;
     // 設定只在此快照一次：實際套用的設定與日誌的項數必然一致（後處理期間使用者可能改動開關）
     const postCfg = JSON.parse(JSON.stringify(getPostConfig()));
+    _m.dedupRemoved = allChunks.length - rawChunks.length;
+    _m.postCfg = postCfg;
+    const _tPost = performance.now();
     const chunks = await applyPostProcessing(labelledChunks, { cfg: postCfg });
+    _m.postMs = performance.now() - _tPost;
+    _m.postAudit = _lastPostAudit;
+    _m.promptInfo = _lastPromptInfo;
+    _m.promptLeak = { segments: _promptLeak.segs, words: _promptLeak.words };
+    _m.backend = _lastBackend; _m.dtype = _lastDtype; _m.transformersVersion = _lastTransformersVersion;
+    _m.perf = { loadMs: perf.loadMs, segs: perf.segs, audioSec: perf.audioSec, ms: perf.ms, encMs: perf.encMs, decMs: perf.decMs, otherMs: perf.otherMs, retries: perf.retries, gapFills: perf.gapFills };
+    _m.skippedWindows = skipped.slice();
     const postCount = Object.values(postCfg).filter(v => v === true).length;
     if (postCount > 0) log(`✓ 後處理套用（${postCount} 項）`, 'ok');
     // r10c (c)：可疑字幕（套話／孤立短句、字速異常、只有括號）併入預覽待確認清單；預設開、不進字幕檔
@@ -9674,7 +9812,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       }
     }
 
-    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000 };
+    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000, measure: _m, totalSec };
 
   } catch(e) {
     if (e.message === 'CANCELLED') {
@@ -11393,7 +11531,7 @@ function detectHallucinations(subs, gapThreshold = 3.0, speedThreshold = 12) {
 function hallucinationMarks(chunks, gapThreshold = 3.0, speedThreshold = 12) {
   const subs = detectHallucinations(chunksToSubs(chunks || []), gapThreshold, speedThreshold) || [];
   return subs.filter((x) => x._hallucination).map((x) => ({
-    startSec: Math.max(0, x.start - 0.5), endSec: x.end, reason: x._halluReasons.map((r) => r.text).join('；'), kind: 'suspect',
+    startSec: Math.max(0, x.start - 0.5), endSec: x.end, reason: x._halluReasons.map((r) => r.text).join('；'), kind: 'suspect', codes: x._halluReasons.map((r) => r.code),
   }));
 }
 
@@ -11442,7 +11580,20 @@ function createSlicer({
 }
 const NOOP_SLICER = { stats: { yields: 0 }, due: () => false, async yield() {} };
 
+let _lastPostAudit = null; // 案一：後處理各步改動段數＋範例（唯讀比對，不寫回）
+function postAuditStep(name, before, after) {
+  const changedIndexes = [], examples = [];
+  const n = Math.min(before.length, after.length);
+  for (let i = 0; i < n; i++) {
+    if ((before[i].text ?? '') !== (after[i].text ?? '')) {
+      changedIndexes.push(i);
+      if (examples.length < 10) examples.push({ index: i, before: String(before[i].text ?? '').slice(0, 120), after: String(after[i].text ?? '').slice(0, 120) });
+    }
+  }
+  return { step: name, changedSegments: changedIndexes.length, segmentsBefore: before.length, segmentsAfter: after.length, changedIndexes, examples };
+}
 async function applyPostProcessing(chunks, opts = {}) {
+  _lastPostAudit = { steps: [] };
   if (!chunks || chunks.length === 0) return chunks;
 
   // 設定與詞典快照：切片後使用者可在後處理期間編輯詞典、切換開關（v23.2 是同步的，期間無法操作）。
@@ -11453,15 +11604,23 @@ async function applyPostProcessing(chunks, opts = {}) {
 
   let subs = chunksToSubs(chunks);
   if (subs.length === 0) return chunks;
+  let _auditPrev = subs;
+  const _audit = (name) => { _lastPostAudit.steps.push(postAuditStep(name, _auditPrev, subs)); _auditPrev = subs; };
 
   const lang = document.getElementById('language').value || 'zh';
 
   if (cfg.merge)   subs = mergeShortLines(subs, cfg.mergeChars, cfg.mergeGap);
+  if (cfg.merge) _audit('mergeShortLines');
   if (cfg.split)   subs = splitLongLines(subs, cfg.splitLen);
+  if (cfg.split) _audit('splitLongLines');
   if (cfg.overlap) subs = fixOverlaps(subs);
+  if (cfg.overlap) _audit('fixOverlaps');
   if (cfg.minDur)  subs = fixShortDuration(subs, cfg.minDurSec);
+  if (cfg.minDur) _audit('fixShortDuration');
   if (cfg.period)  subs = addPeriods(subs, lang);
+  if (cfg.period) _audit('addPeriods');
   if (cfg.casing)  subs = fixCasing(subs);
+  if (cfg.casing) _audit('fixCasing');
   // 簡繁正規化：在醫學詞典 / 模糊比對之前執行（詞典與模糊比對皆以繁體字為基準）
   if (cfg.opencc) {
     try {
@@ -11469,6 +11628,7 @@ async function applyPostProcessing(chunks, opts = {}) {
     } catch (openccErr) {
       log(`⚠ 簡繁正規化載入失敗：${openccErr.message}，跳過`, 'warn');
     }
+    _audit('opencc');
   }
   // 進度（96→99%）：DOM 寫入節流 ≥100 ms，避免每 8 ms 一次的版面重排
   let stage = { from: 96, to: 96.3, label: '詞典比對' }, lastPaint = 0;
@@ -11483,11 +11643,13 @@ async function applyPostProcessing(chunks, opts = {}) {
   if (cfg.medical) {
     const dictMap = buildDictMap(dictSnap);
     subs = await applyMedicalDict(subs, dictMap, slicer);
+    _audit('medicalExact');
   }
   // 聲學模糊匹配：在精確匹配後執行，捕捉同音異字
   if (cfg.fuzzy) {
     stage = { from: 96.3, to: 99, label: '模糊比對' };
     subs = await applyFuzzyMedicalDict(subs, dictSnap, cfg.fuzzyThreshold, slicer);
+    _audit('fuzzy');
   }
 
   // 幻覺偵測：在所有後處理完成後執行（保留最終文字狀態）
@@ -11495,6 +11657,7 @@ async function applyPostProcessing(chunks, opts = {}) {
   if (cfg.hallucination) {
     subs = detectHallucinations(subs, cfg.hallucGap, cfg.hallucSpeed);
     subs = applyHallucinationWarning(subs);
+    _audit('hallucinationWarning');
     const warningCount = subs.filter(s => s._hallucination).length;
     if (warningCount > 0) log(`⚠ 已在 ${warningCount} 句可疑字幕前加上 ⚠（進階選項）`, 'warn');
   }
