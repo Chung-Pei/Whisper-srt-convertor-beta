@@ -1,6 +1,6 @@
 // tests/round28-stage-visibility.spec.ts — 全階段介面第一步骨架＋可見性
 //   S-01 逐階段可見性清單：.wrap 每個子節點都必須登記歸屬，未登記即失敗；prep/running/review 逐項核對
-//   S-02 辨識前順序與精簡高度：檔案與資料夾三列→本課詞彙→確認列→進階；選檔未選 ≤100、已選 ≤60
+//   S-02 辨識前順序與精簡高度：檔案與資料夾→模型→第二步效能測試→本課詞彙→確認列→進階；選檔未選 ≤100、已選 ≤60
 //   S-03 編輯相鄰：播放器→編輯器工具列 ≤200px（1440 與 1366@125%）；外觀/燒入/左清單收合一行；跳轉不捲整頁
 //   S-04 details 記憶限單次 review；焦點不落入被隱藏子樹；四寬度無橫捲
 //   S-05 假 Worker 主流程：選檔→辨識→編輯→下載，編輯階段主要路徑零無作用區塊
@@ -65,6 +65,7 @@ const REGISTRY: Record<string, [boolean, boolean, boolean]> = {
 	batchQueue: [false, true, true], // prep 空佇列隱藏
 	resultCard: [false, false, true],
 	'model-folder-panel': [true, false, false],
+	'selftest-title': [true, false, false],
 	'recog-title': [true, false, false],
 	'prompt-group': [true, false, false],
 	'model-title': [true, false, false],
@@ -105,7 +106,7 @@ async function wrapStates(page: Page) {
 			if (!key && el.tagName === 'HEADER') key = 'header';
 			if (!key && el.classList.contains('section-title')) {
 				const t = el.textContent || '';
-				key = t.includes('本課詞彙') ? 'recog-title' : t.includes('語音模型') ? 'model-title'
+				key = t.includes('第二步：測試這台電腦效能') ? 'selftest-title' : t.includes('本課詞彙') ? 'recog-title' : t.includes('語音模型') ? 'model-title'
 					: t.includes('輸出設定') ? 'output-title' : t.includes('智慧後處理') ? 'post-title' : `title:${t}`;
 			}
 			return { key, visible: vis(el) };
@@ -169,18 +170,19 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		await ctx.close();
 	});
 
-	test('S-02 辨識前順序與精簡高度（375/1440）', async ({ browser }) => {
+	test('S-02 辨識前順序與精簡高度（375/768/1024/1440）', async ({ browser }) => {
 		test.setTimeout(60_000);
-		for (const width of [375, 1440]) {
+		for (const width of [375, 768, 1024, 1440]) {
 			const ctx = await ctxWith(browser, width, 900);
 			const page = await ctx.newPage();
 			await page.goto(BASE_URL);
-			// 順序：拖放→資料夾群組→本課詞彙→模型→確認列（options）→進階（audio/post）
+			// 順序：拖放→資料夾群組→模型→第二步效能測試→本課詞彙→確認列（options）→進階（audio/post）
 			const order = await page.evaluate(() => {
 				const y = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().top + scrollY;
-				return ['#dropZone', '.model-folder-panel', '.prompt-group', '.model-strip', '.options-row', '#audioEnhancePanel', '#postPanel'].map(y);
+				return ['#dropZone', '.model-folder-panel', '.model-strip', '.selftest-row', '.prompt-group', '.options-row', '#audioEnhancePanel', '#postPanel'].map(y);
 			});
 			expect(order, `${width}px 辨識前順序`).toEqual([...order].sort((a, b) => a - b));
+			await expect(page.locator('.section-title', { hasText: '第二步：測試這台電腦效能' })).toBeVisible();
 			const dzH = await page.locator('#dropZone').evaluate((el) => el.getBoundingClientRect().height);
 			expect(dzH, `${width}px 未選檔拖放區高度`).toBeLessThanOrEqual(100);
 			const rowHs = await page.locator('.folders-panel .folder-row').evaluateAll(
