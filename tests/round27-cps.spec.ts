@@ -340,10 +340,12 @@ test.describe('CPS 品質檢查', () => {
 		try {
 			const page = await ctx2.newPage();
 			await setupSingle(page);
+			// 第三步 3a 雙斷言：桌機 fine 門檻 select 36–40（T3），右欄導覽維持 ≥44（T2）
 			const heights = await page.evaluate(() =>
 				['editorCpsThresholdSel', 'railPrevTooFast', 'railNextTooFast']
 					.map((id) => document.getElementById(id)!.getBoundingClientRect().height));
-			expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+			expect(heights[0]).toBeGreaterThanOrEqual(36); expect(heights[0]).toBeLessThanOrEqual(40);
+			expect(Math.min(heights[1], heights[2])).toBeGreaterThanOrEqual(44);
 			const ratios = () => page.evaluate(() => {
 				const lum = (c: string) => {
 					const srgb = c.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);

@@ -217,6 +217,7 @@
     font-family: 'IBM Plex Mono', monospace;
     font-size: 0.75rem;
     padding: 6px 12px;
+    min-height: 44px;
     cursor: pointer;
     transition: all 0.15s;
   }
@@ -302,6 +303,7 @@
     font-family: 'IBM Plex Mono', monospace;
     font-size: 0.72rem;
     padding: 0.45rem 0.85rem;
+    min-height: 44px;
     cursor: pointer;
     transition: all 0.15s;
     white-space: nowrap;
@@ -354,7 +356,7 @@
   .drop-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.3rem; }
   /* r9 覆核 N11：小問號說明（預設收起，主畫面只留一句） */
   .mini-help { display: inline; }
-  .mini-help > summary { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; margin-left: 0.25rem; border: 1px solid var(--border2); border-radius: 50%; cursor: pointer; list-style: none; font-size: 0.65rem; line-height: 1; vertical-align: middle; }
+  .mini-help > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; padding: 0.35rem; box-sizing: border-box; margin-left: 0.25rem; border: 1px solid var(--border2); border-radius: 50%; cursor: pointer; list-style: none; font-size: 0.65rem; line-height: 1; vertical-align: middle; }
   .mini-help > summary::-webkit-details-marker { display: none; }
   .mini-help[open] > div { display: block; margin-top: 0.3rem; padding: 0.4rem 0.6rem; background: var(--panel2); border-radius: var(--radius); }
   .drop-hint { font-size: 0.78rem; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
@@ -592,7 +594,7 @@
 
   /* ── 字幕編輯器 ── */
   /* PR-4 M1：工具列改版——身分行（段數／目前段起訖時長／dirty）＋操作列（分組換行，
-     592px／375px 不溢出）；按鈕文字標籤、高 ≥44px。文字色用 color-mix 向 --text
+     592px／375px 不溢出）；按鈕文字標籤，密度分級見第三步 3a 區塊（T3 桌機 fine 36／觸控 44）。文字色用 color-mix 向 --text
      靠攏（同右欄作法），深淺主題對比 ≥4.5:1，不動全站 token。 */
   .editor-toolbar {
     padding: 0.5rem 0.75rem;
@@ -605,7 +607,7 @@
     color: color-mix(in srgb, var(--muted) 62%, var(--text));
     --editor-warn: color-mix(in srgb, var(--warn) 58%, var(--text));
   }
-  .editor-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+  .editor-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; } /* skill 預設：觸控間距 ≥8px（impeccable/ui-ux-pro-max），3b 真機微調 */
   .editor-toolbar-ops { margin-top: 0.5rem; }
   .editor-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
   .editor-current-info { color: var(--text); font-weight: 600; }
@@ -627,7 +629,7 @@
   .editor-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .editor-btn.danger:hover { border-color: var(--err); color: var(--err); }
   .editor-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .editor-toolbar-ops .editor-btn { flex: 1 1 auto; }
+  /* 第三步 3a：取消拉寬，按鈕自然寬；列數由內容寬決定，不假裝一列 */
 
   .editor-list {
     max-height: 380px;
@@ -715,8 +717,7 @@
   }
   .editor-text:focus { background: rgba(0,0,0,0.03); }
 
-  .editor-split-wrap { position: relative; display: inline-flex; flex: 1 1 auto; }
-.editor-split-wrap .editor-btn { flex: 1 1 auto; }
+  .editor-split-wrap { position: relative; display: inline-flex; }
 .editor-split-wrap #editorSplitMenuBtn { flex: 0 0 44px; }
 .editor-split-menu {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
@@ -731,7 +732,8 @@
   border-radius: 7px; cursor: pointer;
 }
 .editor-split-menu button:hover { background: var(--panel2); }
-.editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; }
+.editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; }
+#editorAutoMergeBtn { margin-left: auto; }
 .editor-threshold-sel {
   min-height: 44px; background: var(--panel); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: .3rem .45rem;
@@ -784,6 +786,7 @@
 
   .editor-apply-btn {
     width: 100%;
+    min-height: 44px;
     padding: 0.6rem;
     background: rgba(0,229,160,0.1);
     border: 1.5px solid var(--accent);
@@ -973,7 +976,7 @@
   .btn-pause:disabled { opacity: 0.6; cursor: default; }
   /* r10d：一鍵自測、開工前檢查、效能資訊 */
   .selftest-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.3rem 0 0.7rem; }
-  .btn-diag { min-height: 40px; padding: 0.5rem 0.9rem; font-size: 0.9rem; border-radius: var(--radius); cursor: pointer;
+  .btn-diag { min-height: 44px; padding: 0.5rem 0.9rem; font-size: 0.9rem; border-radius: var(--radius); cursor: pointer;
     background: transparent; border: 1.5px solid var(--accent); color: var(--accent); font-weight: 600; }
   .btn-diag:disabled { opacity: 0.55; cursor: default; }
   .selftest-hint { font-size: 0.9rem; color: var(--muted); }
@@ -993,7 +996,7 @@
   .run-note.show { display: block; }
   #bgWarn { color: #b8860b; font-weight: 600; }
   .perf-details { margin: 0.6rem 0; font-size: 0.9rem; }
-  .perf-details summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; }
+  .perf-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
   .perf-details pre { white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; margin: 0.4rem 0; }
   @media (max-width: 600px) { .btn-diag { width: 100%; } }
   .pause-note { display: none; font-size: 0.9rem; line-height: 1.5; margin: -0.2rem 0 0.8rem; color: var(--text, inherit); }
@@ -1842,6 +1845,29 @@
     /* 桌面編輯器放寬到 min(560px, 60vh)，手機維持 380px */
     .editor-list { max-height: min(560px, 60vh); }
   }
+
+  /* ── 第三步 3a 密度分級（整段刪除即回退）──
+     T1 主 CTA ≥48 不縮；T2 高頻迴圈（焦點卡/右欄/套用/暫停取消）全裝置 44 不縮；
+     T3 工具列次要、T4 prep/完成次要：觸控 44、桌機滑鼠 36。
+     例外：toggle 視覺 36x20、mini-help 擴命中區。禁止手動密度切換，裝置自動判斷。
+     手機預設來源：impeccable/ui-ux-pro-max 觸控 ≥44、間距 ≥8px、CTA 48（Android 48 與 iOS 44 整合取 CTA48/其餘44）；使用者實機經驗此類尺寸好按，3b 僅微調。
+     Tab 2235 停點（745 段 x3）本步只以 skip link 緩解，roving 明確延後。 */
+  .density-select { min-height: 44px; }
+  .audio-enhance-header, .post-panel-header { width: 100%; min-height: 44px; box-sizing: border-box; background: none; border: none; font: inherit; text-align: left; }
+  .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .skip-links { position: absolute; left: 0.5rem; top: -10rem; z-index: 100; display: flex; gap: 0.5rem; }
+  .skip-links:focus-within { top: 0.5rem; }
+  .skip-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0.5rem 0.8rem; background: var(--panel); color: var(--text); border: 1.5px solid var(--accent); border-radius: var(--radius); font-size: 0.85rem; font-weight: 700; }
+  body:not([data-stage="review"]) .skip-links { display: none; }
+  @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+    .editor-toolbar .editor-btn, .editor-threshold-sel, .editor-end-input,
+    .editor-search-bar input[type="text"], .editor-split-menu button,
+    .btn-sm, .model-btn, .btn-diag, .perf-details summary, .density-select,
+    .audio-enhance-header, .post-panel-header { min-height: 36px; }
+    .editor-split-wrap #editorSplitMenuBtn { flex-basis: 36px; }
+    /* T2 不誤縮：焦點卡與右欄維持 44 */
+    .focus-card-actions .btn-sm, .rail-review-nav button, .rail-export-btn { min-height: 44px; }
+  }
 </style>
 </head>
 <body data-stage="prep">
@@ -1871,6 +1897,10 @@
   </div>
 </div>
 
+<nav class="skip-links" aria-label="跳過連結">
+  <a class="skip-link" id="skipToEditor" href="#editorToolbar">跳到字幕編輯器</a>
+  <a class="skip-link" id="skipToCompletion" href="#btnDeclareComplete">跳到完成編輯宣告</a>
+</nav>
 <div class="wrap">
   <header>
     <div class="badge-offline">完全離線 · 無資料外傳</div>
@@ -1968,15 +1998,15 @@
           </select>
         </label>
         <label class="editor-threshold-label">太快門檻
-          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻的段落會標「太快」（只影響編輯器標記，不改變待確認清單、不自動修正）">
-            <option value="7">7 字/秒（兒童）</option>
-            <option value="9">9 字/秒（Netflix 成人）</option>
-            <option value="12" selected>12 字/秒（醫學講課）</option>
-            <option value="15">15 字/秒（寬鬆）</option>
+          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻標「太快」；參考：7 兒童、9 Netflix 成人、12 醫學講課、15 寬鬆。只影響編輯器標記，不改變待確認清單、不自動修正">
+            <option value="7">7 字/秒</option>
+            <option value="9">9 字/秒</option>
+            <option value="12" selected>12 字/秒</option>
+            <option value="15">15 字/秒</option>
           </select>
         </label>
         <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
-        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短段落（共 0 段）</button>
+        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短（0 段）</button>
       </div>
       <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
         <div id="editorAutoMergeText"></div>
@@ -2023,7 +2053,7 @@
     <div class="completion-zone" id="completionZone" hidden>
       <div class="completion-zone-head">
         <div class="completion-zone-title" id="completionZoneTitle" tabindex="-1">完成區：下載、燒入、外觀與紀錄</div>
-        <button type="button" class="btn-sm" id="btnBackToEdit" style="min-height:44px;">← 返回編輯</button>
+        <button type="button" class="btn-sm" id="btnBackToEdit">← 返回編輯</button>
       </div>
       <div class="completion-section" aria-labelledby="completionDownloadTitle">
         <div class="completion-section-title" id="completionDownloadTitle">⬇ 下載字幕</div>
@@ -2052,7 +2082,7 @@
       <div class="completion-section" aria-labelledby="completionAppearanceTitle">
         <div class="completion-section-title" id="completionAppearanceTitle">字幕外觀</div>
         <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
-        <div class="burnin-actions"><button type="button" class="btn-sm" id="btnCompletionAppearance" style="min-height:44px;">調整字幕外觀（回到播放器）</button></div>
+        <div class="burnin-actions"><button type="button" class="btn-sm" id="btnCompletionAppearance">調整字幕外觀（回到播放器）</button></div>
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
@@ -2060,8 +2090,8 @@
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
         <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
-          <button type="button" class="btn-sm" id="btnCompletionExportLog" style="min-height:44px;">⬇ 匯出處理紀錄</button>
-          <button type="button" class="btn-sm" id="btnCompletionViewLog" style="min-height:44px;">查看處理紀錄</button>
+          <button type="button" class="btn-sm" id="btnCompletionExportLog">⬇ 匯出處理紀錄</button>
+          <button type="button" class="btn-sm" id="btnCompletionViewLog">查看處理紀錄</button>
         </div>
       </div>
       </div>
@@ -2209,14 +2239,14 @@
 
   <!-- ── 音訊增強面板 ── -->
   <div class="audio-enhance-panel" id="audioEnhancePanel">
-    <div class="audio-enhance-header" id="audioEnhanceHeader">
+    <button type="button" class="audio-enhance-header" id="audioEnhanceHeader" aria-expanded="false" aria-controls="audioEnhanceBody">
       <span class="audio-enhance-title">
         🎛 音訊前處理增強
         <span class="post-badge" id="audioEnhanceBadge">0 項啟用</span>
       </span>
-      <span class="audio-enhance-chevron">▾</span>
-    </div>
-    <div class="audio-enhance-body">
+      <span class="audio-enhance-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div class="audio-enhance-body" id="audioEnhanceBody">
       <div class="post-section-label" style="margin-top:0.7rem;">效能優化</div>
 
       <div class="post-toggle-row">
@@ -2234,7 +2264,7 @@
           <div class="post-toggle-name">運算線路（CPU 同時用幾個核心）</div>
           <div class="post-toggle-desc">自動通常最快；只在測試時調整。改了以後，下次按「開始」才生效。</div>
         </div>
-        <select id="advThreads" data-state="auto" style="min-height:40px;font-size:0.9rem;"></select>
+        <select id="advThreads" data-state="auto" class="density-select" style="font-size:0.9rem;"></select>
       </div>
 
       <div class="post-section-label">音質優化</div>
@@ -2261,14 +2291,14 @@
   <div class="section-title stage-hide-review">智慧後處理</div>
 
   <div class="post-panel" id="postPanel">
-    <div class="post-panel-header" id="postPanelHeader">
+    <button type="button" class="post-panel-header" id="postPanelHeader" aria-expanded="false" aria-controls="postPanelBody">
       <span class="post-panel-title">
         ✦ 後處理功能設定
         <span class="post-badge" id="postActiveBadge">0 項啟用</span>
       </span>
-      <span class="post-panel-chevron">▾</span>
-    </div>
-    <div class="post-panel-body">
+      <span class="post-panel-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div class="post-panel-body" id="postPanelBody">
       <!-- PR-3 M4：後處理誠實說明（與右欄設定摘要同一句話） -->
       <div class="post-honesty">以下設定只影響下一次辨識，不會改變已經產出的字幕。</div>
 
@@ -4876,7 +4906,7 @@ function updateEditorAutoMergeUi() {
   const btn = document.getElementById('editorAutoMergeBtn');
   if (!btn) return;
   const n = _editorChunks.filter(c => editorChunkDuration(c) < _editorShortThreshold).length;
-  btn.textContent = `自動合併過短段落（共 ${n} 段）`;
+  btn.textContent = `自動合併過短（${n} 段）`;
   btn.disabled = n === 0;
   btn.title = n === 0
     ? `沒有短於 ${_editorShortThreshold.toFixed(1)} 秒的段落`
@@ -5364,7 +5394,7 @@ function gotoEditorMatch(pos) {
   updateEditorSearchUi();
   return true;
 }
-function editorSearchStep(dir) {
+function editorSearchStep(dir, keepSearchFocus = false) {
   updateEditorSearchUi();
   const matches = _editorSearch.matches;
   if (!matches.length) { announceEditor('找不到符合的文字'); return; }
@@ -5376,6 +5406,8 @@ function editorSearchStep(dir) {
   } else {
     gotoEditorMatch(_editorSearch.pos + dir);
   }
+  // D3：Enter 步進後焦點留搜尋框可連跳；按鈕步進保留段落選取反白
+  if (keepSearchFocus) document.getElementById('editorSearchFind')?.focus({ preventScroll: true });
 }
 function editorReplaceCurrent() {
   const findEl = document.getElementById('editorSearchFind');
@@ -5604,8 +5636,10 @@ function bindEditorEvents() {
     updateEditorSearchUi();
   });
   document.getElementById('editorSearchFind')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1); }
-    if (e.key === 'Escape') toggleEditorSearch(false);
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); editorSearchStep(e.shiftKey ? -1 : 1, true); }
+  });
+  document.getElementById('editorSearchBar')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); toggleEditorSearch(false); }
   });
   document.getElementById('editorSearchPrevBtn')?.addEventListener('click', () => editorSearchStep(-1));
   document.getElementById('editorSearchNextBtn')?.addEventListener('click', () => editorSearchStep(1));
@@ -6594,13 +6628,11 @@ function buildBurninRow(item) {
   const assBtn = document.createElement('button');
   assBtn.type = 'button';
   assBtn.className = 'btn-sm burnin-ass-btn';
-  assBtn.style.minHeight = '44px';
   assBtn.textContent = `⬇ 下載 ASS 字幕（${burninAssName(item)}）`;
   assBtn.addEventListener('click', () => downloadAssForItem(item));
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'btn-sm burnin-copy-btn';
-  copyBtn.style.minHeight = '44px';
   copyBtn.textContent = '📋 複製 ffmpeg 指令';
   copyBtn.addEventListener('click', async () => {
     if (_measureActions) _measureActions.ffmpegCmdCopies++;
@@ -6621,7 +6653,6 @@ function buildBurninRow(item) {
   const recBtn = document.createElement('button');
   recBtn.type = 'button';
   recBtn.className = 'btn-sm burnin-record-btn';
-  recBtn.style.minHeight = '44px';
   recBtn.textContent = '● 錄製含字幕影片（短片專用）';
   const recNote = document.createElement('span');
   recNote.className = 'burnin-record-note';
@@ -12357,14 +12388,16 @@ function getPostConfig() {
 // ── 後處理面板 UI 互動 ────────────────────────────────────────────
 
 // 折疊/展開
-document.getElementById('postPanelHeader').addEventListener('click', () => {
-  document.getElementById('postPanel').classList.toggle('open');
-});
-
-// 音訊增強面板折疊
-document.getElementById('audioEnhanceHeader').addEventListener('click', () => {
-  document.getElementById('audioEnhancePanel').classList.toggle('open');
-});
+function setAdvancedPanelOpen(panelId, headerId, open) {
+  const panel = document.getElementById(panelId);
+  const header = document.getElementById(headerId);
+  if (!panel || !header) return;
+  const next = open != null ? open : !panel.classList.contains('open');
+  panel.classList.toggle('open', next);
+  header.setAttribute('aria-expanded', String(next));
+}
+document.getElementById('postPanelHeader').addEventListener('click', () => setAdvancedPanelOpen('postPanel', 'postPanelHeader'));
+document.getElementById('audioEnhanceHeader').addEventListener('click', () => setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader'));
 
 // 模糊門檻輸入框的初始值來自 FUZZY_THRESHOLD_DEFAULT（HTML 不再寫死，避免出現第二份預設值）
 { const el = document.getElementById('p_fuzzy_threshold'); if (el && !_vocabExplicit.has('fuzzyThreshold')) el.value = FUZZY_THRESHOLD_DEFAULT; }
@@ -12750,6 +12783,17 @@ function pr3Init() {
   });
   // M3：核對階段「展開設定／收合設定」——展開時同時打開兩個面板本體，收合時還原
   // PR-4 M6：核對階段跳轉連結（捲動＋焦點移動，不只捲動）
+  document.getElementById('skipToEditor')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    if (_editorChunks.length) focusEditorSegment(_editorCurrentIndex, null, { scroll: false });
+  });
+  document.getElementById('skipToCompletion')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnDeclareComplete');
+    btn?.scrollIntoView({ block: 'center', behavior: railSmooth() });
+    btn?.focus({ preventScroll: true });
+  });
   document.getElementById('btnJumpEditor')?.addEventListener('click', () => {
     const toolbar = document.getElementById('editorToolbar');
     toolbar?.scrollIntoView({ block: 'start', behavior: railSmooth() });
@@ -12764,9 +12808,8 @@ function pr3Init() {
     const open = document.body.classList.toggle('stage-settings-open');
     const btn = document.getElementById('btnStageSettingsToggle');
     if (btn) btn.textContent = open ? '收合設定' : '展開設定';
-    ['postPanel', 'audioEnhancePanel'].forEach((id) => {
-      document.getElementById(id)?.classList.toggle('open', open);
-    });
+    setAdvancedPanelOpen('postPanel', 'postPanelHeader', open);
+    setAdvancedPanelOpen('audioEnhancePanel', 'audioEnhanceHeader', open);
   });
   // M7：匯出處理紀錄、展開／收合紀錄
   document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
