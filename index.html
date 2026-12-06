@@ -10496,7 +10496,30 @@ document.addEventListener('visibilitychange', () => {
 // ── 一鍵自測
 const SELFTEST_KEY = 'whisper-selftest', SELFTEST_PROMPT_KEY = 'whisper-selftest-prompt';
 const SELFTEST_MODEL = 'Xenova/whisper-base';
-const _selfTest = { running: false, invalid: false };
+const _selfTest = { running: false, invalid: false, cancelled: false, locked: null };
+/** 必修 A7：自測期間鎖定設定（除取消鈕外全停用），結束還原原本停用狀態。 */
+function lockForSelfTest(on) {
+  if (on) {
+    _selfTest.locked = new Map();
+    document.querySelectorAll('.wrap button, .wrap input, .wrap select, .wrap textarea').forEach((el) => {
+      if (el.id === 'btnSelfTest') return;
+      _selfTest.locked.set(el, el.disabled);
+      el.disabled = true;
+    });
+    dropZone.classList.add('disabled');
+  } else if (_selfTest.locked) {
+    _selfTest.locked.forEach((was, el) => { el.disabled = was; });
+    _selfTest.locked = null;
+    dropZone.classList.remove('disabled');
+  }
+}
+function cancelSelfTest() {
+  if (!_selfTest.running) return;
+  _selfTest.cancelled = true;
+  isCancelled = true;
+  fireCancelRejects();
+  try { inferenceWorker?.terminate(); } catch (_) {}
+}
 /** 純函式：燈號（rtf＝處理時間÷音訊長度） */
 function selfTestLight(rtf) { return rtf <= 0.8 ? 'green' : rtf <= 1.0 ? 'yellow' : 'red'; }
 /** 純函式：要測哪一段（秒）：錄音夠長就取第 2 分鐘起的 60 秒，避開片頭；太短就整段 */
@@ -10539,7 +10562,7 @@ let _selfTestLast = null;
 function setSelfTestBtn(state, text) {
   const b = document.getElementById('btnSelfTest'); if (!b) return;
   b.dataset.state = state;
-  b.disabled = state === 'running' || state === 'downloading' || state === 'disabled-offline';
+  b.disabled = state === 'disabled-offline'; // 必修 A7：測試中按鈕＝取消，不停用
   b.textContent = text || (state === 'idle' ? '🩺 測試這台電腦（約 1–2 分鐘）' : state === 'disabled-offline' ? '🩺 測試這台電腦（需要網路）' : b.textContent);
 }
 function showSelfTestResult(r) {
@@ -10550,6 +10573,7 @@ function showSelfTestResult(r) {
   document.getElementById('selfTestSummary').textContent = rep.summary;
   document.getElementById('selfTestCauses').replaceChildren(...rep.causes.map((c) => { const li = document.createElement('li'); li.dataset.cause = c.key; li.textContent = c.text; return li; }));
   card.classList.add('show');
+  card.scrollIntoView({ block: 'nearest', behavior: railSmooth() });
 }
 function showSelfTestInvalid() {
   const card = document.getElementById('selfTestResult'); if (!card) return;
@@ -10558,6 +10582,7 @@ function showSelfTestInvalid() {
   document.getElementById('selfTestSummary').textContent = '測試中請留在這個頁面。';
   document.getElementById('selfTestCauses').replaceChildren();
   card.classList.add('show');
+  card.scrollIntoView({ block: 'nearest', behavior: railSmooth() });
 }
 async function refreshSelfTestAvailability() {
   if (_selfTest.running) return;
@@ -10585,14 +10610,15 @@ async function runSelfTest() {
   if (!file) { flashHint(hint, '請先在上方選一個錄音檔，會拿其中 1 分鐘來測（不會存任何資料）。'); return; }
   try { localStorage.setItem(SELFTEST_PROMPT_KEY, 'dismissed'); } catch (_) {}
   maybeShowSelfTestPrompt();
-  _selfTest.running = true; _selfTest.invalid = false;
+  _selfTest.running = true; _selfTest.invalid = false; _selfTest.cancelled = false;
   isRunning = true; isCancelled = false;
+  lockForSelfTest(true);
   setModelButtonsDisabled(true); startBtn.disabled = true;
   document.getElementById('selfTestResult')?.classList.remove('show');
   const t0 = performance.now();
-  const tick = setInterval(() => { if (document.getElementById('btnSelfTest').dataset.state === 'running') setSelfTestBtn('running', `測試中… ${Math.round((performance.now() - t0) / 1000)} 秒`); }, 1000);
-  setSelfTestBtn('running', '測試中… 0 秒');
-  if (hint) hint.textContent = '請留在這個頁面，不要切換分頁';
+  const tick = setInterval(() => { if (document.getElementById('btnSelfTest').dataset.state === 'running') setSelfTestBtn('running', `測試中… ${Math.round((performance.now() - t0) / 1000)} 秒（按一下取消）`); }, 1000);
+  setSelfTestBtn('running', '測試中… 0 秒（按一下取消）');
+  if (hint) hint.textContent = '測試中：請留在這個頁面，不要切換分頁；設定已暫時鎖定，按測試鈕可取消。';
   let w = null;
   try {
     await readPowerState();
@@ -10677,18 +10703,22 @@ async function runSelfTest() {
     showSelfTestResult(r);
     if (hint) hint.textContent = '';
   } catch (e) {
-    if (e?.message !== 'CANCELLED') flashHint(hint, '測試沒有完成：' + (e?.message || e) + '。可以直接開始辨識，或稍後再測一次。');
+    if (_selfTest.cancelled) flashHint(hint, '已取消測試。可以直接開始辨識，或稍後再測一次。');
+    else if (e?.message !== 'CANCELLED') flashHint(hint, '測試沒有完成：' + (e?.message || e) + '。可以直接開始辨識，或稍後再測一次。');
   } finally {
     clearInterval(tick);
     try { inferenceWorker?.terminate(); } catch (_) {}
     inferenceWorker = null; workerReady = false; loadedModel = null;   // 下次開始會重新載入（依挑好的 CPU／顯示卡）
-    _selfTest.running = false; isRunning = false;
+    _selfTest.running = false; isRunning = false; isCancelled = false;
+    lockForSelfTest(false);
     setModelButtonsDisabled(false);
-    startBtn.disabled = batchQueue.filter((i) => i.status === 'pending').length === 0;
+    checkReady();
     await refreshSelfTestAvailability();
   }
 }
-document.getElementById('btnSelfTest')?.addEventListener('click', runSelfTest);
+document.getElementById('btnSelfTest')?.addEventListener('click', () => {
+  if (_selfTest.running) cancelSelfTest(); else runSelfTest();
+});
 document.getElementById('btnSelfTestGo')?.addEventListener('click', runSelfTest);
 document.getElementById('btnSelfTestAgain')?.addEventListener('click', runSelfTest);
 document.getElementById('btnSelfTestLater')?.addEventListener('click', () => {
