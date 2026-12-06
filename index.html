@@ -2493,6 +2493,7 @@
     </div>
     <!-- PR-3 M7：處理紀錄匯出（僅本機下載、不會上傳）＋展開／收合 -->
     <div class="log-toolbar">
+      <button class="btn-diag" id="btnReturnCompletionFromLog" type="button" hidden>← 回完成區</button>
       <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
       <button class="btn-diag" id="btnCopyLog" type="button" disabled>📋 複製紀錄</button>
       <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
@@ -7138,6 +7139,10 @@ function syncCompletionUi() {
       ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
       : '字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
   }
+  // 順暢收尾 R2：外觀／log 目的地的「回完成區」只在宣告後顯示（含面板重建後的新節點）
+  document.querySelectorAll('.btn-return-completion').forEach((b) => { b.hidden = !_completionDeclared; });
+  const returnFromLog = document.getElementById('btnReturnCompletionFromLog');
+  if (returnFromLog) returnFromLog.hidden = !_completionDeclared;
   const exportLogBtn = document.getElementById('btnCompletionExportLog');
   const srcLogBtn = document.getElementById('btnExportLog');
   if (exportLogBtn && srcLogBtn) exportLogBtn.disabled = srcLogBtn.disabled;
@@ -7158,7 +7163,13 @@ function backToEdit() {
   _completionDeclared = false;
   syncCompletionUi();
   document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
-  document.getElementById('btnDeclareComplete')?.focus({ preventScroll: true });
+  // R2：焦點落工具列首個控件（與捲動落點同屏），不再落清單下方的宣告鈕
+  document.getElementById('editorEndTime')?.focus({ preventScroll: true });
+}
+/** 順暢收尾 R2：從外觀／log 目的地回完成區，焦點落完成區標題。 */
+function returnToCompletion() {
+  document.getElementById('completionZone')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  document.getElementById('completionZoneTitle')?.focus({ preventScroll: true });
 }
 
 /** 輸出資料夾單一來源同步：辨識前列＋完成區列＋儲存鈕＋右欄鏡像同一 outFolderHandle。 */
@@ -7332,7 +7343,9 @@ function bindCompletionUi() {
   });
   document.getElementById('btnCompletionViewLog')?.addEventListener('click', () => {
     document.getElementById('progArea')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+    document.getElementById('btnReturnCompletionFromLog')?.focus({ preventScroll: true });
   });
+  document.getElementById('btnReturnCompletionFromLog')?.addEventListener('click', returnToCompletion);
   syncOutFolderUi();
   syncCompletionUi();
 }
@@ -8697,6 +8710,7 @@ function buildPreviewPanel(item) {
     </div>
     <div class="preview-format-notice"></div>
     </details>
+    <button type="button" class="btn-sm btn-return-completion" ${_completionDeclared ? '' : 'hidden'}>← 回完成區</button>
     </div>
   `;
   // 第一步骨架：外觀／燒入 details 預設關，展開記憶限單次 review（syncStage 切換時清除）
@@ -8795,6 +8809,7 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.textContent = findActiveChunkText(item.chunks, t);
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
+  panel.querySelector('.btn-return-completion')?.addEventListener('click', returnToCompletion);
   const focusCard = panel.querySelector('.focus-card');
   if (focusCard) {
     focusCard.querySelector('.focus-prev')?.addEventListener('click', () => focusStep(item, -1));
