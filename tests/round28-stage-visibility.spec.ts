@@ -8,7 +8,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { exposeInternals, installScriptedWorker, BASE_URL, type Seg } from './harness';
 import { setToggles, downloadText } from './helpers';
 
-const HOOKS = ['initEditor', 'batchQueue', 'renderBatchQueue', 'renderRightRail', 'togglePreviewPanel', 'syncStage'];
+const HOOKS = ['initEditor', 'batchQueue', 'renderBatchQueue', 'renderRightRail', 'togglePreviewPanel', 'syncStage', 'checkReady', 'log'];
 const OFF = ['tog_vad', 'tog_uvr', 'tog_diarization', 'tog_merge', 'tog_split', 'tog_mindur', 'tog_overlap', 'tog_hallucination'];
 
 function wav(sec: number): Buffer {
@@ -308,6 +308,9 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
 		await expect(page.locator('body')).toHaveAttribute('data-stage', 'review');
 		await expect(page.locator('#editorToolbar')).toBeVisible();
+		// 必修 A1：單檔完成自動開預覽，不用按佇列小鈕
+		await expect(page.locator('.item-preview-panel')).toBeVisible();
+		await expect(page.locator('.preview-media-wrap')).toBeVisible();
 		// 編輯路徑零無作用區塊：設定/提示詞/資料夾/拖放全隱藏，下載入口在編輯器之後可用
 		for (const sel of ['#dropZone', '.model-folder-panel', '.prompt-group', '.model-strip', '#infoBox', '.options-row', '#postPanel']) {
 			await expect(page.locator(sel), `${sel} 編輯時隱藏`).toBeHidden();
@@ -319,6 +322,52 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		await expect(page.locator('#completionZone #dlBtn')).toBeVisible();
 		const srt = await downloadText(page);
 		expect(srt).toContain('抗體的結構');
+		await ctx.close();
+	});
+	test('S-06 非常規轉換：重新辨識不殘留、取消失敗可重試、preflight/progArea 階段', async ({ browser }) => {
+		test.setTimeout(60_000);
+		const ctx = await ctxWith(browser, 1440, 900);
+		const page = await ctx.newPage();
+		await setupReview(page);
+		// preflight 殘留：running→review 自動收起
+		await page.evaluate(() => {
+			const T = (window as any).__t;
+			document.getElementById('preflight')?.classList.add('show');
+			T.evalIn('isRunning = true'); T.syncStage();
+			T.evalIn('isRunning = false'); T.syncStage();
+		});
+		await expect(page.locator('#preflight')).toBeHidden();
+		// 重新辨識回 prep：編輯器/完成區/預覽全離場，舊下載連結清除，設定回來、開始可用
+		await page.locator('#btnRerun').click();
+		await expect(page.locator('body')).toHaveAttribute('data-stage', 'prep');
+		await expect(page.locator('#resultCard')).toBeHidden();
+		await expect(page.locator('#completionZone')).toBeHidden();
+		await expect(page.locator('.item-preview-panel')).toHaveCount(0);
+		await expect(page.locator('.prompt-group')).toBeVisible();
+		await expect(page.locator('#startBtn')).toBeEnabled();
+		expect(await page.evaluate(() => document.getElementById('dlBtn')?.getAttribute('href'))).toBeNull();
+		// 取消/失敗不是死路：重新加入 → pending、開始可用；移除 → 佇列清空
+		await page.evaluate(() => {
+			const T = (window as any).__t;
+			T.batchQueue[0].status = 'cancelled';
+			T.renderBatchQueue(); T.checkReady(); T.renderRightRail();
+		});
+		await expect(page.locator('#startBtn')).toBeDisabled();
+		await expect(page.locator('#startBtn')).toHaveAttribute('title', /重新加入/);
+		await page.locator('.batch-item-retry').click();
+		await expect(page.locator('#startBtn')).toBeEnabled();
+		await page.evaluate(() => {
+			const T = (window as any).__t;
+			T.batchQueue[0].status = 'error';
+			T.renderBatchQueue(); T.checkReady();
+		});
+		await page.locator('.batch-item-rm').click();
+		await expect(page.locator('.batch-item')).toHaveCount(0);
+		// prep log 只累積不叫醒進度區；錯誤即時顯示
+		await page.evaluate(() => { (window as any).__t.log('一般紀錄'); });
+		await expect(page.locator('#progArea')).toBeHidden();
+		await page.evaluate(() => { (window as any).__t.log('出事了', 'err'); });
+		await expect(page.locator('#progArea')).toBeVisible();
 		await ctx.close();
 	});
 });
