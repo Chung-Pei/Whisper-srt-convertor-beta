@@ -231,7 +231,7 @@ test.describe('PR-2 右欄核對工作檯', () => {
     await ctx.close();
   });
 
-  test('R-07 Tab 順序：開始鍵第 20 個停點（效能測試第二步 DOM 重排後實測，Tab＝DOM＝視覺），右欄控制緊接在後', async ({ browser }) => {
+  test('R-07 Tab 順序：開始鍵第 22 個停點（效能測試第二步 DOM 重排後實測，Tab＝DOM＝視覺），右欄控制緊接在後', async ({ browser }) => {
     test.setTimeout(60_000);
     const ctx = await ctxWith(browser, 1440, 900);
     const page = await ctx.newPage();
@@ -249,10 +249,10 @@ test.describe('PR-2 右欄核對工作檯', () => {
     await page.locator('#fileInput').setInputFiles({ name: 'tab.wav', mimeType: 'audio/wav', buffer: wav(2) });
     await expect(page.locator('#selfTestPrompt')).toBeVisible(); // 第二步位置靠前：等提示列顯示後再數 Tab，避免 setTimeout 競態
     while (n < 45) { id = await tabOnce(); if (id === 'startBtn') break; }
-    expect(n).toBe(20); // 必修 A5：preflight 開始前提醒的「知道了」多一個停點
-    // 繼續 Tab：第一個右欄控制（輸出設定摘要行）緊接在開始鍵之後，第 21 個停點
+    expect(n).toBe(22); // 案二之一：名詞提示開關＋詞典入口多兩個停點
+    // 繼續 Tab：第一個右欄控制（輸出設定摘要行）緊接在開始鍵之後，第 23 個停點
     id = await tabOnce();
-    expect(n).toBe(21);
+    expect(n).toBe(23);
     expect(id).toBe('railSumOutput');
     await ctx.close();
   });

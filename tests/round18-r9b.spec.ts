@@ -175,7 +175,7 @@ test.describe('r9 初始提示詞（decoder_input_ids）', () => {
     await ctx.close();
   });
 
-  test('P-05 主程式：開啟「醫學專有名詞標注」→ 送給 Worker 的提示詞含詞典英文名詞，使用者提示詞在最後；日誌白話說明', async ({ browser }) => {
+  test('P-05 主程式：開啟「把醫學英文名詞加入提示詞」→ 送給 Worker 的提示詞含詞典英文名詞，使用者提示詞在最後；日誌白話說明', async ({ browser }) => {
     test.setTimeout(120_000);
     const ctx = await newCtx(browser); const page = await ctx.newPage();
     const segs = await buildSegments(ctx, { segments: 2, linesPerSegment: 2, charsPerLine: 10, termRate: 0.1, seed: 5 });
@@ -189,7 +189,7 @@ test.describe('r9 初始提示詞（decoder_input_ids）', () => {
       await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     };
     await page.locator('#initialPrompt').fill('本課程是微生物與免疫學');
-    await setToggles(page, ['tog_medical'], ['tog_vad', 'tog_uvr']);
+    await setToggles(page, ['tog_prompt_terms'], ['tog_vad', 'tog_uvr']);
     await runOnce('a.wav');
     const p1 = await page.evaluate(() => (window as any).__workerLog.filter((x: any) => x.type === 'RUN_CHUNK').map((x: any) => x.prompt));
     expect(p1.length).toBeGreaterThan(0);
