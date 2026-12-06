@@ -4717,9 +4717,10 @@ _editorDirty = editorContentKey(_editorChunks)!== _editorAppliedKey;
 const note = document.getElementById('editorDirtyNote');
 if (note) note.hidden =!_editorDirty;
 const applyBtn = document.getElementById('editorApplyBtn');
+// 順暢收尾 R7：無 dirty 改「已套用」文案但不 disabled——改輸出格式後仍可再按重新產生輸出
 if (applyBtn) applyBtn.textContent = _editorDirty
 ? '● 有未套用的編輯——套用並重新產生輸出'
-: '✎ 套用編輯並重新產生輸出';
+: '✓ 已套用（再按一次重新產生輸出）';
 }
 /** 編輯內容變動後的統一同步：dirty 指示＋右欄段落導覽（已編輯段數）。 */
 function markEditorEdited() {
