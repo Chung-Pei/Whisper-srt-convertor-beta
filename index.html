@@ -1956,6 +1956,7 @@
       <button type="button" class="btn-sm" id="btnStageSettingsToggleTop" aria-expanded="false">展開設定</button>
       <button type="button" class="btn-sm" id="btnAddFiles">＋ 加檔案</button>
     </div>
+    <div class="completion-note" id="queueMixedNote" hidden style="padding:0.5rem 1rem;"></div>
     <div id="batchList"></div>
   </div>
 
@@ -2072,7 +2073,9 @@
       <div class="completion-zone-head">
         <div class="completion-zone-title" id="completionZoneTitle" tabindex="-1">完成區：下載、燒入、外觀與紀錄</div>
         <button type="button" class="btn-sm" id="btnBackToEdit">← 返回編輯</button>
+        <button type="button" class="btn-sm" id="btnCompletionNextFile">＋ 辨識下一支（加檔案）</button>
       </div>
+      <div class="completion-note" id="completionNextNote">辨識下一支會保留這一支在佇列（仍可下載），新檔用目前設定辨識；加檔後不會自動開始，按「開始辨識」才跑。自訂輸出檔名在多檔時不適用，沿用各檔檔名。</div>
       <div class="completion-section" aria-labelledby="completionDownloadTitle">
         <div class="completion-section-title" id="completionDownloadTitle">⬇ 下載字幕</div>
         <div class="completion-folder-row">
@@ -6768,12 +6771,21 @@ function railRenderExport() {
     p.textContent = text;
     btns.appendChild(p);
   };
-  if (_rail.editorActive && done.length === 1) {
-    // 單檔：下載／存資料夾／人聲 WAV，重用既有控制
+  // 順暢收尾 R3：判準依目前編輯檔（下一支跑完 done=2 仍是編輯模式，不誤切批次文案）
+  const editorBound = _rail.editorActive && _editorItemId != null;
+  if (editorBound) {
+    // 編輯檔：下載／存資料夾／人聲 WAV，重用既有控制
     if (note) note.hidden = true;
     mkBtn(dlBtn?.textContent?.trim() || '⬇ 下載字幕', false, false, () => dlBtn?.click());
     mkBtn('📁 儲存至指定資料夾', true, saveBtn?.disabled, () => saveBtn?.click(), saveBtn?.title || '');
     if (vocalBtn && vocalBtn.style.display !== 'none') mkBtn('🎤 下載人聲音訊（WAV）', true, false, () => vocalBtn.click());
+    if (done.length > 1) {
+      const boundName = batchQueue.find((i) => i.id === _editorItemId)?.file.name || '';
+      mkNote(`目前編輯的是「${boundName}」；其餘字幕在佇列逐檔下載。`);
+      const unsaved = done.filter((i) => !i.savedToFolder && i.dlUrl);
+      if (unsaved.length > 1 && !isRunning) mkBtn(`⬇ 全部打包下載 ZIP（${unsaved.length} 個字幕）`, true, false, () => zipBtn?.click());
+      else if (unsaved.length > 1) mkNote('辨識全部完成後可打包 ZIP 下載。');
+    }
   } else {
     // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
     if (note) note.hidden = false;
@@ -6792,7 +6804,7 @@ function railRenderExport() {
   }
   // 必修 B：燒入文案依模式分岔，不叫批次使用者按不存在的「完成編輯」，
   // 已宣告者也不再叫他去按已消失的宣告鈕；手機無左欄，不寫方向。
-  if (_rail.editorActive && done.length === 1) {
+  if (editorBound) {
     mkNote(_completionDeclared
       ? '🎬 燒入影片：完成區已展開，可下載 ASS＋複製 ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。'
       : '🎬 燒入影片：按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
@@ -7321,6 +7333,7 @@ document.addEventListener('keydown', (e) => {
 function bindCompletionUi() {
   document.getElementById('btnDeclareComplete')?.addEventListener('click', declareComplete);
   document.getElementById('btnBackToEdit')?.addEventListener('click', backToEdit);
+  document.getElementById('btnCompletionNextFile')?.addEventListener('click', () => fileInput.click());
   document.getElementById('btnDownloadShortcut')?.addEventListener('click', () => {
     document.getElementById('dlBtn')?.click(); // dirty 防護在 dlBtn 攔截層統一處理
   });
@@ -8316,8 +8329,18 @@ function syncOutFilenameBatchHint() {
   hint.hidden = n <= 1;
   if (n > 1) hint.textContent = `目前有 ${n} 檔：多檔時沿用各檔檔名，此欄只用於單檔。`;
 }
+/** 順暢收尾 R3：佇列同時有完成與待辨識（下一支）時的誠實提示。 */
+function syncQueueMixedNote() {
+  const note = document.getElementById('queueMixedNote');
+  if (!note) return;
+  const hasDone = batchQueue.some((i) => i.status === 'done');
+  const hasPending = batchQueue.some((i) => i.status === 'pending');
+  note.hidden = !(hasDone && hasPending);
+  if (!note.hidden) note.textContent = '已加入下一支：將用目前設定辨識（改設定請按「展開設定」）；上一支保留在佇列可下載；自訂輸出檔名在多檔時不適用，沿用各檔檔名。';
+}
 function renderBatchQueue() {
   syncOutFilenameBatchHint();
+  syncQueueMixedNote();
   setTimeout(() => { try { maybeShowSelfTestPrompt(); } catch (_) {} }, 0);   // r10d：選了檔、沒測過 → 提示自測
   _previewNoticeCleanups.forEach(fn => fn());
   _previewNoticeCleanups = [];
