@@ -2093,7 +2093,7 @@
       </div>
       <div class="completion-section" aria-labelledby="completionAppearanceTitle">
         <div class="completion-section-title" id="completionAppearanceTitle">字幕外觀</div>
-        <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
+        <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
         <div class="burnin-actions"><button type="button" class="btn-sm" id="btnCompletionAppearance">調整字幕外觀（回到播放器）</button></div>
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
@@ -7108,8 +7108,8 @@ function syncCompletionUi() {
   if (summary) {
     const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
     summary.textContent = item
-      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
-      : '字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
+      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
+      : '字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
   }
   const exportLogBtn = document.getElementById('btnCompletionExportLog');
   const srcLogBtn = document.getElementById('btnExportLog');
@@ -8627,6 +8627,19 @@ function buildPreviewPanel(item) {
       ${mediaTag}
       <div class="preview-overlay"></div>
     </div>
+    <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
+    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
+      <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
+      <div class="focus-card-text"></div>
+      <div class="focus-card-reason"></div>
+      <div class="focus-card-actions">
+        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
+        <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
+        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
+        <button type="button" class="btn-sm focus-add-dict" title="把編輯器選取的誤辨字（或手打）加入詞典">加入詞典</button>
+        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
+      </div>
+    </div>
     <div class="preview-collapse-row">
     <details class="preview-style-details">
       <summary>字幕外觀：字級／位置／顏色</summary>
@@ -8648,19 +8661,6 @@ function buildPreviewPanel(item) {
     </div>
     <div class="preview-format-notice"></div>
     </details>
-    </div>
-    <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
-    <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
-      <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
-      <div class="focus-card-text"></div>
-      <div class="focus-card-reason"></div>
-      <div class="focus-card-actions">
-        <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
-        <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
-        <button type="button" class="btn-sm focus-next" title="下一處（Alt+→ 跳下一處未確認）">下一處 ›</button>
-        <button type="button" class="btn-sm focus-add-dict" title="把編輯器選取的誤辨字（或手打）加入詞典">加入詞典</button>
-        <label class="focus-check-label" title="已確認（Alt+Enter 打勾並跳下一處）"><input type="checkbox" class="focus-check"> 已確認</label>
-      </div>
     </div>
   `;
   // 第一步骨架：外觀／燒入 details 預設關，展開記憶限單次 review（syncStage 切換時清除）
