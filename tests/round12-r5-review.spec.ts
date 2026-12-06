@@ -37,7 +37,8 @@ test.describe('r5 審查：詞典條目驗證只有一份', () => {
   test('TR-02 JSON 匯入：非字串／空白欄位的條目被略過、字串去前後空白；匯入後精確詞典與模糊比對都不丟例外', async ({ browser }) => {
     const p = await openWithHook(await newCtx(browser), ['buildDictMap', 'applyMedicalDict', 'applyFuzzyMedicalDict'], 'new');
     try {
-      await setToggles(p, ['tog_medical'], []);          // 詞典編輯區預設隱藏
+      p.on('dialog', (d) => d.accept());
+      await p.locator('#btnOpenDictEditor').click();
       await importJson(p, 'd.json', JSON.stringify([
         { raw: ' 糖尿病|糖尿症 ', zh: ' 糖尿病', en: ' Diabetes ' },   // 合格（要去空白）
         { raw: 123, zh: '壞一', en: 'Bad1' },                           // raw 非字串 → 舊版會在 buildDictMap 丟 TypeError
@@ -72,8 +73,8 @@ test.describe('r5 審查：詞典條目驗證只有一份', () => {
   test('TR-03 CSV 匯入與手動新增：與 JSON 同一套規則（去前後空白；缺欄位／無有效別稱者拒絕）', async ({ browser }) => {
     const p = await openWithHook(await newCtx(browser), [], 'new');
     try {
-      await p.locator('#postPanelHeader').click();       // 後處理面板預設收合
-      await setToggles(p, ['tog_medical'], []);
+      p.on('dialog', (d) => d.accept());
+      await p.locator('#btnOpenDictEditor').click();
       await p.locator('#dictImportFile').setInputFiles({ name: 'd.csv', mimeType: 'text/csv', buffer: Buffer.from('" 甲狀腺亢進 ", 甲狀腺亢進 , Hyperthyroidism \n|,空別稱,Empty\n', 'utf8') });
       await p.locator('#logBox', { hasText: '已匯入' }).waitFor();
       await p.locator('#dictAddRaw').fill('  癲癇  ');
@@ -93,8 +94,8 @@ test.describe('r5 審查：詞典條目驗證只有一份', () => {
       const ctx = await newCtx(browser);
       try {
         const p = await openWithHook(ctx, ['DEFAULT_MEDICAL_DICT'], 'new');
-        await p.locator('#postPanelHeader').click();
-        await setToggles(p, ['tog_medical'], []);
+        p.on('dialog', (d) => d.accept());
+        await p.locator('#btnOpenDictEditor').click();
         await p.locator('#dictFormatSelect').selectOption(fmt);
         const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('#btnDictExport').click()]);
         const file = (await dl.path())!;
