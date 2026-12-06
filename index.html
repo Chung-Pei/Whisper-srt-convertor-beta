@@ -5752,6 +5752,14 @@ function syncStage() {
   // PR-4 M6：跳轉連結誠實化——批次模式沒有編輯器，隱藏「前往編輯器」
   const jumpEditor = document.getElementById('btnJumpEditor');
   if (jumpEditor) jumpEditor.hidden = !(_rail.editorActive && _editorChunks.length);
+  // 必修 A3：prep 沒有完成結果，編輯器／完成區／批次摘要一律不殘留（舊版不可下載）
+  if (stage === 'prep') {
+    document.getElementById('resultCard')?.classList.remove('show');
+    document.getElementById('batchSummary')?.classList.remove('show');
+  } else if (stage === 'review' && _rail.editorActive && _editorChunks.length) {
+    // 單檔編輯器在 review 帶出（與 prep 守衛成對，避免焦點落進隱藏編輯器）
+    document.getElementById('resultCard')?.classList.add('show');
+  }
   if (stage !== _pr3Stage) {
     const prev = _pr3Stage;
     _pr3Stage = stage;
@@ -5801,14 +5809,6 @@ function syncStage() {
     }
   } else {
     document.body.dataset.stage = stage; // 首次呼叫也要設
-  }
-  // 必修 A3：prep 沒有完成結果，編輯器／完成區／批次摘要一律不殘留（舊版不可下載）
-  if (stage === 'prep') {
-    document.getElementById('resultCard')?.classList.remove('show');
-    document.getElementById('batchSummary')?.classList.remove('show');
-  } else if (stage === 'review' && _rail.editorActive && _editorChunks.length) {
-    // 單檔編輯器在 review 帶出（與 prep 守衛成對，避免焦點落進隱藏編輯器）
-    document.getElementById('resultCard')?.classList.add('show');
   }
   if (typeof syncCompletionUi === 'function') syncCompletionUi();
 }
