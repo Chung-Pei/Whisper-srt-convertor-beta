@@ -6618,7 +6618,13 @@ function buildBurninRow(item) {
  *  避免錄製中按鈕被換掉）。 */
 function renderCompletionBurnin() {
   const done = batchQueue.filter((i) => i.status === 'done' && i.chunks && i.chunks.length);
-  const sig = done.map((i) => `${i.id}:${i.file.name}`).join('|');
+  // 簽名含字幕尾時長與預覽開合：套用編輯／媒體 metadata 可用後錄製閘門要重算；
+  // 錄製中不重建，避免進行中的按鈕被換掉。
+  const sig = done.map((i) => {
+    const tail = i.chunks.length ? (i.chunks[i.chunks.length - 1].timestamp?.[1] ?? 0) : 0;
+    return `${i.id}:${i.file.name}:${i.chunks.length}:${tail}:${i.previewOpen ? 1 : 0}`;
+  }).join('|');
+  if (_burninRec) return;
   if (sig === _burninRenderSig && document.querySelector('.burnin-row')) return;
   _burninRenderSig = sig;
   for (const listId of ['completionBurninList', 'batchBurninList']) {
@@ -7995,10 +8001,13 @@ async function burninStartRecording(item, panel) {
   if (_burninRec) return;
   if (_measureActions) _measureActions.burninRecordAttempts++;
   const mediaEl = panel.querySelector('.preview-media-el');
-  // 第二步：錄製按鈕在完成區燒入列（不在預覽面板），依 item id 取
-  const burninRow = document.querySelector(`.burnin-row[data-item-id="${item.id}"]`);
-  const recBtn = burninRow?.querySelector('.burnin-record-btn') || panel.querySelector('.burnin-record-btn');
-  const recNote = burninRow?.querySelector('.burnin-record-note') || panel.querySelector('.burnin-record-note');
+  // 必修 B：燒入列有單檔完成區與批次完成區兩份，錄製狀態同步更新兩份，
+  // 不可只寫第一份（批次時那份隱藏，使用者看不到進度／停止）。
+  const burninRows = [...document.querySelectorAll(`.burnin-row[data-item-id="${item.id}"]`)];
+  const recBtns = burninRows.map((r) => r.querySelector('.burnin-record-btn')).filter(Boolean);
+  const recNotes = burninRows.map((r) => r.querySelector('.burnin-record-note')).filter(Boolean);
+  const recBtn = recBtns[0] || panel.querySelector('.burnin-record-btn');
+  const recNote = recNotes[0] || panel.querySelector('.burnin-record-note');
   if (!mediaEl || !recBtn) return;
   const gate = burninRecordGate(item, mediaEl);
   if (!gate.ok) { showToast(gate.reason); return; }
@@ -8027,7 +8036,7 @@ async function burninStartRecording(item, panel) {
   try {
     recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 });
   } catch (err) { showToast('錄製啟動失敗：' + err.message); return; }
-  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
+  const rec = _burninRec = { item, panel, mediaEl, recBtn, recNote, recBtns, recNotes, recorder, canvas, ctx, chunks, writer, filename, raf: 0 };
   recorder.ondataavailable = (e) => {
     if (!e.data || !e.data.size) return;
     if (rec.writer) writeChain = writeChain.then(() => rec.writer.write(e.data)).catch(() => {});
@@ -8063,7 +8072,8 @@ async function burninStartRecording(item, panel) {
   };
   const onTime = () => {
     if (_burninRec !== rec) return;
-    recBtn.textContent = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+    const label = `⏹ 停止錄製（${fmtTime(mediaEl.currentTime).slice(3, 8)}／${fmtTime(gate.dur).slice(3, 8)}）`;
+    recBtns.forEach((b) => { b.textContent = label; });
   };
   const onEnded = () => burninStopRecording();
   rec.onTime = onTime; rec.onEnded = onEnded;
@@ -8078,8 +8088,8 @@ async function burninStartRecording(item, panel) {
     showToast('錄製啟動失敗：' + err.message);
     return;
   }
-  recBtn.textContent = '⏹ 停止錄製';
-  if (recNote) recNote.textContent = '錄製中：進度＝播放進度，播完自動停止。';
+  recBtns.forEach((b) => { b.textContent = '⏹ 停止錄製'; });
+  recNotes.forEach((n) => { n.textContent = '錄製中：進度＝播放進度，播完自動停止。'; });
   log(`🎬 開始錄製含字幕影片：${filename}`, 'info');
   draw();
 }
@@ -8115,8 +8125,8 @@ async function burninFinishRecording(rec, writeChain) {
     log('⚠️ 錄製完成但儲存失敗：' + err.message, 'warn');
     showToast('錄製完成但儲存失敗：' + err.message);
   }
-  rec.recBtn.textContent = '● 錄製含字幕影片（短片專用）';
-  if (rec.recNote) rec.recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。`;
+  (rec.recBtns?.length ? rec.recBtns : [rec.recBtn]).forEach((b) => { if (b) b.textContent = '● 錄製含字幕影片（短片專用）'; });
+  (rec.recNotes?.length ? rec.recNotes : [rec.recNote]).forEach((n) => { if (n) n.textContent = `短片專用：即時錄製，約 ${plainDuration(burninDuration(rec.item, rec.mediaEl))}，錄完請檢查聲音。瀏覽器錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。`; });
 }
 
 function togglePreviewPanel(id) {
