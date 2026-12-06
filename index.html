@@ -5793,7 +5793,12 @@ function syncStage() {
       if (rerun) rerun.focus();
     }
     // M6：進入 review 時把完成摘要寫進進度列
-    if (stage === 'review') renderDoneSummary();
+    if (stage === 'review') {
+      renderDoneSummary();
+      // 必修 A5：開始前提醒不殘留到編輯階段
+      const pf = document.getElementById('preflight');
+      if (pf) { pf.classList.remove('show'); pf.dataset.state = 'hidden'; }
+    }
   } else {
     document.body.dataset.stage = stage; // 首次呼叫也要設
   }
@@ -7480,9 +7485,11 @@ function exportLog() {
 
 function log(msg, type = '') {
   const progArea = document.getElementById('progArea');
-  // 【邏輯修復】：移除靜默丟棄邏輯；若 progArea 隱藏仍記錄日誌，
-  // 待 progArea 顯示時使用者可見歷史訊息（含初始化錯誤）
-  if (!progArea.classList.contains('show')) progArea.classList.add('show');
+  // 必修 A5：prep 只累積紀錄、不叫醒進度區（選資料夾／切模型不帶出「準備中」整區）；
+  // 錯誤仍即時顯示。辨識開始時 progArea 本來就會 show，歷史訊息看得到。
+  if (type === 'err' || (typeof railStage === 'function' && railStage() !== 'prep')) {
+    if (!progArea.classList.contains('show')) progArea.classList.add('show');
+  }
   logBox.classList.add('show');
   const ts   = new Date().toTimeString().slice(0,8);
   const line = document.createElement('div');
@@ -7769,6 +7776,8 @@ function addFilesToBatch(files) {
   renderBatchQueue();
   checkReady();
   renderRightRail();   // PR-2：加入檔案時同步右欄狀態卡
+  // 必修 A5：開始前提醒在 prep 就先檢查顯示（電源／線路），不是辨識中才出現
+  if (typeof runPreflight === 'function' && !isRunning) runPreflight();
 }
 
 function removeFromBatch(id) {
@@ -10724,6 +10733,7 @@ startBtn.addEventListener('click', async () => {
 
   isRunning = true;
   isCancelled = false;
+  await runPreflight(); // 必修 A5：開始前同步檢查（只提醒、不擋），提醒在辨識前就出現
   clearUvrNotice();
   setModelButtonsDisabled(true);   // 與 isRunning 同一時刻（早於任何 await）：辨識中切換模型會釋放執行中的 Worker
   startMemMonitor();
@@ -10767,7 +10777,6 @@ startBtn.addEventListener('click', async () => {
   logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
   { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
-  runPreflight();          // r10d：開工前檢查（只提醒、不擋）
   setRunNotes(true);
 
   let doneCount = 0, errorCount = 0, cancelledCount = 0;
