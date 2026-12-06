@@ -1086,6 +1086,58 @@
   body[data-stage="review"] #resultCard { padding: 0.75rem; }
   .completion-zone { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
   .completion-zone-title { font-size: 0.8rem; font-weight: 700; color: var(--text); margin-bottom: 0.5rem; }
+  /* 第二步：焦點卡（目前一處）＋完成區＋共用 dialog 地基 */
+  .focus-card { margin-top: 0.4rem; padding: 0.45rem 0.65rem; border: 1px solid rgba(250,204,21,0.55); border-radius: var(--radius); background: rgba(250,204,21,0.10); color: var(--text); }
+  @media (min-width: 768px) {
+    .focus-card { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 0.75rem; align-items: center; }
+    .focus-card-head, .focus-card-text, .focus-card-reason { grid-column: 1; }
+    .focus-card-actions { grid-column: 2; grid-row: 1 / span 3; max-width: 250px; justify-content: flex-end; margin-top: 0; }
+    .focus-card-text { -webkit-line-clamp: 1; }
+    body[data-stage="review"] .item-preview-panel { padding-bottom: 0.5rem; }
+    body[data-stage="review"] .batch-queue { margin-bottom: 0.5rem; }
+    body[data-stage="review"] .preview-media-wrap { margin-bottom: 0.4rem; }
+    .preview-collapse-row > details > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .focus-card-actions { flex-wrap: nowrap; max-width: none; }
+    .focus-card-actions .btn-sm { padding-left: 0.5rem; padding-right: 0.5rem; white-space: nowrap; }
+    .focus-check-label { white-space: nowrap; }
+  }
+  .focus-card-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; align-items: baseline; font-size: 0.78rem; font-weight: 700; }
+  .focus-card-meta { font-weight: 600; color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
+  .focus-card-text { margin-top: 0.2rem; font-size: 0.9rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .focus-card-reason { font-size: 0.78rem; color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
+  .focus-card-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+  .focus-card-actions .btn-sm { min-height: 44px; }
+  .focus-check-label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+  .focus-check-label input { width: 20px; height: 20px; }
+  .preview-collapse-row details.preview-review { flex: 1 1 220px; min-width: 0; margin-top: 0; }
+  .completion-declare-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
+  .completion-declare-row[hidden], .completion-zone[hidden] { display: none !important; }
+  .btn-declare-complete { min-height: 48px; flex: 1 1 220px; padding: 0.65rem 1rem; background: var(--accent); color: #06110d; border: none; border-radius: var(--radius); font: inherit; font-size: 0.9rem; font-weight: 800; cursor: pointer; }
+  .btn-download-shortcut { min-height: 48px; padding: 0.65rem 0.9rem; background: transparent; color: var(--accent); border: 1.5px solid var(--accent); border-radius: var(--radius); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+  .completion-hint { flex-basis: 100%; font-size: 0.8rem; color: color-mix(in srgb, var(--muted) 45%, var(--text)); line-height: 1.55; }
+  .completion-zone-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+  .completion-zone-head .completion-zone-title { font-size: 0.95rem; margin-bottom: 0; }
+  .completion-section { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+  .completion-section-title { font-size: 0.85rem; font-weight: 800; color: var(--text); margin-bottom: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .completion-note { font-size: 0.8rem; line-height: 1.65; color: color-mix(in srgb, var(--muted) 40%, var(--text)); }
+  .completion-folder-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; font-size: 0.82rem; color: var(--text); }
+  .completion-folder-row .folder-path-display { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+  .completion-folder-row .btn-sm { min-height: 44px; }
+  .burnin-row { padding: 0.65rem 0.75rem; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel2); margin-top: 0.55rem; color: var(--text); font-size: 0.8rem; line-height: 1.6; }
+  .burnin-row-name { font-weight: 800; overflow-wrap: anywhere; }
+  .btn-burnin-help { min-width: 44px; min-height: 44px; border-radius: 50%; border: 1px solid var(--border2); background: var(--panel); color: var(--text); font: inherit; font-weight: 800; cursor: pointer; }
+  dialog.app-dialog { border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); padding: 0; width: min(560px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); box-shadow: 0 18px 60px rgba(0,0,0,0.35); }
+  dialog.app-dialog::backdrop { background: rgba(0,0,0,0.55); }
+  .app-dialog-body { padding: 1rem 1.1rem; overflow-y: auto; max-height: calc(100dvh - 2rem); box-sizing: border-box; }
+  .app-dialog-title { font-size: 1rem; font-weight: 800; margin: 0 0 0.6rem; }
+  .app-dialog-text { font-size: 0.88rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .app-dialog-actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+  .app-dialog-btn { min-height: 48px; padding: 0.65rem 0.9rem; border-radius: var(--radius); border: 1.5px solid var(--border2); background: transparent; color: var(--text); font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer; text-align: left; }
+  .app-dialog-btn.primary { background: var(--accent); border-color: var(--accent); color: #06110d; }
+  @media (max-width: 767px) {
+    dialog.app-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: none; border-radius: 0; }
+    .app-dialog-body { max-height: 100dvh; height: 100%; }
+  }
   /* 加檔案入口只在編輯階段出現（辨識前用拖放區、辨識中不加檔擋路） */
   #btnAddFiles { display: none; min-height: 44px; margin-left: auto; }
   body[data-stage="review"] #btnAddFiles { display: inline-flex; align-items: center; }
@@ -1959,9 +2011,25 @@
     <button class="editor-apply-btn" id="editorApplyBtn" style="display:none;">
       ✎ 套用編輯並重新產生輸出
     </button>
-    <!-- 第一步骨架：完成區位置（宣告按鈕／焦點卡屬第二步；下載入口維持可用、不擋編輯路徑） -->
-    <div class="completion-zone" id="completionZone">
-      <div class="completion-zone-title">下載與匯出</div>
+    <!-- 第二步：完成編輯宣告（流程步驟、非版面切換；不新增 stage）＋下載捷徑 -->
+    <div class="completion-declare-row" id="completionDeclareRow">
+      <button type="button" class="btn-declare-complete" id="btnDeclareComplete">✓ 完成編輯，前往下載／燒入</button>
+      <button type="button" class="btn-download-shortcut" id="btnDownloadShortcut">⬇ 先下載字幕（捷徑）</button>
+      <div class="completion-hint" id="completionHint" aria-live="polite">下載、燒入、外觀與處理紀錄會在完成編輯後整區出現；編輯中也可先用捷徑下載。</div>
+    </div>
+    <div class="completion-zone" id="completionZone" hidden>
+      <div class="completion-zone-head">
+        <div class="completion-zone-title" id="completionZoneTitle" tabindex="-1">完成區：下載、燒入、外觀與紀錄</div>
+        <button type="button" class="btn-sm" id="btnBackToEdit" style="min-height:44px;">← 返回編輯</button>
+      </div>
+      <div class="completion-section" aria-labelledby="completionDownloadTitle">
+        <div class="completion-section-title" id="completionDownloadTitle">⬇ 下載字幕</div>
+        <div class="completion-folder-row">
+          <span>輸出資料夾</span>
+          <span class="folder-path-display" id="completionOutFolderPath">未指定（瀏覽器預設下載路徑）</span>
+          <button type="button" class="btn-sm" id="btnPickOutFolderCompletion">選擇</button>
+          <button type="button" class="btn-sm danger" id="btnClearOutFolderCompletion" style="display:none;">清除</button>
+        </div>
     <div class="result-actions">
       <a class="btn-dl" id="dlBtn" href="#" download>⬇ 下載至預設路徑</a>
       <button class="btn-save-folder" id="btnSaveToFolder" disabled>📁 儲存至指定資料夾</button>
@@ -1970,6 +2038,27 @@
        style="display:none;margin-top:0.5rem;width:100%;text-align:center;background:rgba(0,229,160,0.07);border-color:var(--accent);color:var(--accent);">
       🎤 下載人聲音訊（WAV，16 kHz 單聲道）
     </a>
+      </div>
+      <div class="completion-section" aria-labelledby="completionBurninTitle">
+        <div class="completion-section-title" id="completionBurninTitle">🎬 把字幕燒進影片
+          <button type="button" class="btn-burnin-help" id="btnBurninHelp" aria-label="燒入說明">？</button>
+        </div>
+        <div class="completion-note" id="completionBurninCondition">影片檔完成編輯後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
+        <div id="completionBurninList"></div>
+      </div>
+      <div class="completion-section" aria-labelledby="completionAppearanceTitle">
+        <div class="completion-section-title" id="completionAppearanceTitle">字幕外觀</div>
+        <div class="completion-note" id="completionAppearanceSummary">字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。</div>
+        <div class="burnin-actions"><button type="button" class="btn-sm" id="btnCompletionAppearance" style="min-height:44px;">調整字幕外觀（回到播放器）</button></div>
+      </div>
+      <div class="completion-section" aria-labelledby="completionLogTitle">
+        <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
+        <div class="completion-note">處理紀錄在下方進度區；匯出內容含檔案與資料夾名稱，僅本機下載、不會上傳。</div>
+        <div class="burnin-actions">
+          <button type="button" class="btn-sm" id="btnCompletionExportLog" style="min-height:44px;">⬇ 匯出處理紀錄</button>
+          <button type="button" class="btn-sm" id="btnCompletionViewLog" style="min-height:44px;">查看處理紀錄</button>
+        </div>
+      </div>
       </div>
   </div>
 
@@ -2337,6 +2426,13 @@
     <button id="btnDownloadZip" style="display:none;margin-top:0.75rem;width:100%;padding:0.55rem 1rem;background:var(--accent);color:var(--bg);border:none;border-radius:6px;font-size:0.85rem;cursor:pointer;font-family:'IBM Plex Mono',monospace;">
       ⬇ 全部打包下載 ZIP
     </button>
+    <div class="completion-section" id="batchCompletionZone">
+      <div class="completion-section-title">🎬 把字幕燒進影片
+        <button type="button" class="btn-burnin-help" id="btnBurninHelpBatch" aria-label="燒入說明">？</button>
+      </div>
+      <div class="completion-note">影片檔辨識完成後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
+      <div id="batchBurninList"></div>
+    </div>
   </div>
 
   <div class="prog-area" id="progArea">
@@ -2445,6 +2541,14 @@ VAD：開・音訊正規化：關・UVR：關</div>
   </aside>
 
 </div>
+
+<dialog class="app-dialog" id="appDialog" aria-labelledby="appDialogTitle" aria-describedby="appDialogText">
+  <div class="app-dialog-body">
+    <h2 class="app-dialog-title" id="appDialogTitle"></h2>
+    <div class="app-dialog-text" id="appDialogText"></div>
+    <div class="app-dialog-actions" id="appDialogActions"></div>
+  </div>
+</dialog>
 
 <script type="module">
 (function() {
@@ -4778,6 +4882,7 @@ function initEditor(chunks, fmt, itemId = null) {
   if (list)     list.style.display     = 'block';
   if (applyBtn) applyBtn.style.display = 'block';
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
+  _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
   renderEditor();
   updateEditorDirtyUi();
   updateEditorUndoUi();
@@ -4804,7 +4909,7 @@ function applyEditorChanges() {
   else if (fmt2 === 'md')  content = chunksToMarkdown(_editorChunks);
   else                     content = chunksToSrt(_editorChunks);
   outputContent = content;
-  syncEditorToItem(); // PR-4 M0：預覽／燒入／滑桿重產改讀套用後的分段
+  const _appliedItem = syncEditorToItem(); // PR-4 M0：預覽／燒入／滑桿重產改讀套用後的分段
   _editorAppliedKey = editorContentKey(_editorChunks);
   // 更新下載連結
   const dlBtn = document.getElementById('dlBtn');
@@ -4812,6 +4917,11 @@ function applyEditorChanges() {
     if (dlBtn.href?.startsWith('blob:')) URL.revokeObjectURL(dlBtn.href);
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     dlBtn.href = URL.createObjectURL(blob);
+    // 第二步 dirty 防護：套用後同步 item.dlUrl，ZIP／批次下載不拿到舊版
+    if (_appliedItem) {
+      _appliedItem.dlUrl = dlBtn.href;
+      if (dlBtn.download) _appliedItem.dlFilename = dlBtn.download;
+    }
   }
   // 更新段落統計
   document.getElementById('statSegs').textContent = _editorChunks.length || '1';
@@ -5604,9 +5714,10 @@ function syncStage() {
     // 下次進編輯路徑乾淨（左清單永久記憶抵銷預設的教訓）。
     if (prev === 'review' || stage === 'review') {
       batchQueue.forEach((i) => { i._previewOpen = null; i._reviewListOpen = undefined; });
-      document.querySelectorAll('.preview-style-details, .burnin-details, details.preview-review')
+      document.querySelectorAll('.preview-style-details, details.preview-review')
         .forEach((d) => { d.open = false; });
     }
+    if (stage !== 'review' && _completionDeclared) { _completionDeclared = false; }
     // 第一步骨架：焦點安全——焦點落在被階段隱藏的子樹時，移到該階段主要控制
     const ae = document.activeElement;
     if (ae && ae !== document.body && ae.offsetParent === null) {
@@ -5634,6 +5745,7 @@ function syncStage() {
   } else {
     document.body.dataset.stage = stage; // 首次呼叫也要設
   }
+  if (typeof syncCompletionUi === 'function') syncCompletionUi();
 }
 
 /** PR-3 M6：完成摘要行（段數・總時長・剩餘待確認數），寫進 #progLabel。 */
@@ -5694,6 +5806,7 @@ function reviewMarkDisplayText(item, mark) {
  *  右欄整份重渲染（項目少）；左欄只就地更新文字節點，不重建預覽面板（播放器不斷）。 */
 function refreshReviewMarkTexts() {
   if (document.getElementById('railReviewList')) railRenderReview();
+  if (typeof updateAllFocusCards === 'function') updateAllFocusCards();
   document.querySelectorAll('.preview-review-item[data-review-key]').forEach((b) => {
     const [itemId, markIndex] = b.dataset.reviewKey.split(':').map(Number);
     const item = batchQueue.find((i) => i.id === itemId);
@@ -5798,6 +5911,7 @@ function railJumpToMark(itemId, markIndex) {
   const t = mark.startSec;
   _rail.activeItemId = itemId;
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
+  if (typeof updateFocusCard === 'function') updateFocusCard(item);
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length) {
     // 流程 A：編輯器定位（主捲動）＋預覽播放器跳轉（副，只 seek+play）。
@@ -5871,6 +5985,9 @@ function railToggleReviewed(itemId, markIndex, checked) {
   syncReviewedUi(itemId, markIndex);
   railUpdateReviewCount();
   railUpdateSegNav();
+  const _fi = batchQueue.find((i) => i.id === itemId);
+  if (_fi && typeof updateFocusCard === 'function') updateFocusCard(_fi);
+  if (typeof syncCompletionUi === 'function') syncCompletionUi();
 }
 /** 移除檔案或產生新結果時，清除該檔的打勾（規劃 §5.3）。 */
 function railPruneReviewed(itemId) {
@@ -6150,7 +6267,7 @@ function railRenderExport() {
     }
   }
   // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
-  mkNote('🎬 燒入影片：開啟檔案預覽，見「把字幕燒進影片」說明卡（桌面 ffmpeg 最快、畫質最好）。');
+  mkNote('🎬 燒入影片：在左欄按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
 }
 
 /** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
@@ -6232,6 +6349,393 @@ function railInit() {
     railEl(id)?.addEventListener('input', railRenderSettings);
   });
   renderRightRail();
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  第二步：焦點卡＋完成區＋燒入階段條件＋共用 dialog 地基＋dirty 防護
+//  完成區是 review 內的流程宣告，不新增 stage；燒入條件是階段不是匯出格式。
+// ══════════════════════════════════════════════════════════════════════
+let _completionDeclared = false;
+let _dirtyGuardBypass = false;
+let _burninRenderSig = '';
+
+/** 共用 dialog 地基：原生 <dialog>（Esc／焦點陷阱由瀏覽器負責）＋焦點歸還＋
+ *  backdrop 點擊關閉＋手機全屏（CSS）＋IME 組字中 Esc 不誤關。
+ *  buttons: [{id,label,primary}]；回傳選到的 id，Esc／backdrop 回傳 null。 */
+function openAppDialog({ title, text, buttons }) {
+  const dlg = document.getElementById('appDialog');
+  if (!dlg || typeof dlg.showModal !== 'function') return Promise.resolve(null);
+  const opener = document.activeElement;
+  document.getElementById('appDialogTitle').textContent = title || '';
+  document.getElementById('appDialogText').textContent = text || '';
+  const actions = document.getElementById('appDialogActions');
+  actions.innerHTML = '';
+  return new Promise((resolve) => {
+    let composing = false;
+    const onCompStart = () => { composing = true; };
+    const onCompEnd = () => { composing = false; };
+    const cleanup = (val) => {
+      dlg.removeEventListener('cancel', onCancel);
+      dlg.removeEventListener('click', onBackdrop);
+      dlg.removeEventListener('compositionstart', onCompStart);
+      dlg.removeEventListener('compositionend', onCompEnd);
+      if (dlg.open) dlg.close();
+      if (opener && opener !== document.body && document.contains(opener)) {
+        try { opener.focus({ preventScroll: true }); } catch (_) {}
+      }
+      resolve(val);
+    };
+    const onCancel = (e) => {
+      if (composing) { e.preventDefault(); return; } // 注音組字中 Esc 只取消組字
+      e.preventDefault();
+      cleanup(null);
+    };
+    const onBackdrop = (e) => { if (e.target === dlg) cleanup(null); };
+    dlg.addEventListener('cancel', onCancel);
+    dlg.addEventListener('click', onBackdrop);
+    dlg.addEventListener('compositionstart', onCompStart);
+    dlg.addEventListener('compositionend', onCompEnd);
+    (buttons || [{ id: 'ok', label: '知道了', primary: true }]).forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'app-dialog-btn' + (b.primary ? ' primary' : '');
+      btn.dataset.dialogChoice = b.id;
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => cleanup(b.id));
+      actions.appendChild(btn);
+    });
+    dlg.showModal();
+    const first = actions.querySelector('.app-dialog-btn.primary') || actions.querySelector('.app-dialog-btn');
+    if (first) first.focus();
+  });
+}
+
+function dirtyEditorFiles() {
+  if (!_editorDirty || !_rail.editorActive) return [];
+  const item = batchQueue.find((i) => i.id === _editorItemId)
+    || (batchQueue.length === 1 ? batchQueue[0] : null);
+  return item ? [item.file.name] : ['目前編輯中的字幕'];
+}
+
+/** dirty 防護：未套用編輯就下載／儲存／燒入時三選一，不靜默下載舊版、不自動套用。
+ *  回傳 true 表示可繼續原動作（已套用或使用者選只下載已套用版）。 */
+async function confirmDirtyBeforeDownload() {
+  const files = dirtyEditorFiles();
+  if (!files.length) return true;
+  const choice = await openAppDialog({
+    title: '有未套用的編輯',
+    text: `以下檔案有未套用的編輯，直接下載會拿到套用前的舊版：\n${files.map((f) => `・${f}`).join('\n')}\n\n要先套用編輯再下載嗎？`,
+    buttons: [
+      { id: 'apply', label: '全部套用後下載（推薦）', primary: true },
+      { id: 'applied-only', label: '只下載已套用版（不含未套用編輯）' },
+      { id: 'cancel', label: '取消，回去編輯' },
+    ],
+  });
+  if (choice === 'apply') { applyEditorChanges(); return true; }
+  return choice === 'applied-only';
+}
+
+/** 攔截下載類動作（capture，先於既有 handler）：dirty 時先跳三選一，
+ *  選定後以 bypass 重觸發原動作；取消則什麼都不發生。 */
+function guardDownloadClick(e) {
+  if (_dirtyGuardBypass) return;
+  const target = e.target.closest('#dlBtn, #btnSaveToFolder, #btnDownloadZip, .burnin-ass-btn, .burnin-record-btn, .batch-item a[download]');
+  if (!target) return;
+  if (target.disabled) return;
+  if (target.classList.contains('burnin-record-btn') && _burninRec) return; // 停止錄製不擋
+  if (!dirtyEditorFiles().length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  confirmDirtyBeforeDownload().then((ok) => {
+    if (!ok) return;
+    // 套用後批次列下載錨點同步新 blob（舊 href 已被撤銷）
+    if (target.matches('.batch-item a[download]')) {
+      const item = batchQueue.find((i) => i.id === _editorItemId);
+      if (item?.dlUrl) target.href = item.dlUrl;
+    }
+    _dirtyGuardBypass = true;
+    try { target.click(); } finally { _dirtyGuardBypass = false; }
+  });
+}
+document.addEventListener('click', guardDownloadClick, true);
+
+function isVideoItem(item) {
+  return /^video\//.test(item.file.type || '') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(item.file.name || '');
+}
+
+/** 燒入列（完成區逐檔一列；批次不只給第一檔）。動作鈕 inline，說明進 pop-up。 */
+function buildBurninRow(item) {
+  const row = document.createElement('div');
+  row.className = 'burnin-row burnin-card';
+  row.dataset.itemId = item.id;
+  const name = document.createElement('div');
+  name.className = 'burnin-row-name';
+  name.textContent = item.file.name;
+  row.appendChild(name);
+  if (!isVideoItem(item)) {
+    const p = document.createElement('p');
+    p.className = 'burnin-audio-note';
+    p.textContent = '音訊檔沒有畫面可燒入；字幕檔下載後可配影片使用。';
+    row.appendChild(p);
+    return row;
+  }
+  const p = document.createElement('p');
+  p.textContent = '先下載 ASS 字幕（樣式＝預覽外觀），再用桌面 ffmpeg 一行指令燒入，長片也行、畫質最好。';
+  row.appendChild(p);
+  const actions = document.createElement('div');
+  actions.className = 'burnin-actions';
+  const assBtn = document.createElement('button');
+  assBtn.type = 'button';
+  assBtn.className = 'btn-sm burnin-ass-btn';
+  assBtn.style.minHeight = '44px';
+  assBtn.textContent = `⬇ 下載 ASS 字幕（${burninAssName(item)}）`;
+  assBtn.addEventListener('click', () => downloadAssForItem(item));
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'btn-sm burnin-copy-btn';
+  copyBtn.style.minHeight = '44px';
+  copyBtn.textContent = '📋 複製 ffmpeg 指令';
+  copyBtn.addEventListener('click', async () => {
+    const ok = await copyText(burninFfmpegCmd(item));
+    showToast(ok ? '已複製 ffmpeg 指令，貼到終端機執行即可' : '複製失敗，請手動選取指令複製');
+  });
+  actions.append(assBtn, copyBtn);
+  row.appendChild(actions);
+  const cmdBox = document.createElement('div');
+  cmdBox.className = 'burnin-cmd';
+  const code = document.createElement('code');
+  code.className = 'burnin-cmd-text';
+  code.textContent = burninFfmpegCmd(item);
+  cmdBox.appendChild(code);
+  row.appendChild(cmdBox);
+  const recWrap = document.createElement('div');
+  recWrap.className = 'burnin-record';
+  const recBtn = document.createElement('button');
+  recBtn.type = 'button';
+  recBtn.className = 'btn-sm burnin-record-btn';
+  recBtn.style.minHeight = '44px';
+  recBtn.textContent = '● 錄製含字幕影片（短片專用）';
+  const recNote = document.createElement('span');
+  recNote.className = 'burnin-record-note';
+  const mediaEl = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"] .preview-media-el`);
+  const gate = burninRecordGate(item, mediaEl);
+  if (!gate.ok) {
+    recBtn.disabled = true;
+    recNote.textContent = `${gate.reason}瀏覽器錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。`;
+  } else {
+    recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(gate.dur)}，錄完請檢查聲音。瀏覽器錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。`;
+  }
+  recBtn.addEventListener('click', () => {
+    if (_burninRec) { burninStopRecording(); return; }
+    if (!item.previewOpen) togglePreviewPanel(item.id);
+    const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
+    if (panel) burninStartRecording(item, panel);
+  });
+  recWrap.append(recBtn, recNote);
+  row.appendChild(recWrap);
+  return row;
+}
+
+/** 完成區燒入清單同步（單檔完成區＋批次完成區同一份列建構；簽名不變不重建，
+ *  避免錄製中按鈕被換掉）。 */
+function renderCompletionBurnin() {
+  const done = batchQueue.filter((i) => i.status === 'done' && i.chunks && i.chunks.length);
+  const sig = done.map((i) => `${i.id}:${i.file.name}`).join('|');
+  if (sig === _burninRenderSig && document.querySelector('.burnin-row')) return;
+  _burninRenderSig = sig;
+  for (const listId of ['completionBurninList', 'batchBurninList']) {
+    const list = document.getElementById(listId);
+    if (!list) continue;
+    list.innerHTML = '';
+    if (!done.length) {
+      const p = document.createElement('p');
+      p.className = 'completion-note';
+      p.textContent = '辨識完成後，這裡會逐檔列出燒入方式。';
+      list.appendChild(p);
+      continue;
+    }
+    done.forEach((item) => list.appendChild(buildBurninRow(item)));
+  }
+}
+
+function openBurninHelp() {
+  return openAppDialog({
+    title: '把字幕燒進影片：說明',
+    text: [
+      '瀏覽器不能直接改寫影片檔，燒入有兩條路：',
+      '',
+      '1. 長片／畫質最好（推薦）：在完成區下載 ASS 字幕，再複製 ffmpeg 指令到終端機執行。ASS 會帶著你在預覽調的字級、位置與顏色，所見即所輸出；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS。',
+      '沒有 ffmpeg？把 ASS 拖進 HandBrake、Shotcut 或 CapCut 也能燒入。',
+      '',
+      '2. 瀏覽器直接錄製（短片專用）：即時播放錄製，僅限桌機 10 分鐘內、手機 2 分鐘內；超過上限的檔案錄製按鈕會停用並寫明原因，請改用 ffmpeg。錄完請檢查聲音是否正常。',
+      '',
+      '音訊檔沒有畫面可燒入；字幕檔下載後可配影片使用。',
+    ].join('\n'),
+    buttons: [{ id: 'ok', label: '知道了', primary: true }],
+  });
+}
+
+/** 完成區宣告狀態同步：未宣告只留宣告列＋下載捷徑；全部確認時提示、不自動跳。 */
+function syncCompletionUi() {
+  const zone = document.getElementById('completionZone');
+  const row = document.getElementById('completionDeclareRow');
+  const hint = document.getElementById('completionHint');
+  if (!zone || !row) return;
+  zone.hidden = !_completionDeclared;
+  row.hidden = _completionDeclared;
+  if (hint && !_completionDeclared) {
+    const total = railCollectMarks().length;
+    const un = railUnconfirmedCount();
+    const dirty = dirtyEditorFiles().length > 0;
+    hint.textContent = total > 0 && un === 0
+      ? `全部 ${total} 處待確認已確認 ✓ 可以按「完成編輯」前往下載／燒入（不會自動跳轉，之後也能返回編輯）。${dirty ? '目前有未套用的編輯，下載前會先確認。' : ''}`
+      : `下載、燒入、外觀與處理紀錄會在完成編輯後整區出現；編輯中也可先用捷徑下載。${total ? `目前剩 ${un}／${total} 處待確認。` : ''}${dirty ? '目前有未套用的編輯，下載前會先確認。' : ''}`;
+  }
+  const summary = document.getElementById('completionAppearanceSummary');
+  if (summary) {
+    const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
+    summary.textContent = item
+      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
+      : '字級／位置／顏色在播放器下方「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
+  }
+  const exportLogBtn = document.getElementById('btnCompletionExportLog');
+  const srcLogBtn = document.getElementById('btnExportLog');
+  if (exportLogBtn && srcLogBtn) exportLogBtn.disabled = srcLogBtn.disabled;
+  renderCompletionBurnin();
+}
+
+function declareComplete() {
+  _completionDeclared = true;
+  syncCompletionUi();
+  const zone = document.getElementById('completionZone');
+  if (zone) zone.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  document.getElementById('completionZoneTitle')?.focus({ preventScroll: true });
+}
+function backToEdit() {
+  _completionDeclared = false;
+  syncCompletionUi();
+  document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  document.getElementById('btnDeclareComplete')?.focus({ preventScroll: true });
+}
+
+/** 輸出資料夾單一來源同步：辨識前列＋完成區列＋儲存鈕＋右欄鏡像同一 outFolderHandle。 */
+function syncOutFolderUi() {
+  const label = outFolderHandle ? `📁 ${outFolderHandle.name}/` : '未指定（瀏覽器預設下載路徑）';
+  const prep = document.getElementById('outFolderPath');
+  if (prep) {
+    prep.textContent = '';
+    const dot = document.createElement('span');
+    dot.className = 'out-path-dot';
+    if (!outFolderHandle) dot.style.opacity = '0.4';
+    prep.append(dot, document.createTextNode(label));
+    prep.classList.toggle('selected', !!outFolderHandle);
+  }
+  const comp = document.getElementById('completionOutFolderPath');
+  if (comp) comp.textContent = label;
+  const clearPrep = document.getElementById('btnClearOutFolder');
+  if (clearPrep) clearPrep.style.display = outFolderHandle ? '' : 'none';
+  const clearComp = document.getElementById('btnClearOutFolderCompletion');
+  if (clearComp) clearComp.style.display = outFolderHandle ? '' : 'none';
+  const pickComp = document.getElementById('btnPickOutFolderCompletion');
+  if (pickComp) {
+    pickComp.textContent = outFolderHandle ? '變更' : '選擇';
+    pickComp.disabled = !FSA_SUPPORTED;
+    pickComp.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
+  }
+  const saveBtn = document.getElementById('btnSaveToFolder');
+  if (saveBtn) saveBtn.disabled = !outFolderHandle || !FSA_SUPPORTED;
+}
+async function pickOutFolder() {
+  if (!FSA_SUPPORTED) return;
+  try {
+    outFolderHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    syncOutFolderUi();
+    railRenderExport();
+  } catch (e) {
+    if (e.name !== 'AbortError') log('選擇輸出資料夾失敗：' + e.message, 'err');
+  }
+}
+function clearOutFolder() {
+  outFolderHandle = null;
+  syncOutFolderUi();
+  railRenderExport();
+}
+
+/** 焦點卡目前處：該檔最後跳轉處優先，否則第一處未確認，再否則第一處。 */
+function focusMarkIndexFor(item) {
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  if (!marks.length) return -1;
+  const last = _rail.lastMarkKey && _rail.lastMarkKey.startsWith(`${item.id}:`)
+    ? Number(_rail.lastMarkKey.split(':')[1]) : -1;
+  if (last >= 0 && last < marks.length) return last;
+  const firstUn = marks.findIndex((_, k) => !_rail.reviewed.has(`${item.id}:${k}`));
+  return firstUn >= 0 ? firstUn : 0;
+}
+
+/** 焦點卡就地更新（不重建 DOM，焦點不丟）：一次一句，與右欄／編輯器同一份狀態。 */
+function updateFocusCard(item, root) {
+  const card = (root || batchListEl).querySelector(`.focus-card[data-focus-item="${item.id}"]`);
+  if (!card) return;
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  const idx = focusMarkIndexFor(item);
+  if (idx < 0) { card.hidden = true; return; }
+  card.hidden = false;
+  card.dataset.markIndex = String(idx);
+  const mark = marks[idx];
+  const un = marks.filter((_, k) => !_rail.reviewed.has(`${item.id}:${k}`)).length;
+  const checked = _rail.reviewed.has(`${item.id}:${idx}`);
+  card.querySelector('.focus-card-meta').textContent =
+    `第 ${idx + 1}／${marks.length} 處・剩 ${un} 處未確認・${fmtTime(mark.startSec).slice(0, 8)}`;
+  card.querySelector('.focus-card-text').textContent = reviewMarkDisplayText(item, mark);
+  card.querySelector('.focus-card-reason').textContent = checked ? `${mark.reason || ''}（✓ 已確認）` : (mark.reason || '');
+  const cb = card.querySelector('.focus-check');
+  if (cb) cb.checked = checked;
+  const prev = card.querySelector('.focus-prev');
+  const next = card.querySelector('.focus-next');
+  if (prev) prev.disabled = marks.length < 2;
+  if (next) next.disabled = marks.length < 2;
+}
+function updateAllFocusCards() {
+  batchQueue.forEach((item) => updateFocusCard(item));
+}
+/** 焦點卡上一處／下一處（該檔內繞回；跳轉不捲走播放器，單檔落點編輯器該列）。 */
+function focusStep(item, dir) {
+  const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+  if (marks.length < 2) return;
+  const cur = focusMarkIndexFor(item);
+  const idx = ((cur + dir) % marks.length + marks.length) % marks.length;
+  railJumpToMark(item.id, idx);
+  updateFocusCard(item);
+}
+
+function bindCompletionUi() {
+  document.getElementById('btnDeclareComplete')?.addEventListener('click', declareComplete);
+  document.getElementById('btnBackToEdit')?.addEventListener('click', backToEdit);
+  document.getElementById('btnDownloadShortcut')?.addEventListener('click', () => {
+    document.getElementById('dlBtn')?.click(); // dirty 防護在 dlBtn 攔截層統一處理
+  });
+  document.getElementById('btnBurninHelp')?.addEventListener('click', openBurninHelp);
+  document.getElementById('btnBurninHelpBatch')?.addEventListener('click', openBurninHelp);
+  document.getElementById('btnPickOutFolderCompletion')?.addEventListener('click', pickOutFolder);
+  document.getElementById('btnClearOutFolderCompletion')?.addEventListener('click', clearOutFolder);
+  document.getElementById('btnCompletionAppearance')?.addEventListener('click', () => {
+    const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
+    if (!item) return;
+    if (!item.previewOpen) togglePreviewPanel(item.id);
+    const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
+    const d = panel?.querySelector('.preview-style-details');
+    if (d) d.open = true;
+    panel?.scrollIntoView({ block: 'center', behavior: railSmooth() });
+    d?.querySelector('summary')?.focus({ preventScroll: true });
+  });
+  document.getElementById('btnCompletionExportLog')?.addEventListener('click', () => {
+    document.getElementById('btnExportLog')?.click();
+  });
+  document.getElementById('btnCompletionViewLog')?.addEventListener('click', () => {
+    document.getElementById('progArea')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  });
+  syncOutFolderUi();
+  syncCompletionUi();
 }
 
 /**
@@ -6637,37 +7141,8 @@ if (!FSA_SUPPORTED) {
   btnSaveToFolder.disabled   = true;
 }
 
-btnPickOutFolder.addEventListener('click', async () => {
-  if (!FSA_SUPPORTED) return;
-  try {
-    outFolderHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-    outFolderPathEl.textContent = '';
-    const dot1 = document.createElement('span');
-    dot1.className = 'out-path-dot';
-    outFolderPathEl.appendChild(dot1);
-    outFolderPathEl.appendChild(document.createTextNode(`📁 ${outFolderHandle.name}/`));
-    outFolderPathEl.classList.add('selected');
-    btnClearOutFolder.style.display = '';
-    btnSaveToFolder.disabled = false;
-    railRenderExport();   // PR-2：選了輸出資料夾時同步右欄匯出區
-  } catch (e) {
-    if (e.name !== 'AbortError') log('選擇輸出資料夾失敗：' + e.message, 'err');
-  }
-});
-
-btnClearOutFolder.addEventListener('click', () => {
-  outFolderHandle = null;
-  outFolderPathEl.textContent = '';
-  const dot2 = document.createElement('span');
-  dot2.className = 'out-path-dot';
-  dot2.style.opacity = '0.4';
-  outFolderPathEl.appendChild(dot2);
-  outFolderPathEl.appendChild(document.createTextNode('未指定（瀏覽器預設下載路徑）'));
-  outFolderPathEl.classList.remove('selected');
-  btnClearOutFolder.style.display = 'none';
-  btnSaveToFolder.disabled = true;
-  railRenderExport();   // PR-2：清除輸出資料夾時同步右欄匯出區
-});
+btnPickOutFolder.addEventListener('click', pickOutFolder);
+btnClearOutFolder.addEventListener('click', clearOutFolder);
 
 function setModelButtonsDisabled(disabled) {
   document.querySelectorAll('.model-btn').forEach(b => { b.disabled = disabled; });
@@ -7043,8 +7518,10 @@ function burninWrapText(ctx, text, maxW) {
 async function burninStartRecording(item, panel) {
   if (_burninRec) return;
   const mediaEl = panel.querySelector('.preview-media-el');
-  const recBtn = panel.querySelector('.burnin-record-btn');
-  const recNote = panel.querySelector('.burnin-record-note');
+  // 第二步：錄製按鈕在完成區燒入列（不在預覽面板），依 item id 取
+  const burninRow = document.querySelector(`.burnin-row[data-item-id="${item.id}"]`);
+  const recBtn = burninRow?.querySelector('.burnin-record-btn') || panel.querySelector('.burnin-record-btn');
+  const recNote = burninRow?.querySelector('.burnin-record-note') || panel.querySelector('.burnin-record-note');
   if (!mediaEl || !recBtn) return;
   const gate = burninRecordGate(item, mediaEl);
   if (!gate.ok) { showToast(gate.reason); return; }
@@ -7236,30 +7713,23 @@ function buildPreviewPanel(item) {
     </div>
     <div class="preview-format-notice"></div>
     </details>
-    ${isVideo ? `
-    <details class="burnin-details">
-      <summary>🎬 把字幕燒進影片</summary>
-    <!-- PR-3 M10/M11：燒入影片（Tier 0 說明卡＋Tier 1 短片錄製；僅影片面板） -->
-    <div class="burnin-card">
-      <div class="burnin-title">🎬 把字幕燒進影片</div>
-      <p>瀏覽器不能直接改寫影片檔：先下載 ASS 字幕，再用桌面 ffmpeg 一行指令燒入（畫質最好、長片也行）。</p>
-      <div class="burnin-actions">
-        <button type="button" class="btn-sm burnin-ass-btn">⬇ 下載 ASS 字幕</button>
-        <button type="button" class="btn-sm burnin-copy-btn">📋 複製 ffmpeg 指令</button>
-      </div>
-      <div class="burnin-cmd"><code class="burnin-cmd-text"></code></div>
-      <p>沒有 ffmpeg？把 ASS 拖進 HandBrake、Shotcut 或 CapCut 也能燒入。</p>
-      <div class="burnin-record">
-        <button type="button" class="btn-sm burnin-record-btn">● 錄製含字幕影片（短片專用）</button>
-        <span class="burnin-record-note"></span>
-      </div>
     </div>
-    </details>` : ''}
+    <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
+    <div class="focus-card" data-focus-item="${item.id}" hidden>
+      <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
+      <div class="focus-card-text"></div>
+      <div class="focus-card-reason"></div>
+      <div class="focus-card-actions">
+        <button type="button" class="btn-sm focus-prev">‹ 上一處</button>
+        <button type="button" class="btn-sm focus-replay">▶ 重聽這一處</button>
+        <button type="button" class="btn-sm focus-next">下一處 ›</button>
+        <label class="focus-check-label"><input type="checkbox" class="focus-check"> 已確認</label>
+      </div>
     </div>
   `;
   // 第一步骨架：外觀／燒入 details 預設關，展開記憶限單次 review（syncStage 切換時清除）
-  panel.querySelectorAll('.preview-style-details, .burnin-details').forEach((d) => {
-    const k = d.classList.contains('burnin-details') ? 'burnin' : 'style';
+  panel.querySelectorAll('.preview-style-details').forEach((d) => {
+    const k = 'style';
     d.open = !!(item._previewOpen && item._previewOpen[k]);
     d.addEventListener('toggle', () => {
       item._previewOpen = item._previewOpen || {};
@@ -7302,8 +7772,10 @@ function buildPreviewPanel(item) {
       b.append(t, main);
       listBox.appendChild(b);
     });
-    panel.appendChild(box);
+    const collapseRow = panel.querySelector('.preview-collapse-row');
+    (collapseRow || panel).appendChild(box);
   }
+  if (typeof updateFocusCard === 'function') updateFocusCard(item, panel);
   return panel;
 }
 
@@ -7351,6 +7823,29 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.textContent = findActiveChunkText(item.chunks, t);
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
+  const focusCard = panel.querySelector('.focus-card');
+  if (focusCard) {
+    focusCard.querySelector('.focus-prev')?.addEventListener('click', () => focusStep(item, -1));
+    focusCard.querySelector('.focus-next')?.addEventListener('click', () => focusStep(item, 1));
+    focusCard.querySelector('.focus-replay')?.addEventListener('click', () => {
+      const idx = focusMarkIndexFor(item);
+      if (idx >= 0) railJumpToMark(item.id, idx);
+    });
+    focusCard.querySelector('.focus-check')?.addEventListener('change', (e) => {
+      const idx = focusMarkIndexFor(item);
+      if (idx < 0) return;
+      railToggleReviewed(item.id, idx, e.target.checked);
+      // 打勾後焦點卡自動移到下一處未確認（不跳轉、不捲頁，節奏留在卡上）
+      if (e.target.checked) {
+        const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
+        for (let step = 1; step <= marks.length; step++) {
+          const n = (idx + step) % marks.length;
+          if (!_rail.reviewed.has(`${item.id}:${n}`)) { _rail.lastMarkKey = `${item.id}:${n}`; break; }
+        }
+        updateFocusCard(item);
+      }
+    });
+  }
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
     // 核對連動 (b)：左欄與右欄同一條跳轉路徑（預捲 1 秒、目前段、反白、播報；
     // 單檔捲到編輯器該列、批次捲到預覽面板），不再只跳播放器。
@@ -7382,33 +7877,6 @@ function bindPreviewPanelEvents(item, panel) {
     railRenderPreview();
   });
   colorPicker.addEventListener('change', () => regenerateItemOutput(item));
-
-  // PR-3 M10/M11：燒入卡（僅影片面板有此區塊）
-  const assBtn = panel.querySelector('.burnin-ass-btn');
-  if (assBtn) {
-    const cmdEl = panel.querySelector('.burnin-cmd-text');
-    if (cmdEl) cmdEl.textContent = burninFfmpegCmd(item);
-    assBtn.addEventListener('click', () => downloadAssForItem(item));
-    panel.querySelector('.burnin-copy-btn')?.addEventListener('click', async () => {
-      const ok = await copyText(burninFfmpegCmd(item));
-      showToast(ok ? '已複製 ffmpeg 指令，貼到終端機執行即可' : '複製失敗，請手動選取指令複製');
-    });
-    const recBtn = panel.querySelector('.burnin-record-btn');
-    const recNote = panel.querySelector('.burnin-record-note');
-    if (recBtn) {
-      const gate = burninRecordGate(item, mediaEl);
-      if (!gate.ok) {
-        recBtn.disabled = true;
-        if (recNote) recNote.textContent = gate.reason;
-      } else if (recNote) {
-        recNote.textContent = `短片專用：即時錄製，約 ${plainDuration(gate.dur)}，錄完請檢查聲音。`;
-      }
-      recBtn.addEventListener('click', () => {
-        if (_burninRec) burninStopRecording();
-        else burninStartRecording(item, panel);
-      });
-    }
-  }
 
   const outFormatEl = document.getElementById('outFormat');
   const noticeHandler = () => updatePreviewNotice(noticeEl);
@@ -11363,6 +11831,7 @@ renderDictTable();
 
 // 繫結字幕編輯器事件（需在所有函式定義後呼叫）
 bindEditorEvents();
+bindCompletionUi();
 
 // PR-2：初始化右欄核對工作檯（靜態監聽＋第一次渲染）
 railInit();

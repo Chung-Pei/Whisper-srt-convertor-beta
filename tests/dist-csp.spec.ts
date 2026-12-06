@@ -420,6 +420,7 @@ test.describe('dist CSP：假 Worker 替身走完整流程', () => {
     await startRecognition(page, [SAMPLE_AUDIO]);
 
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
+    await page.locator('#btnDeclareComplete').click(); // 第二步：完成區宣告後帶出下載
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#dlBtn').click()]);
     expect(download.suggestedFilename()).toMatch(/\.srt$/i);
     const fs = await import('fs');

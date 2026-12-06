@@ -467,6 +467,7 @@ test.describe('r6 UVR：完整 app 流程', () => {
         await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 120_000 });
         const vocal = page.locator('#dlVocalBtn');
         if (on) {
+          await page.locator('#btnDeclareComplete').click(); // 第二步：人聲 WAV 在完成區，宣告後帶出
           await expect(vocal).toBeVisible();
           expect(await vocal.getAttribute('href')).toMatch(/^blob:/);
           expect(await vocal.getAttribute('download')).toBe('lecture_vocals.wav');
