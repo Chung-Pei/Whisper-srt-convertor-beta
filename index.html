@@ -2437,7 +2437,7 @@
       <div class="completion-section-title">🎬 把字幕燒進影片
         <button type="button" class="btn-burnin-help" id="btnBurninHelpBatch" aria-label="燒入說明">？</button>
       </div>
-      <div class="completion-note">影片檔辨識完成後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
+      <div class="completion-note">批次沒有「完成編輯」宣告步驟：請先逐檔預覽核對待確認，再下載或燒入。影片檔辨識完成後可用；不論匯出格式選 SRT 或 ASS，燒入時都會另外產生 ASS 字幕，樣式就是你在預覽調的外觀。長片請用 ffmpeg 指令；瀏覽器直接錄製僅限短片：桌機 10 分鐘內、手機 2 分鐘內。</div>
       <div id="batchBurninList"></div>
     </div>
   </div>
@@ -6258,7 +6258,7 @@ function railRenderSettings() {
     : '以下設定只影響下一次辨識，不會改變已經產出的字幕。如需套用新設定，請重新辨識。';
   const fmt = (railEl('outFormat')?.value || 'srt').toUpperCase();
   const fname = (railEl('outFilename')?.value || '').trim() || '沿用音訊檔名';
-  const folder = (railEl('outFolderPath')?.value || '').trim() || '瀏覽器預設下載路徑';
+  const folder = outFolderHandle ? `${outFolderHandle.name}/` : '瀏覽器預設下載路徑'; // 必修 B：讀 handle 真值，不讀 div.value
   const postN = railBadgeCount('postActiveBadge');
   const dictN = document.querySelectorAll('#dictTableBody tr').length;
   const lang = railEl('language');
@@ -6338,8 +6338,15 @@ function railRenderExport() {
       else if (!outFolderHandle) mkNote('請在批次佇列點各檔案的 ⬇ 下載按鈕。');
     }
   }
-  // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
-  mkNote('🎬 燒入影片：在左欄按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  // 必修 B：燒入文案依模式分岔，不叫批次使用者按不存在的「完成編輯」，
+  // 已宣告者也不再叫他去按已消失的宣告鈕；手機無左欄，不寫方向。
+  if (_rail.editorActive && done.length === 1) {
+    mkNote(_completionDeclared
+      ? '🎬 燒入影片：完成區已展開，可下載 ASS＋複製 ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。'
+      : '🎬 燒入影片：按「完成編輯」後，於完成區下載 ASS＋ffmpeg 指令（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  } else {
+    mkNote('🎬 燒入影片：批次完成區已逐檔列出 ASS 下載＋ffmpeg 指令，請先逐檔預覽核對待確認再燒入（長片用 ffmpeg；瀏覽器錄製僅限短片）。');
+  }
 }
 
 /** 預覽面板開／合時的輕量同步：只更新 ④ 預覽摘要與 ① 狀態卡，不整欄重渲染（避免跳轉時焦點遺失）。 */
@@ -6416,7 +6423,7 @@ function railInit() {
     }
   });
   // 設定控制改動時同步摘要（不動既有 handler，只多掛一個監聽）
-  ['outFormat', 'outFilename', 'outFolderPath', 'language', 'task'].forEach((id) => {
+  ['outFormat', 'outFilename', 'language', 'task'].forEach((id) => {
     railEl(id)?.addEventListener('change', railRenderSettings);
     railEl(id)?.addEventListener('input', railRenderSettings);
   });
@@ -6739,6 +6746,7 @@ function syncOutFolderUi() {
   }
   const pickPrep = document.getElementById('btnPickOutFolder');
   if (pickPrep) pickPrep.title = FSA_SUPPORTED ? '' : '此瀏覽器不支援本地資料夾 API，請用預設下載路徑';
+  if (typeof railRenderSettings === 'function') railRenderSettings();
 }
 async function pickOutFolder() {
   if (!FSA_SUPPORTED) return;
