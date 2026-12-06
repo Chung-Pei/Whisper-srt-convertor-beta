@@ -2086,6 +2086,54 @@
     <div class="model-cache-status" id="modelCacheStatus"></div>
   </div>
 
+  <div class="section-title stage-hide-review">語音模型</div>
+
+  <div class="model-strip">
+    <button class="model-btn active" data-model="Xenova/whisper-base" data-warn="">base (~145MB)</button>
+    <button class="model-btn" data-model="Xenova/whisper-small" data-warn="">small (~460MB)</button>
+    <button class="model-btn" data-model="Xenova/whisper-medium" data-warn="">medium (~1.5GB)</button>
+    <button class="model-btn model-btn-turbo" data-model="onnx-community/whisper-large-v3-turbo" data-warn="ram">large-v3-turbo (~1.6GB) ⚡</button>
+    <button class="model-btn model-btn-exp" data-model="striimit/whisper-large-v3-turbo-webgpu" data-warn="ram">large-v3-turbo WebGPU相容版 (~1.6GB) 🧪</button>
+  </div>
+
+  <div class="info-box" id="infoBox">
+    <strong>▸ base (~145MB)</strong> — 首次使用需下載模型，之後快取於本地。音訊僅在本機處理，不傳送任何資料。
+  </div>
+
+  <div class="warn-box" id="ramWarn" style="display:none;">
+    ⚠ <strong>記憶體警告</strong><br>
+    <span id="ramWarnLow" style="display:none;">此裝置記憶體偏低（手機／平板或 ≤4GB）。medium 與 large 模型<strong>可能無法載入或造成頁面崩潰</strong>，建議改用 base 或 small。<br></span>
+    <span id="ramWarnDefault">large-v3-turbo 系列模型約 1.6GB，瀏覽器執行時需 <strong>3–4GB 可用 RAM</strong>。<br></span>
+    建議：64-bit Chrome／Edge、系統記憶體 ≥ 8GB。記憶體不足會導致頁面崩潰。<br>
+    <span style="opacity:0.8;">ℹ 本工具已啟用<strong>自動量化</strong>（q8/q4），記憶體不足時自動壓縮模型至約 400–800MB。</span>
+  </div>
+
+  <div class="section-title stage-hide-review">第二步：測試這台電腦效能</div>
+
+  <!-- r10d：一鍵測試這台電腦 -->
+  <div class="selftest-row">
+    <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
+    <span class="selftest-hint" id="selfTestHint" role="status" aria-live="polite"></span>
+  </div>
+
+  <div class="selftest-prompt" id="selfTestPrompt" data-state="dismissed">
+    第一次使用？先花 30 秒測試這台電腦，會告訴你轉一堂課大約要多久、哪裡可以更快。
+    <div class="selftest-btns">
+      <button class="btn-diag" id="btnSelfTestGo" type="button">開始測試</button>
+      <button class="btn-diag" id="btnSelfTestLater" type="button">以後再說</button>
+    </div>
+  </div>
+
+  <div class="selftest-result" id="selfTestResult" data-state="hidden" role="status" aria-live="polite">
+    <div class="selftest-title" id="selfTestTitle"></div>
+    <div id="selfTestSummary"></div>
+    <ul id="selfTestCauses"></ul>
+    <div class="selftest-btns">
+      <button class="btn-diag" id="btnCopySelfTest" type="button">📋 複製結果</button>
+      <button class="btn-diag" id="btnSelfTestAgain" type="button">再測一次</button>
+    </div>
+  </div>
+
   <div class="section-title stage-hide-review">本課詞彙</div>
 
   <div class="opt-group stage-hide-review prompt-group" style="margin-top:0.75rem;">
@@ -2107,28 +2155,6 @@
       <input type="checkbox" id="tog_short_prompt" style="width:18px;height:18px;">
       <span><span id="shortPromptText">沒有顯示卡時用短提示詞：轉得較快，但自動加入的醫學名詞較少</span><span id="shortPromptHint" style="color:var(--text);">（要先填提示詞或開「醫學專有名詞標注」才有作用）</span></span>
     </label>
-  </div>
-
-  <div class="section-title stage-hide-review">語音模型</div>
-
-  <div class="model-strip">
-    <button class="model-btn active" data-model="Xenova/whisper-base" data-warn="">base (~145MB)</button>
-    <button class="model-btn" data-model="Xenova/whisper-small" data-warn="">small (~460MB)</button>
-    <button class="model-btn" data-model="Xenova/whisper-medium" data-warn="">medium (~1.5GB)</button>
-    <button class="model-btn model-btn-turbo" data-model="onnx-community/whisper-large-v3-turbo" data-warn="ram">large-v3-turbo (~1.6GB) ⚡</button>
-    <button class="model-btn model-btn-exp" data-model="striimit/whisper-large-v3-turbo-webgpu" data-warn="ram">large-v3-turbo WebGPU相容版 (~1.6GB) 🧪</button>
-  </div>
-
-  <div class="info-box" id="infoBox">
-    <strong>▸ base (~145MB)</strong> — 首次使用需下載模型，之後快取於本地。音訊僅在本機處理，不傳送任何資料。
-  </div>
-
-  <div class="warn-box" id="ramWarn" style="display:none;">
-    ⚠ <strong>記憶體警告</strong><br>
-    <span id="ramWarnLow" style="display:none;">此裝置記憶體偏低（手機／平板或 ≤4GB）。medium 與 large 模型<strong>可能無法載入或造成頁面崩潰</strong>，建議改用 base 或 small。<br></span>
-    <span id="ramWarnDefault">large-v3-turbo 系列模型約 1.6GB，瀏覽器執行時需 <strong>3–4GB 可用 RAM</strong>。<br></span>
-    建議：64-bit Chrome／Edge、系統記憶體 ≥ 8GB。記憶體不足會導致頁面崩潰。<br>
-    <span style="opacity:0.8;">ℹ 本工具已啟用<strong>自動量化</strong>（q8/q4），記憶體不足時自動壓縮模型至約 400–800MB。</span>
   </div>
 
   <div class="options-row stage-hide-review">
@@ -2383,30 +2409,6 @@
         </div>
       </div>
 
-    </div>
-  </div>
-
-  <!-- r10d：一鍵測試這台電腦 -->
-  <div class="selftest-row">
-    <button class="btn-diag" id="btnSelfTest" type="button" data-state="idle">🩺 測試這台電腦（約 1–2 分鐘）</button>
-    <span class="selftest-hint" id="selfTestHint" role="status" aria-live="polite"></span>
-  </div>
-
-  <div class="selftest-prompt" id="selfTestPrompt" data-state="dismissed">
-    第一次使用？先花 30 秒測試這台電腦，會告訴你轉一堂課大約要多久、哪裡可以更快。
-    <div class="selftest-btns">
-      <button class="btn-diag" id="btnSelfTestGo" type="button">開始測試</button>
-      <button class="btn-diag" id="btnSelfTestLater" type="button">以後再說</button>
-    </div>
-  </div>
-
-  <div class="selftest-result" id="selfTestResult" data-state="hidden" role="status" aria-live="polite">
-    <div class="selftest-title" id="selfTestTitle"></div>
-    <div id="selfTestSummary"></div>
-    <ul id="selfTestCauses"></ul>
-    <div class="selftest-btns">
-      <button class="btn-diag" id="btnCopySelfTest" type="button">📋 複製結果</button>
-      <button class="btn-diag" id="btnSelfTestAgain" type="button">再測一次</button>
     </div>
   </div>
 
@@ -10509,7 +10511,7 @@ async function runSelfTest() {
   if (isRunning) { flashHint(hint, '正在轉檔中，轉完（或停止）後再測試。'); return; }
   const item = batchQueue.find((x) => x.status === 'pending') || batchQueue[0];
   const file = item ? item.file : null;
-  if (!file) { flashHint(hint, '請先在下方選一個錄音檔，會拿其中 1 分鐘來測（不會存任何資料）。'); return; }
+  if (!file) { flashHint(hint, '請先在上方選一個錄音檔，會拿其中 1 分鐘來測（不會存任何資料）。'); return; }
   try { localStorage.setItem(SELFTEST_PROMPT_KEY, 'dismissed'); } catch (_) {}
   maybeShowSelfTestPrompt();
   _selfTest.running = true; _selfTest.invalid = false;
