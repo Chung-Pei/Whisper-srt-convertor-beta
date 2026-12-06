@@ -12481,26 +12481,23 @@ updateAudioEnhanceBadge();
 
 function renderDictTable() {
   const tbody = document.getElementById('dictTableBody');
-  tbody.innerHTML = '';
   const q = (document.getElementById('dictSearch')?.value || '').trim().toLowerCase();
+  let html = '';
   medicalDict.forEach((entry, idx) => {
     if (q && !`${entry.raw} ${entry.zh} ${entry.en}`.toLowerCase().includes(q)) return;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><input type="text" value="${escapeHtml(entry.raw)}" data-idx="${idx}" data-field="raw"></td>
-      <td><input type="text" value="${escapeHtml(entry.zh)}" data-idx="${idx}" data-field="zh"></td>
-      <td><input type="text" value="${escapeHtml(entry.en)}" data-idx="${idx}" data-field="en"></td>
-      <td><button class="dict-rm-btn" data-idx="${idx}" title="刪除" aria-label="刪除">✕</button></td>
-    `;
-    tbody.appendChild(tr);
+    html += `<tr><td><input type="text" value="${escapeHtml(entry.raw)}" data-idx="${idx}" data-field="raw"></td>` +
+      `<td><input type="text" value="${escapeHtml(entry.zh)}" data-idx="${idx}" data-field="zh"></td>` +
+      `<td><input type="text" value="${escapeHtml(entry.en)}" data-idx="${idx}" data-field="en"></td>` +
+      `<td><button class="dict-rm-btn" data-idx="${idx}" title="刪除" aria-label="刪除">✕</button></td></tr>`;
   });
-
-  // inline edit
-  tbody.querySelectorAll('input[data-field]').forEach(inp => {
-    inp.addEventListener('change', e => {
-      const i = parseInt(e.target.dataset.idx);
-      const f = e.target.dataset.field;
-      const candidate = { ...medicalDict[i], [f]: e.target.value };
+  tbody.innerHTML = html;
+  if (!tbody.dataset.bound) {
+    tbody.dataset.bound = '1';
+    tbody.addEventListener('change', (e) => {
+      const inp = e.target.closest('input[data-field]');
+      if (!inp) return;
+      const i = parseInt(inp.dataset.idx, 10);
+      const candidate = { ...medicalDict[i], [inp.dataset.field]: inp.value };
       const entry = normalizeDictEntry(candidate);
       if (!entry || dictRawConflict(entry, i)) {
         log('詞典修改未保存：原始字與標準術語不可空白，且原始字不可與其他條目衝突', 'warn');
@@ -12510,16 +12507,14 @@ function renderDictTable() {
       markVocabDictChanged();
       renderDictTable();
     });
-  });
-
-  // remove row
-  tbody.querySelectorAll('.dict-rm-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dict-rm-btn');
+      if (!btn) return;
       medicalDict.splice(parseInt(btn.dataset.idx, 10), 1);
       markVocabDictChanged();
       renderDictTable();
     });
-  });
+  }
 }
 
 // 詞典條目的唯一驗證／正規化處：手動新增、JSON 匯入、CSV／TSV 匯入共用（原本三處各寫一套，
