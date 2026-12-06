@@ -6324,12 +6324,17 @@ function railRenderExport() {
   } else {
     // 批次：ZIP 或已自動儲存；絕不出現編輯按鈕／假段號
     if (note) note.hidden = false;
-    if (outFolderHandle) {
-      mkNote('📁 已自動儲存至指定資料夾');
+    const savedN = done.filter((i) => i.savedToFolder).length;
+    const unsaved = done.filter((i) => !i.savedToFolder && i.dlUrl);
+    if (outFolderHandle && unsaved.length === 0 && savedN > 0) {
+      mkNote(`📁 已自動儲存 ${savedN} 個至指定資料夾`);
     } else {
-      const zipable = done.filter((i) => i.dlUrl).length;
-      if (zipable > 1) mkBtn(zipBtn?.textContent?.trim() || '⬇ 全部打包下載 ZIP', false, false, () => zipBtn?.click());
-      else mkNote('請點各檔案旁的 ⬇ 下載按鈕。');
+      if (outFolderHandle && savedN > 0) mkNote(`📁 已自動儲存 ${savedN} 個；另 ${unsaved.length} 個未存入，請下載：`);
+      else if (outFolderHandle) mkNote('⚠️ 自動儲存未成功，請下載字幕（勿直接關閉頁面）：');
+      if (unsaved.length > 1 && !isRunning) mkBtn(`⬇ 全部打包下載 ZIP（${unsaved.length} 個字幕）`, false, false, () => zipBtn?.click());
+      else if (unsaved.length > 1) mkNote('辨識全部完成後可打包 ZIP 下載。');
+      else if (unsaved.length === 1) mkNote('請在批次佇列點該檔案的 ⬇ 下載按鈕。');
+      else if (!outFolderHandle) mkNote('請在批次佇列點各檔案的 ⬇ 下載按鈕。');
     }
   }
   // PR-3 M10：燒入說明入口——預覽面板的說明卡有 ASS 下載＋ffmpeg 指令＋短片錄製
@@ -7734,7 +7739,7 @@ async function applyOpenCC(subs) {
 
 async function downloadAllAsZip() {
   const btn = document.getElementById('btnDownloadZip');
-  const readyItems = batchQueue.filter(i => i.status === 'done' && i.dlUrl && i.dlFilename);
+  const readyItems = batchQueue.filter(i => i.status === 'done' && i.dlUrl && i.dlFilename && !i.savedToFolder);
   if (readyItems.length === 0) { log('沒有可打包的完成項目', 'warn'); return; }
 
   btn.disabled = true;
@@ -10211,6 +10216,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     const ext2 = getExtension(fmt2);
     const baseName = getOutputBasename(file);
 
+    let savedToFolder = false;
+    let saveError = null;
     if (outFolderHandle) {
       let writerOut = null;
       try {
@@ -10219,14 +10226,17 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
         await writerOut.write(new Blob([outputContent], { type: 'text/plain;charset=utf-8' }));
         await writerOut.close();
         writerOut = null;
+        savedToFolder = true;
         log(`✓ 已儲存：${outFolderHandle.name}/${baseName}.${ext2}`, 'ok');
       } catch (saveErr) {
         if (writerOut) await writerOut.abort().catch(()=>{});
-        log(`⚠ 資料夾自動儲存失敗：${saveErr.message}`, 'warn');
+        saveError = saveErr.message;
+        log(`⚠ 資料夾自動儲存失敗：${saveErr.message}（字幕仍可下載，請勿直接關閉頁面）`, 'warn');
+        showToast('⚠ 自動儲存至資料夾失敗，字幕仍可下載，請勿直接關閉頁面');
       }
     }
 
-    return { success: true, chunks, outputContent, baseName, ext: ext2, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000, measure: _m, totalSec };
+    return { success: true, chunks, outputContent, baseName, ext: ext2, savedToFolder, saveError, skippedCount: skipped.length, vocalBlob: vocal?.wavBlob ?? null, reviewMarks, elapsedSec: (performance.now() - perf.wallStart) / 1000, measure: _m, totalSec };
 
   } catch(e) {
     if (e.message === 'CANCELLED') {
@@ -10901,20 +10911,19 @@ startBtn.addEventListener('click', async () => {
         // 批次維持手動逐檔開（記憶體考量）。落點捲動在 finally 統一處理。
         _landReviewItemId = item.id;
         const doneItem = batchQueue.find(qi => qi.id === item.id);
+        if (doneItem) { doneItem.savedToFolder = !!result.savedToFolder; doneItem.saveError = result.saveError || null; }
         if (doneItem && !doneItem.previewOpen) togglePreviewPanel(item.id);
       } else {
-        if (!outFolderHandle) {
-          const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
-          const qItem = batchQueue.find(qi => qi.id === item.id);
-          if (qItem) {
-            if (qItem.dlUrl) URL.revokeObjectURL(qItem.dlUrl);
-            qItem.dlUrl = URL.createObjectURL(blob);
-            qItem.dlFilename = `${result.baseName}.${result.ext}`;
-            qItem.savedToFolder = false;
-          }
-        } else {
-          const qItem = batchQueue.find(qi => qi.id === item.id);
-          if (qItem) qItem.savedToFolder = true;
+        // 必修 B：不論自動儲存成敗都保留 dlUrl 退路；savedToFolder 只認真的寫入成功，
+        // 失敗時佇列下載錨點與 ZIP 才會出現，不宣稱假已儲存。
+        const blob = new Blob([result.outputContent], { type: 'text/plain;charset=utf-8' });
+        const qItem = batchQueue.find(qi => qi.id === item.id);
+        if (qItem) {
+          if (qItem.dlUrl) URL.revokeObjectURL(qItem.dlUrl);
+          qItem.dlUrl = URL.createObjectURL(blob);
+          qItem.dlFilename = `${result.baseName}.${result.ext}`;
+          qItem.savedToFolder = !!result.savedToFolder;
+          qItem.saveError = result.saveError || null;
         }
       }
       railPruneReviewed(item.id);   // PR-2：新結果產生時重置該檔的打勾（規劃 §5.3）
@@ -10933,18 +10942,26 @@ startBtn.addEventListener('click', async () => {
   renderRightRail();   // PR-2：迴圈結束後補一次右欄同步（最後一項的 ZIP／匯出狀態）
 
   if (pendingItems.length > 1) {
-    const zipableCount = batchQueue.filter(i => i.status === 'done' && i.dlUrl).length;
+    const doneItems = batchQueue.filter(i => i.status === 'done');
+    const savedCount = doneItems.filter(i => i.savedToFolder).length;
+    const unsavedItems = doneItems.filter(i => !i.savedToFolder && i.dlUrl);
+    const zipableCount = unsavedItems.length;
+    const saveLine = !outFolderHandle
+      ? '⬇ 請在批次佇列點各檔案的 ⬇ 下載，或打包 ZIP'
+      : unsavedItems.length === 0
+        ? `📁 已自動儲存 ${savedCount} 個至：${escapeHtml(outFolderHandle.name)}/`
+        : `⚠️ 自動儲存：${savedCount} 個成功、${unsavedItems.length} 個未存入資料夾（請在批次佇列點 ⬇ 下載未存的檔案，勿直接關閉頁面）`;
     batchSummaryStats.innerHTML = `
       ✅ 完成：${doneCount} 個
       ❌ 失敗：${errorCount} 個
       ⚠️ 取消：${cancelledCount} 個<br>
-      ${outFolderHandle ? `📁 已自動儲存至：${escapeHtml(outFolderHandle.name)}/` : '⬇ 請點擊各檔案的下載按鈕'}
+      ${saveLine}
     `;
     batchSummaryEl.classList.add('show');
 
-    // 顯示 ZIP 打包按鈕（無資料夾時才需要）
+    // ZIP 只打包未存入資料夾的完成檔（downloadAllAsZip 同口徑）；全存成功不需 ZIP
     const zipBtn = document.getElementById('btnDownloadZip');
-    if (!outFolderHandle && zipableCount > 1) {
+    if (zipableCount > 1) {
       zipBtn.style.display = 'block';
       zipBtn.textContent   = `⬇ 全部打包下載 ZIP（${zipableCount} 個字幕）`;
     } else {
