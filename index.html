@@ -7872,6 +7872,35 @@ speed9: count(3, 9), speed12: count(3, 12), speed15: count(3, 15),
 gap2: count(2, 12), gap3: count(3, 12), gap5: count(5, 12),
 };
 }
+/** auto-extend 模擬（純計算，零行為改變）：太快／過短段只用下一段開始前的空檔延長結束時間，
+ *  留最小間隔 0.12s、相撞不硬擠。末段無下一段視為可達標。功能化門檻：每堂 CPS12 fixable ≥5 且占候選 ≥50%。 */
+function measureAutoExtendSim(chunks) {
+const minGapSec = 0.12;
+const list = (chunks || []).filter((c) => c?.timestamp?.[0] != null).map((c) => ({
+start: c.timestamp[0], end: resolveChunkEnd(c), chars: speechUnits(c.text?? '')}));
+const run = (isCandidate, neededDur) => {
+let candidates = 0, fixable = 0, partial = 0, colliding = 0, extTotal = 0, extMax = 0;
+for (let i = 0; i < list.length; i++) {
+const dur = Math.max(0, list[i].end - list[i].start);
+if (!isCandidate(list[i], dur)) continue;
+candidates++;
+const need = Math.max(0, neededDur(list[i]) - dur);
+const avail = i + 1 < list.length ? list[i + 1].start - minGapSec - list[i].end : Infinity;
+if (avail >= need - 1e-9) { fixable++; extTotal += need; if (need > extMax) extMax = need; }
+else if (avail > 0) partial++;
+else colliding++;
+}
+return { candidates, fixable, partial, colliding,
+extensionSecTotal: Math.round(extTotal * 1000) / 1000, extensionSecMax: Math.round(extMax * 1000) / 1000 };
+};
+const cps = (t) => {
+const r = run((c, dur) => c.chars >= 4 && c.chars / Math.max(dur, 0.5) > t, (c) => c.chars / t);
+return { ...r, remainingTooFast: r.candidates - r.fixable };
+};
+const md = run((c, dur) => dur < 1.0, () => 1.0);
+return { basis: 'baseline', minGapSec, cps12: cps(12), cps9: cps(9),
+minDuration1_0: { candidates: md.candidates, fixable: md.fixable, partial: md.partial, colliding: md.colliding } };
+}
 function measureReviewRegions(marks) {
 // 併區：依 startSec 排序，next.startSec ≤ region.endSec 即併（相接即併）；byKind 加總可 > total
 const sorted = (marks || []).map((m, i) => ({ m, i })).sort((a, b) => (a.m.startSec ?? 0) - (b.m.startSec ?? 0));
@@ -8162,7 +8191,7 @@ status: item.status, durationSec: snap?.durationSec?? null, frozenAt: snap?.froz
 settings: snap?.settings?? null, audio: snap?.audio?? null, vad: snap?.vad?? null, plan: snap?.plan?? null,
 recognition: snap?.recognition?? null, postAudit, diar: snap?.diar?? null,
 performance: snap?.performance?? null, editorAtExport: editor,
-simulations: { autoMergeByThreshold: measureAutoMergeSim(baseChunks), heuristicByThreshold: measureHeuristicSim(baseChunks)},
+simulations: { autoMergeByThreshold: measureAutoMergeSim(baseChunks), heuristicByThreshold: measureHeuristicSim(baseChunks), autoExtend: measureAutoExtendSim(baseChunks)},
 };
 if (full && snap) f.fullSnapshot = { segments: snap.baselineChunks, promptText: snap.promptTextFull, userPrompt: snap.userPromptFull};
 return f;
@@ -8214,6 +8243,8 @@ lines.push(` 匯出當下：${e.stats.segments} 段，太快 ${tf(e.stats)}（�
 if (e.manualChangedSegments != null) lines.push(` 手動修正 ${e.manualChangedSegments} 段（純手動 ${e.pureManualChangedSegments}）；打勾精確率（手動口徑）${e.review.precisionProxyManual != null ? Math.round(e.review.precisionProxyManual * 100) + '%' : '—'}`);
 const _cp = f.postAudit?.changedPlacesByStep, _da = e.dictAdds;
 if ((_cp && (_cp.medicalExact > 0 || _cp.fuzzy > 0)) || (_da && _da.events > 0)) lines.push(` 詞典校正：精確 ${_cp?.medicalExact ?? 0} 處／模糊 ${_cp?.fuzzy ?? 0} 處；本檔加入詞典 ${_da?.events ?? 0} 條（套用 ${_da?.appliedPlaces ?? 0} 處）`);
+const _ae = f.simulations?.autoExtend?.cps12;
+if (_ae && _ae.candidates > 0) lines.push(` 空檔延長模擬：太快可救 ${_ae.fixable}/${_ae.candidates} 段（留間隔 0.12 秒，僅模擬不實際改字）`);
 if (f.performance?.elapsedSec!= null) lines.push(` 辨識耗時 ${(f.performance.elapsedSec / 60).toFixed(1)} 分鐘（realtime factor ${f.performance.realtimeFactor?.toFixed(2)?? '—'}）`);
 }
 return lines;

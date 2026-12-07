@@ -2,7 +2,7 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { exposeInternals, BASE_URL } from './harness';
 
-const HOOKS = ['applyPostProcessing', 'batchQueue', 'initEditor', 'freezeRecognitionSnapshot', 'buildLogData'];
+const HOOKS = ['applyPostProcessing', 'batchQueue', 'initEditor', 'freezeRecognitionSnapshot', 'buildLogData', 'measureAutoExtendSim'];
 const BASE_CFG = { merge: false, split: false, overlap: false, minDur: false, period: false, casing: false,
 	opencc: false, medical: false, exactCorrection: false, fuzzy: false, fuzzyThreshold: 0.75, hallucination: false };
 
@@ -162,6 +162,36 @@ test.describe('量測乙 G2', () => {
 			expect(fuzzy.placeExamples.length + r.shadowExact.examples.length).toBeLessThanOrEqual(20);
 			expect(fuzzy.placesByOrigin).toEqual({ custom: 15, builtin: 0 }); // 聚合欄位帶出
 			expect(r.shadowExact.durationMs).toBe(1.5);
+		} finally { await ctx.close(); }
+	});
+
+	test('G2-06 auto-extend 模擬：fixable/partial/colliding/末段＋log simulations', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			const r = await page.evaluate(() => {
+				const T = (window as any).__t;
+				const t16 = '這一段文字非常多而且時間非常短促'; // 16 units
+				const chunks = [
+					{ timestamp: [0, 1], text: t16 },        // 太快，後有大空檔 → fixable
+					{ timestamp: [3, 4], text: t16 + t16.slice(0, 8) }, // 24 units 太快，空檔不足 → partial
+					{ timestamp: [4.5, 5.5], text: t16 },    // 與下一段貼齊 → colliding
+					{ timestamp: [5.5, 6], text: t16 },      // 末段太快＋過短 → fixable
+				];
+				const sim = T.measureAutoExtendSim(chunks);
+				const item = { id: 942, status: 'done', previewOpen: false, dlUrl: null, skippedCount: 0,
+					file: new File(['x'], 'extend.mp4', { type: 'video/mp4' }), chunks, reviewMarks: [] };
+				T.batchQueue.push(item);
+				T.freezeRecognitionSnapshot(item, { chunks, reviewMarks: [], totalSec: 6, elapsedSec: 1, skippedCount: 0,
+					measure: { settings: { model: 'base', language: 'zh', task: 'transcribe', userPrompt: '', promptText: '', dictJson: '[]' },
+						backend: 'wasm', dtype: 'fp32', postCfg: {}, postAudit: { steps: [] }, skippedWindows: [], errorKinds: {} } });
+				return { sim, fromLog: T.buildLogData().files[0].simulations.autoExtend };
+			});
+			expect(r.sim.basis).toBe('baseline');
+			expect(r.sim.minGapSec).toBe(0.12);
+			expect(r.sim.cps12).toMatchObject({ candidates: 4, fixable: 2, partial: 1, colliding: 1, remainingTooFast: 2 });
+			expect(r.sim.cps12.extensionSecTotal).toBeGreaterThan(0);
+			expect(r.sim.minDuration1_0).toEqual({ candidates: 1, fixable: 1, partial: 0, colliding: 0 });
+			expect(r.fromLog.cps12.fixable).toBe(2); // simulations 第三型進 log
 		} finally { await ctx.close(); }
 	});
 });
