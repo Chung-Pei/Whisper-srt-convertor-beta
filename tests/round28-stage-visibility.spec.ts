@@ -212,10 +212,11 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 			});
 			expect(dist, `${width}px@${dsf} 播放器→編輯器距離`).toBeLessThanOrEqual(200);
 			// 三個收合入口預設關、內容隱藏、summary 可見
-			for (const sel of ['.preview-style-details', 'details.preview-review']) {
-				await expect(page.locator(sel)).toHaveJSProperty('open', false);
-				await expect(page.locator(`${sel} > summary`)).toBeVisible();
-			}
+			await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', false);
+			await expect(page.locator('.preview-style-details > summary')).toBeVisible();
+			// PR-B：左清單桌機單檔退場
+			await expect(page.locator('details.preview-review')).toHaveJSProperty('open', false);
+			await expect(page.locator('details.preview-review')).toBeHidden();
 			await expect(page.locator('.preview-slider-row').first()).toBeHidden();
 			// 第二步：焦點卡目前一處可見；燒入編輯時不出現（完成區才帶出）
 			await expect(page.locator('.focus-card')).toBeVisible();
@@ -228,10 +229,13 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 			await page.locator('.preview-style-details > summary').click();
 			await expect(page.locator('.preview-slider-row').first()).toBeVisible();
 			await page.locator('.preview-style-details > summary').click();
+			// 左清單內捲上限在保留寬度驗（切 800 再切回）
+			await page.setViewportSize({ width: 800, height: 900 });
 			await page.locator('.preview-review-title').click();
 			const listH = await page.locator('.preview-review-list').evaluate((el) => el.getBoundingClientRect().height);
 			expect(listH).toBeLessThanOrEqual(240);
 			await page.locator('.preview-review-title').click();
+			await page.setViewportSize({ width, height: 900 });
 			// 跳轉：先捲到編輯位置（播放器頂貼齊視窗頂，使用者實際編輯姿勢），跳轉不捲整頁、播放器與目前列同屏
 			await page.evaluate(() => { const m = document.querySelector('.preview-media-wrap')!; scrollTo(0, m.getBoundingClientRect().top + scrollY - 8); });
 			const y0 = await page.evaluate(() => scrollY);
@@ -260,7 +264,7 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		const page = await ctx.newPage();
 		await setupReview(page);
 		await page.locator('.preview-style-details > summary').click();
-		await page.locator('.preview-review-title').click();
+		await page.evaluate(() => { (document.querySelector('details.preview-review') as HTMLDetailsElement).open = true; });
 		await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', true);
 		// 離開 review 再回來：展開記憶清除，路徑乾淨（Q10）
 		await page.evaluate(() => {

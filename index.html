@@ -1167,6 +1167,7 @@
   .preview-style-details > summary, .burnin-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text); }
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
   .preview-review-list { max-height: 240px; overflow-y: auto; }
+  .preview-review[hidden] { display: none !important; } /* PR-B B2 桌機單檔退場 */
   /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
   @media (min-width: 1024px) {
     body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
@@ -8677,6 +8678,23 @@ function findActiveChunkText(chunks, t) {
   return '';
 }
 
+// PR-B B2/D3：左待確認清單桌機單檔退場（≥1024px 右欄為功能超集）；手機/平板/批次保留。
+// hidden 切換不重建面板（播放不斷、展開記憶保留）；焦點在將隱藏的清單內時移往右欄同鍵鈕。
+const _previewReviewMq = window.matchMedia('(min-width: 1024px)');
+function syncPreviewReviewVisibility() {
+  const hide = _previewReviewMq.matches && batchQueue.length === 1;
+  document.querySelectorAll('details.preview-review').forEach((box) => {
+    if (hide && !box.hidden && box.contains(document.activeElement)) {
+      const key = document.activeElement.closest?.('.preview-review-item')?.dataset.reviewKey;
+      const [itemId, markIndex] = (key || '').split(':');
+      const railBtn = key && document.querySelector(`[data-rail-jump][data-item-id="${itemId}"][data-mark-index="${markIndex}"]`);
+      (railBtn || document.querySelector('.editor-row--current .editor-text'))?.focus({ preventScroll: true });
+    }
+    box.hidden = hide;
+  });
+}
+_previewReviewMq.addEventListener?.('change', syncPreviewReviewVisibility);
+
 function buildPreviewPanel(item) {
   const panel = document.createElement('div');
   panel.className = 'item-preview-panel';
@@ -8745,6 +8763,7 @@ function buildPreviewPanel(item) {
     // 展開後內捲上限 240px；展開記憶限單次 review（syncStage 切換清除，不再永久記住）。
     const box = document.createElement('details');
     box.className = 'preview-review';
+    box.hidden = _previewReviewMq.matches && batchQueue.length === 1; // PR-B B2 建構即判準，避免閃現
     box.open = !!(item._previewOpen && item._previewOpen.review);
     box.addEventListener('toggle', () => {
       item._previewOpen = item._previewOpen || {};

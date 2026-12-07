@@ -287,6 +287,7 @@ test.describe('r10b 主程式與畫面', () => {
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
     // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
+    await page.setViewportSize({ width: 800, height: 900 }); // PR-B 左清單保留寬度驗左欄
     // PR-3 M4：左欄標題改為不含計數的短句，計數只留右欄待確認清單
     await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
     await expect(page.locator('#railReviewCount')).toContainText('共 1 處');
@@ -404,6 +405,7 @@ test.describe('r10b 第 1 輪覆核修正', () => {
     // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     // 續傳前的待確認保留 1 筆；另外這份測試音訊整段有聲、接縫附近卻好幾秒沒字 → 覆核 r3 S-l 會加「這附近有一段沒有字幕」
     const items = page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-item`);
+    await page.setViewportSize({ width: 800, height: 900 }); // PR-B 左清單保留寬度
     // 核對連動：桌面左欄清單預設收合，先點標題展開再驗可見性／讀文字
     await page.locator(`.item-preview-panel[data-id="${id}"] .preview-review-title`).click();
     await expect(items.filter({ hasText: '重複' })).toHaveCount(1);
