@@ -541,7 +541,8 @@
   /* PR-3 M7：處理紀錄工具列（匯出＋展開／收合） */
   .log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
   .measure-summary { white-space: pre-line; overflow-wrap: anywhere; box-sizing: border-box; max-width: 100%; font-size: .85rem; line-height: 1.6; color: var(--text); background: var(--surface, rgba(127,127,127,.08)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
-.log-full-check { display: inline-flex; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; align-items: center; gap: .4rem; font-size: .85rem; min-height: 44px; cursor: pointer; }
+.log-full-check[hidden], #btnExportLog[hidden] { display: none; } /* 編輯必修 A3：匯出互斥退場（display 會蓋掉 hidden） */
+  .log-full-check { display: inline-flex; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; align-items: center; gap: .4rem; font-size: .85rem; min-height: 44px; cursor: pointer; }
 .log-toolbar-note { font-size: 0.72rem; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
 
   .result-card {
@@ -1161,7 +1162,7 @@
   #btnStageSettingsToggleTop { display: none; min-height: 44px; margin-left: auto; }
   body[data-stage="review"] #btnStageSettingsToggleTop { display: inline-flex; align-items: center; }
   /* 預覽面板收合列：外觀／燒入各一行（並排），左清單收合總覽內捲上限 */
-  .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+  .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: flex-start; } /* 編輯必修 A1：外觀收合格不被左清單 stretch 拉高 */
   .preview-style-details, .burnin-details { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); padding: 0 0.6rem; }
   .preview-style-details > summary, .burnin-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text); }
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
@@ -1970,11 +1971,6 @@
       <div class="stat"><div class="stat-val" id="statDur">—</div><div class="stat-lbl">總時長</div></div>
       <div class="stat"><div class="stat-val" id="statModel">—</div><div class="stat-lbl">模型</div></div>
     </div>
-    <details class="perf-details" id="perfDetails" style="display:none;">
-      <summary>⏱ 效能資訊（各階段花多少時間）</summary>
-      <pre id="perfText"></pre>
-      <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
-    </details>
     <div class="preview-box" id="srtPreview" style="display:none;"></div>
 
     <!-- 字幕編輯器 -->
@@ -2107,8 +2103,14 @@
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
-        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
+        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。未宣告完成前，紀錄區那顆匯出的是當下進度；宣告後只留這一顆，兩顆是同一檔案。各階段效能細項在下方「效能資訊」，可展開複製。</div>
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
+        <!-- 編輯必修 A2：效能細項屬完成/回報階段，靜態搬移至此（非隱藏刪功能）；批次不可達為既有延後 -->
+        <details class="perf-details" id="perfDetails" style="display:none;">
+          <summary>⏱ 效能資訊（各階段花多少時間）</summary>
+          <pre id="perfText"></pre>
+          <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
+        </details>
         <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
           <button type="button" class="btn-sm" id="btnCompletionExportLog">⬇ 匯出處理紀錄</button>
@@ -2500,7 +2502,7 @@
       <button class="btn-diag" id="btnExportLog" type="button" disabled>⬇ 匯出處理紀錄</button>
       <button class="btn-diag" id="btnCopyLog" type="button" disabled>📋 複製紀錄</button>
       <button class="btn-diag" id="btnToggleLog" type="button">展開紀錄</button>
-      <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotLog"> 含完整快照（全段落＋提示詞原文）</label>
+      <label class="log-full-check" id="chkFullSnapshotLogLabel"><input type="checkbox" id="chkFullSnapshotLog"> 含完整快照（全段落＋提示詞原文）</label>
       <span class="log-toolbar-note">匯出含檔案名稱、待確認逐條與改動範例，不含字幕全文，僅本機下載、不會上傳</span>
     </div>
     <div class="log-box" id="logBox"></div>
@@ -7142,7 +7144,7 @@ function syncCompletionUi() {
     const dirty = dirtyEditorFiles().length > 0;
     hint.textContent = total > 0 && un === 0
       ? `全部 ${total} 處待確認已確認 ✓ 可以按「完成編輯」前往下載／燒入（不會自動跳轉，之後也能返回編輯）。${dirty ? '目前有未套用的編輯，下載前會先確認。' : ''}`
-      : `下載、燒入、外觀與處理紀錄會在完成編輯後整區出現；編輯中也可先用捷徑下載。${total ? `目前剩 ${un}／${total} 處待確認。` : ''}${dirty ? '目前有未套用的編輯，下載前會先確認。' : ''}`;
+      : `下載、燒入與外觀會在完成編輯後整區出現，處理紀錄也會移到完成區；編輯中也可先用捷徑下載，或在下方紀錄區匯出目前進度。${total ? `目前剩 ${un}／${total} 處待確認。` : ''}${dirty ? '目前有未套用的編輯，下載前會先確認。' : ''}`;
   }
   const summary = document.getElementById('completionAppearanceSummary');
   if (summary) {
@@ -7155,9 +7157,7 @@ function syncCompletionUi() {
   document.querySelectorAll('.btn-return-completion').forEach((b) => { b.hidden = !_completionDeclared; });
   const returnFromLog = document.getElementById('btnReturnCompletionFromLog');
   if (returnFromLog) returnFromLog.hidden = !_completionDeclared;
-  const exportLogBtn = document.getElementById('btnCompletionExportLog');
-  const srcLogBtn = document.getElementById('btnExportLog');
-  if (exportLogBtn && srcLogBtn) exportLogBtn.disabled = srcLogBtn.disabled;
+  syncLogExportUi(); // 編輯必修 A3：匯出互斥＋disabled 集中同步
   const measureEl = document.getElementById('completionMeasureSummary');
   if (measureEl && typeof measureSummaryText === 'function') measureEl.textContent = measureSummaryText();
   renderCompletionBurnin();
@@ -7351,9 +7351,7 @@ function bindCompletionUi() {
     panel?.scrollIntoView({ block: 'center', behavior: railSmooth() });
     d?.querySelector('summary')?.focus({ preventScroll: true });
   });
-  document.getElementById('btnCompletionExportLog')?.addEventListener('click', () => {
-    document.getElementById('btnExportLog')?.click();
-  });
+  document.getElementById('btnCompletionExportLog')?.addEventListener('click', () => exportLog()); // A3：直呼，不轉點可能已退場的紀錄區鈕
   document.getElementById('btnCompletionViewLog')?.addEventListener('click', () => {
     const area = document.getElementById('progArea');
     area?.classList.add('show'); // R2：目的地先確保可見，返回鈕才點得到
@@ -7603,17 +7601,25 @@ const logLines = []; // { ts, type, msg }
 function logLinePush(ts, type, msg) {
   logLines.push({ ts, type, msg });
   if (logLines.length > LOG_MAX_LINES) logLines.splice(0, logLines.length - LOG_MAX_LINES);
-  for (const id of ['btnExportLog', 'btnCopyLog']) {
-    const btn = document.getElementById(id);
-    if (btn) btn.disabled = false;
-  }
+  syncLogExportUi();
 }
 function logLinesClear() {
   logLines.length = 0;
-  for (const id of ['btnExportLog', 'btnCopyLog']) {
+  syncLogExportUi();
+}
+/** 編輯必修 A3：兩顆「匯出處理紀錄」同函式同檔案、差別只在匯出當下狀態，
+ *  階段互斥只留一顆——未宣告用紀錄區（中途匯出目前進度），宣告後完成區為唯一主入口，
+ *  紀錄區鈕＋完整快照勾選一併退場（複製／展開／回完成區保留）；disabled 依 log 有無集中同步。 */
+function syncLogExportUi() {
+  const empty = logLines.length === 0;
+  for (const id of ['btnExportLog', 'btnCompletionExportLog', 'btnCopyLog']) {
     const btn = document.getElementById(id);
-    if (btn) btn.disabled = true;
+    if (btn) btn.disabled = empty;
   }
+  const srcBtn = document.getElementById('btnExportLog');
+  if (srcBtn) srcBtn.hidden = _completionDeclared;
+  const chkLabel = document.getElementById('chkFullSnapshotLogLabel');
+  if (chkLabel) chkLabel.hidden = _completionDeclared;
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -11362,7 +11368,7 @@ startBtn.addEventListener('click', async () => {
   logBox.classList.remove('show');
   logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
-  { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
+  { const pd = document.getElementById('perfDetails'); if (pd) { pd.style.display = 'none'; pd.open = false; } }
   setRunNotes(true);
 
   let doneCount = 0, errorCount = 0, cancelledCount = 0;
