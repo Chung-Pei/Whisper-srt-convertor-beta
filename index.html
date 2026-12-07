@@ -1177,6 +1177,9 @@
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
   .preview-review-list { max-height: 240px; overflow-y: auto; }
   .preview-review[hidden] { display: none !important; } /* PR-B B2 桌機單檔退場 */
+  /* 夾層瘦身 C1：編輯中外觀列退場（完成/燒入階段才出現）；空列不占 margin，-54 才成立 */
+  .preview-style-details[hidden] { display: none !important; }
+  .preview-collapse-row[hidden] { display: none !important; }
   /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
   @media (min-width: 1024px) {
     body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
@@ -5074,6 +5077,7 @@ function initEditor(chunks, fmt, itemId = null) {
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
   renderEditor();
+  if (typeof syncAppearanceVisibility === 'function') syncAppearanceVisibility();
   updateEditorDirtyUi();
   updateEditorUndoUi();
 }
@@ -6769,7 +6773,10 @@ function railRenderPreview() {
   const line = railEl('railPreviewLine');
   if (!cell || !line) return;
   const item = railActivePreviewItem();
-  if (!item) { cell.hidden = true; return; }
+  if (!item || (typeof appearanceHiddenFor === 'function' && appearanceHiddenFor(item))) {
+    if (cell.contains(document.activeElement)) document.activeElement?.blur();
+    cell.hidden = true; return;
+  }
   cell.hidden = false;
   line.textContent = `預覽：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}`;
 }
@@ -7210,6 +7217,32 @@ function openBurninHelp() {
   });
 }
 
+/** 夾層瘦身 C1/M1：外觀屬完成/燒入階段。只藏「編輯器綁定檔且未宣告」的外觀列；
+ *  純批次（無宣告、完成區無外觀入口）與他檔一律顯示，避免外觀永久不可達。 */
+function appearanceHiddenFor(item) {
+  return !!(_rail.editorActive && !_completionDeclared && item && _editorItemId != null && item.id === _editorItemId);
+}
+function syncCollapseRow(row) {
+  if (!row) return;
+  row.hidden = ![...row.children].some((c) => !c.hidden);
+}
+function syncAppearanceVisibility() {
+  document.querySelectorAll('.item-preview-panel').forEach((panel) => {
+    const item = batchQueue.find((i) => i.id === Number(panel.dataset.id));
+    const d = panel.querySelector('.preview-style-details');
+    if (!d) return;
+    const hide = appearanceHiddenFor(item);
+    if (hide && !d.hidden && d.contains(document.activeElement)) {
+      const target = document.getElementById('editorEndTime') || panel.querySelector('.focus-card');
+      if (target) target.focus({ preventScroll: true }); else document.activeElement?.blur();
+    }
+    if (hide) d.open = false; // Q7：返回編輯自動收合，再宣告時收合出現、版面可預期
+    d.hidden = hide;
+    syncCollapseRow(panel.querySelector('.preview-collapse-row'));
+  });
+  if (typeof railRenderPreview === 'function') railRenderPreview();
+}
+
 /** 完成區宣告狀態同步：未宣告只留宣告列＋下載捷徑；全部確認時提示、不自動跳。 */
 function syncCompletionUi() {
   const zone = document.getElementById('completionZone');
@@ -7230,13 +7263,14 @@ function syncCompletionUi() {
   if (summary) {
     const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
     summary.textContent = item
-      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
+      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。「字幕外觀」已在播放器下方出現，在那裡調整，燒入 ASS 會用同一組外觀。`
       : '字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
   }
   // 順暢收尾 R2：外觀／log 目的地的「回完成區」只在宣告後顯示（含面板重建後的新節點）
   document.querySelectorAll('.btn-return-completion').forEach((b) => { b.hidden = !_completionDeclared; });
   const returnFromLog = document.getElementById('btnReturnCompletionFromLog');
   if (returnFromLog) returnFromLog.hidden = !_completionDeclared;
+  syncAppearanceVisibility(); // C1：宣告/返回同步外觀列＋右欄預覽格（M2）
   syncLogExportUi(); // 編輯必修 A3：匯出互斥＋disabled 集中同步
   const measureEl = document.getElementById('completionMeasureSummary');
   if (measureEl && typeof measureSummaryText === 'function') measureEl.textContent = measureSummaryText();
@@ -8894,6 +8928,7 @@ function syncPreviewReviewVisibility() {
       (railBtn || document.querySelector('.editor-row--current .editor-text'))?.focus({ preventScroll: true });
     }
     box.hidden = hide;
+    if (typeof syncCollapseRow === 'function') syncCollapseRow(box.closest('.preview-collapse-row'));
   });
 }
 _previewReviewMq.addEventListener?.('change', syncPreviewReviewVisibility);
@@ -8927,7 +8962,7 @@ function buildPreviewPanel(item) {
       </div>
     </div>
     <div class="preview-collapse-row">
-    <details class="preview-style-details">
+    <details class="preview-style-details"${appearanceHiddenFor(item) ? ' hidden' : ''}>
       <summary>字幕外觀：字級／位置／顏色</summary>
     <div class="preview-slider-row">
       <label>字級</label>
@@ -8999,6 +9034,7 @@ function buildPreviewPanel(item) {
     const collapseRow = panel.querySelector('.preview-collapse-row');
     (collapseRow || panel).appendChild(box);
   }
+  syncCollapseRow(panel.querySelector('.preview-collapse-row'));
   if (typeof updateFocusCard === 'function') updateFocusCard(item, panel);
   return panel;
 }
