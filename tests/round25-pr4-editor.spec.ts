@@ -226,6 +226,7 @@ test.describe('PR-4 編輯器結構操作', () => {
 				{ timestamp: [20, 20.4], text: '孤' },
 			], 'srt');
 		});
+		await page.locator('#editorMoreBtn').click(); // PR-B 自動合併收進更多面板
 		await expect(page.locator('#editorAutoMergeBtn')).toContainText('（3 段）');
 		await page.locator('#editorAutoMergeBtn').click();
 		await expect(page.locator('#editorAutoMergePanel')).toBeVisible();
@@ -239,6 +240,7 @@ test.describe('PR-4 編輯器結構操作', () => {
 		await page.locator('#editorUndoBtn').click();
 		await expect(page.locator('.editor-row')).toHaveCount(5);
 		// 門檻改 0.8 秒：0.5/0.4/0.4 仍全過短；改回確認計數同步
+		await page.locator('#editorMoreBtn').click(); // PR-B 門檻收進更多面板
 		await page.locator('#editorShortThresholdSel').selectOption('0.8');
 		await expect(page.locator('#editorAutoMergeBtn')).toContainText('（3 段）');
 		await ctx.close();
@@ -432,6 +434,7 @@ test.describe('PR-4 編輯器結構操作', () => {
 				{ timestamp: [3.1, 3.6], text: '嗯' },
 			], 'srt');
 		});
+		await page.locator('#editorMoreBtn').click();
 		await page.locator('#editorAutoMergeBtn').click();
 		await page.locator('#editorSearchBtn').click();
 		const ratios = () => page.evaluate(() => {

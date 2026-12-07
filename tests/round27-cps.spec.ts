@@ -135,6 +135,7 @@ test.describe('CPS 品質檢查', () => {
 				Number((document.activeElement as HTMLElement)?.closest('.editor-row')?.getAttribute('data-idx')));
 			expect(focused).toBe(3);
 			// 門檻調到 15：無太快、計數歸零、導覽 disabled
+			await page.locator('#editorMoreBtn').click(); // PR-B 門檻收進更多面板
 			await page.locator('#editorCpsThresholdSel').selectOption('15');
 			await expect(page.locator('#railSegNavBody')).toContainText('太快 0 段（門檻 15 字/秒）');
 			await expect(page.locator('#railPrevTooFast')).toBeDisabled();
@@ -215,6 +216,7 @@ test.describe('CPS 品質檢查', () => {
 			await setupSingle(page);
 			await expect(page.locator('#editorCpsThresholdSel')).toHaveValue('12');
 			// 9：10.0 字/秒的第 3 段也變太快（共 3 段）
+			await page.locator('#editorMoreBtn').click(); // PR-B 門檻收進更多面板
 			await page.locator('#editorCpsThresholdSel').selectOption('9');
 			await expect(page.locator('.editor-cps-label').nth(2)).toHaveText('太快 10.0');
 			await expect(page.locator('#railSegNavBody')).toContainText('太快 3 段（門檻 9 字/秒）');
@@ -340,6 +342,7 @@ test.describe('CPS 品質檢查', () => {
 		try {
 			const page = await ctx2.newPage();
 			await setupSingle(page);
+			await page.locator('#editorMoreBtn').click(); // PR-B 門檻在更多面板內量高
 			// 第三步 3a 雙斷言：桌機 fine 門檻 select 36–40（T3），右欄導覽維持 ≥44（T2）
 			const heights = await page.evaluate(() =>
 				['editorCpsThresholdSel', 'railPrevTooFast', 'railNextTooFast']

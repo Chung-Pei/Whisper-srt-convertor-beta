@@ -26,6 +26,7 @@ test.describe('第三步 3a 密度', () => {
   test('D-01 桌機 fine：T3 36px、T2/T1 不誤縮、取消拉寬、加入詞典真鈕不增列', async ({ browser }) => {
     const { ctx, page } = await open(browser, 1440);
     try {
+      await page.locator('#editorMoreBtn').click(); // PR-B 門檻 select 在更多面板內量高
       const m = await page.evaluate(() => {
         const h = (id: string) => document.getElementById(id)!.getBoundingClientRect().height;
         const ops = document.querySelector('.editor-toolbar-ops')!.getBoundingClientRect();
@@ -41,7 +42,12 @@ test.describe('第三步 3a 密度', () => {
       const order = await page.evaluate(() => [...document.querySelectorAll('.editor-toolbar-ops > *')]
         .map((e: any) => e.id).filter(Boolean));
       expect(order.indexOf('editorAddDictBtn')).toBe(order.indexOf('editorSearchBtn') + 1);
-      expect(order.indexOf('editorAutoMergeBtn')).toBe(order.indexOf('editorAddDictBtn') + 1);
+      // PR-B：加入詞典後是「更多」收納，自動合併在面板內（DOM 序仍在加入詞典之後）
+      const domOrder = await page.evaluate(() => {
+        const ids = ['editorSearchBtn', 'editorAddDictBtn', 'editorMoreBtn', 'editorAutoMergeBtn'];
+        return ids.map((id) => [...document.querySelectorAll('#editorToolbar *')].indexOf(document.getElementById(id)!));
+      });
+      expect(domOrder).toEqual([...domOrder].sort((a, b) => a - b));
       expect(await rows(page)).toBeLessThanOrEqual(3);
     } finally { await ctx.close(); }
   });
