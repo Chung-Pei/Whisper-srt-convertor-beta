@@ -9023,7 +9023,7 @@ function alignMediaTop(panel, force = false) {
   const r = wrap.getBoundingClientRect();
   const actionTop = document.getElementById('actionBar')?.getBoundingClientRect().top ?? window.innerHeight;
   const tb = document.getElementById('editorToolbar')?.getBoundingClientRect();
-  const aligned = r.top >= -2 && r.top <= 8 && (!tb || tb.bottom <= actionTop + 2);
+  const aligned = r.top >= -2 && r.top <= 12 && (!tb || tb.bottom <= actionTop + 2);
   if (aligned && !force) return false;
   window.scrollTo({ top: Math.max(0, window.scrollY + r.top), behavior: railSmooth() });
   return true;
