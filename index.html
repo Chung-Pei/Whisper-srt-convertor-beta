@@ -1161,7 +1161,7 @@
   #btnStageSettingsToggleTop { display: none; min-height: 44px; margin-left: auto; }
   body[data-stage="review"] #btnStageSettingsToggleTop { display: inline-flex; align-items: center; }
   /* 預覽面板收合列：外觀／燒入各一行（並排），左清單收合總覽內捲上限 */
-  .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+  .preview-collapse-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: flex-start; } /* 編輯必修 A1：外觀收合格不被左清單 stretch 拉高 */
   .preview-style-details, .burnin-details { flex: 1 1 220px; min-width: 0; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); padding: 0 0.6rem; }
   .preview-style-details > summary, .burnin-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text); }
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
