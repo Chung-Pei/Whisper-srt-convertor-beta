@@ -7,7 +7,8 @@
     "test": "playwright test --project=functional",
     "test:functional": "playwright test --project=functional",
     "test:perf": "playwright test --project=perf",
-    "test:network": "playwright test --project=network"
+    "test:network": "playwright test --project=network",
+    "report": "node scripts/pooled-report.mjs"
   },
   "devDependencies": {
     "@huggingface/transformers": "4.3.0",
