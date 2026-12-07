@@ -65,7 +65,9 @@ const adversarial = ({ seed, n, dictName, th }: { seed: number; n: number; dictN
   const fixed = ['ab|cx', 'xx ab|cd yy', '高血|壓力', '請記錄病人的血|壓', 'a|b|c', '||', '', 'a', '\x00', '心飢哽塞', '血壓很高'];
   const subs = Array.from({ length: n }, (_, i) => ({ index: i + 1, start: i, end: i + 1, text: rs() }))
     .concat(fixed.map((t, i) => ({ index: 900 + i, start: 0, end: 1, text: t })));
-  return (async () => ({ input: subs.map((x) => x.text), out: (await T.applyFuzzyMedicalDict(subs, dicts[dictName], th)).map((x: any) => x.text) }))();
+  return (async () => { const audit: any[] = [];
+    const out = (await T.applyFuzzyMedicalDict(subs, dicts[dictName], th, undefined, audit)).map((x: any) => x.text);
+    return { input: subs.map((x) => x.text), out, audit: audit.map((a: any) => ({ segmentIndex: a.segmentIndex, term: a.term ?? null })) }; })();
 };
 
 test.describe('F2／F3：輸出與 v23.2 逐字相同（特徵測試）', () => {
@@ -103,12 +105,19 @@ test.describe('F2／F3：輸出與 v23.2 逐字相同（特徵測試）', () => 
     const context = await newCtx(browser);
     try {
       const oldP = await openWithHook(context, NAMES, 'old'), newP = await openWithHook(context, NAMES, 'new');
-      let compared = 0, cleanLines = 0;
+      let compared = 0, cleanLines = 0, attributed = 0;
       for (const dictName of ['builtin', 'edge', 'pipe', 'mixedPipe']) {
         for (const th of [0.05, 0.31, 0.5, 0.65, 0.75, 0.9, 1.0]) {
           const arg = { seed: 4242 + compared, n: dictName === 'builtin' ? 20 : 14, dictName, th };
           const a = await oldP.evaluate(adversarial, arg), b = await newP.evaluate(adversarial, arg);
+          // 模糊守衛（2026-12-07）刻意改變兩種行為：保護詞顯微鏡不被誤配、同段同候選多處全改（D7）。
+          // 差異可歸因於這兩者（輸入含顯微鏡，或新版 audit 顯示同一候選詞在同段改了 ≥2 處）的行不當 oracle；
+          // 其餘行仍須與舊版逐字相同（預篩等價性不因此放寬）。
+          const perCand = new Map<string, number>();
+          for (const x of b.audit) { const k = x.segmentIndex + '|' + x.term; perCand.set(k, (perCand.get(k) ?? 0) + 1); }
+          const multiLines = new Set([...perCand.entries()].filter(([, n]) => n >= 2).map(([k]) => Number(k.split('|')[0])));
           a.out.forEach((o: string, i: number) => {
+            if (a.input[i].includes('顯微鏡') || multiLines.has(i)) { attributed++; return; }
             if (!a.input[i].includes('\x00')) expect(b.out[i], `新版不得殘留 NUL dict=${dictName} th=${th} line=${i}`).not.toContain('\x00');
             if (/[0-9\x00]/.test(a.input[i]) || o.includes('\x00')) return;   // 含數字／NUL 的輸入，或舊版輸出已損壞（殘留 NUL）：不當 oracle（見 TB-03／TB-04）
             expect(b.out[i], `dict=${dictName} th=${th} line=${i}`).toBe(o); cleanLines++;
@@ -118,6 +127,7 @@ test.describe('F2／F3：輸出與 v23.2 逐字相同（特徵測試）', () => 
       }
       expect(compared).toBe(28);
       expect(cleanLines).toBeGreaterThan(200);
+      console.log(`TF-03 逐字相同 ${cleanLines} 行；守衛/D7 可歸因差異排除 ${attributed} 行`);
     } finally { await context.close(); }
   });
 

@@ -1,6 +1,6 @@
 // tests/round34-dict-audit.spec.ts — 精準度案二之二①稽核＋②加入詞典（乙案）
 //   A-01 精確 collector：同段多處計數、已標注處排除、audit=null 輸出逐字相同
-//   A-02 模糊 collector：處數＋similarity、每候選每段至多一處、audit=null 相同
+//   A-02 模糊 collector：處數＋similarity、同段同候選多處全改（D7 放寬）、audit=null 相同
 //   A-03 後處理→log：changedPlaces/placeExamples 封頂、白名單同步、changedPlacesByStep、
 //        privacy、dictAdds（bound 計數／未 bound null）、totals、摘要同源、零命中不顯示
 import { test, expect, type Browser } from '@playwright/test';
@@ -59,12 +59,12 @@ test.describe('案二之二① 處級稽核', () => {
 				return { audit, withText: withAudit.map((x: any) => x.text), noText: noAudit.map((x: any) => x.text) };
 			});
 			expect(r.withText).toEqual(r.noText);
-			expect(r.audit).toHaveLength(1); // 每候選每段至多一處；已含標準詞整候選跳過
+			expect(r.audit).toHaveLength(2); // D7：同段兩處心飢哽塞全改、每處一筆；已含標準詞整候選跳過
 			expect(r.audit[0].segmentIndex).toBe(0);
 			expect(r.audit[0].zh).toBe('心肌梗塞');
 			expect(r.audit[0].places).toBe(1);
 			expect(r.audit[0].similarity).toBeGreaterThanOrEqual(0.75);
-			expect(r.withText[0]).toContain('心肌梗塞');
+			expect(r.withText[0]).toBe('病人心肌梗塞又心肌梗塞');
 		} finally { await ctx.close(); }
 	});
 
