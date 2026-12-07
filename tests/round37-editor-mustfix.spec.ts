@@ -96,4 +96,77 @@ test.describe('編輯頁必修包 PR-A', () => {
 		await expect(page.locator('#perfDetails')).toBeHidden();
 		await ctx.close();
 	});
+
+	test('M-03 匯出互斥矩陣：任一狀態可見匯出鈕恰一顆、disabled 與 log 有無一致', async ({ browser }) => {
+		test.setTimeout(60_000);
+		const ctx = await ctxWith(browser);
+		const page = await ctx.newPage();
+		await setupReview(page);
+		await page.evaluate(() => document.getElementById('progArea')?.classList.add('show'));
+		const visibleExports = () => page.evaluate(() =>
+			['btnExportLog', 'btnCompletionExportLog'].filter((id) => {
+				const el = document.getElementById(id) as HTMLElement;
+				return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+			}));
+		// 無 log：紀錄區鈕在場但 disabled，完成區未宣告不可見
+		await expect(page.locator('#btnExportLog')).toBeVisible();
+		await expect(page.locator('#btnExportLog')).toBeDisabled();
+		await expect(page.locator('#btnCompletionExportLog')).toBeDisabled();
+		expect(await visibleExports()).toEqual(['btnExportLog']);
+		// 有 log 未宣告：紀錄區可匯出（中途進度），勾選框在場
+		await page.evaluate(() => (window as any).__t.logLinePush('10:00:00', '', '測試紀錄行'));
+		await expect(page.locator('#btnExportLog')).toBeEnabled();
+		await expect(page.locator('#btnCompletionExportLog')).toBeEnabled();
+		await expect(page.locator('#chkFullSnapshotLogLabel')).toBeVisible();
+		expect(await visibleExports()).toEqual(['btnExportLog']);
+		await expect(page.locator('#completionHint')).toContainText('處理紀錄也會移到完成區');
+		// 宣告：紀錄區鈕＋勾選退場，完成區唯一主入口；複製保留；焦點不落 hidden
+		await page.locator('#btnDeclareComplete').click();
+		await expect(page.locator('#btnExportLog')).toBeHidden();
+		await expect(page.locator('#chkFullSnapshotLogLabel')).toBeHidden();
+		await expect(page.locator('#btnCompletionExportLog')).toBeVisible();
+		await expect(page.locator('#btnCopyLog')).toBeVisible();
+		expect(await visibleExports()).toEqual(['btnCompletionExportLog']);
+		const focusInHidden = await page.evaluate(() => {
+			const ae = document.activeElement as HTMLElement;
+			return !!ae && ae !== document.body && !ae.checkVisibility();
+		});
+		expect(focusInHidden).toBe(false);
+		// 返回編輯：紀錄區入口回來
+		await page.locator('#btnBackToEdit').click();
+		await expect(page.locator('#btnExportLog')).toBeVisible();
+		await expect(page.locator('#chkFullSnapshotLogLabel')).toBeVisible();
+		expect(await visibleExports()).toEqual(['btnExportLog']);
+		// log 清空：兩顆同步 disabled（完成區不殘留 enabled）
+		await page.evaluate(() => (window as any).__t.logLinesClear());
+		await expect(page.locator('#btnExportLog')).toBeDisabled();
+		await expect(page.locator('#btnCompletionExportLog')).toBeDisabled();
+		await expect(page.locator('#btnCopyLog')).toBeDisabled();
+		await ctx.close();
+	});
+
+	test('M-04 兩時機匯出同一檔案＋完整快照勾選鏡像', async ({ browser }) => {
+		test.setTimeout(60_000);
+		const ctx = await ctxWith(browser);
+		const page = await ctx.newPage();
+		await setupReview(page);
+		await page.evaluate(() => {
+			document.getElementById('progArea')?.classList.add('show');
+			(window as any).__t.logLinePush('10:00:00', '', '開始辨識：t.mp4');
+		});
+		// 未宣告：紀錄區匯出
+		const [dl1] = await Promise.all([page.waitForEvent('download'), page.locator('#btnExportLog').click()]);
+		expect(dl1.suggestedFilename()).toMatch(/^whisper-log-\d{8}-\d{6}\.txt$/);
+		expect(fs.readFileSync((await dl1.path())!, 'utf8')).toContain('開始辨識：t.mp4');
+		// 宣告後：完成區匯出（直呼 exportLog，不靠已退場的紀錄區鈕）
+		await page.locator('#btnDeclareComplete').click();
+		await expect(page.locator('#btnExportLog')).toBeHidden();
+		// 勾選鏡像：完成區勾選同步紀錄區（即使其 label 已退場）
+		await page.locator('#chkFullSnapshotCompletion').check();
+		await expect(page.locator('#chkFullSnapshotLog')).toBeChecked();
+		const [dl2] = await Promise.all([page.waitForEvent('download'), page.locator('#btnCompletionExportLog').click()]);
+		expect(dl2.suggestedFilename()).toMatch(/^whisper-log-\d{8}-\d{6}\.txt$/);
+		expect(fs.readFileSync((await dl2.path())!, 'utf8')).toContain('開始辨識：t.mp4');
+		await ctx.close();
+	});
 });
