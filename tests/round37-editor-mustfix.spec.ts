@@ -69,4 +69,31 @@ test.describe('編輯頁必修包 PR-A', () => {
 		await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', false);
 		await ctx.close();
 	});
+
+	test('M-02 效能資訊搬完成區：編輯中不可見、宣告後可展開複製、返回再隱藏', async ({ browser }) => {
+		test.setTimeout(60_000);
+		const ctx = await ctxWith(browser);
+		const page = await ctx.newPage();
+		await setupReview(page);
+		// 模擬辨識完成寫入效能細項（同 runInference 的顯示方式）
+		await page.evaluate(() => {
+			const pd = document.getElementById('perfDetails')!;
+			document.getElementById('perfText')!.textContent = '[Whisper 轉檔] rtf=0.25';
+			(pd as HTMLElement).style.display = '';
+		});
+		// 編輯中：完成區 hidden，效能框不在播放器→工具列路徑
+		await expect(page.locator('#perfDetails')).toBeHidden();
+		const inCompletion = await page.evaluate(() => !!document.querySelector('#completionZone #perfDetails'));
+		expect(inCompletion).toBe(true);
+		await page.locator('#btnDeclareComplete').click();
+		await expect(page.locator('#perfDetails')).toBeVisible();
+		await page.locator('#perfDetails summary').click();
+		await expect(page.locator('#perfText')).toContainText('[Whisper 轉檔]');
+		await page.locator('#btnCopyPerf').click();
+		const clip = await page.evaluate(() => navigator.clipboard.readText());
+		expect(clip).toContain('rtf=0.25');
+		await page.locator('#btnBackToEdit').click();
+		await expect(page.locator('#perfDetails')).toBeHidden();
+		await ctx.close();
+	});
 });

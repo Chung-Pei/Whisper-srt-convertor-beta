@@ -257,6 +257,9 @@ test.describe('r10d 開工前檢查與計時', () => {
     expect(m, log).not.toBeNull();
     expect(Number(m![1]) + Number(m![2]) + Number(m![3])).toBe(100);
     expect(Number(m![1])).toBe(30); expect(Number(m![2])).toBe(60);
+    // 編輯必修 A2：效能資訊搬完成區，編輯中不可見、宣告完成後才出現
+    await expect(page.locator('#perfDetails')).toBeHidden();
+    await page.locator('#btnDeclareComplete').click();
     await expect(page.locator('#perfDetails')).toBeVisible();
     await page.locator('#perfDetails summary').click();
     await expect(page.locator('#perfText')).toContainText('[Whisper 轉檔]');

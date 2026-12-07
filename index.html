@@ -1970,11 +1970,6 @@
       <div class="stat"><div class="stat-val" id="statDur">—</div><div class="stat-lbl">總時長</div></div>
       <div class="stat"><div class="stat-val" id="statModel">—</div><div class="stat-lbl">模型</div></div>
     </div>
-    <details class="perf-details" id="perfDetails" style="display:none;">
-      <summary>⏱ 效能資訊（各階段花多少時間）</summary>
-      <pre id="perfText"></pre>
-      <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
-    </details>
     <div class="preview-box" id="srtPreview" style="display:none;"></div>
 
     <!-- 字幕編輯器 -->
@@ -2107,8 +2102,14 @@
       </div>
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
-        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。</div>
+        <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。各階段效能細項在下方「效能資訊」，可展開複製。</div>
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
+        <!-- 編輯必修 A2：效能細項屬完成/回報階段，靜態搬移至此（非隱藏刪功能）；批次不可達為既有延後 -->
+        <details class="perf-details" id="perfDetails" style="display:none;">
+          <summary>⏱ 效能資訊（各階段花多少時間）</summary>
+          <pre id="perfText"></pre>
+          <button class="btn-diag" id="btnCopyPerf" type="button">📋 複製</button>
+        </details>
         <label class="log-full-check"><input type="checkbox" id="chkFullSnapshotCompletion"> 匯出紀錄含完整快照（全段落＋提示詞原文，檔案較大）</label>
         <div class="burnin-actions">
           <button type="button" class="btn-sm" id="btnCompletionExportLog">⬇ 匯出處理紀錄</button>
@@ -11362,7 +11363,7 @@ startBtn.addEventListener('click', async () => {
   logBox.classList.remove('show');
   logLinesClear(); // PR-3 M7：新一輪開始，匯出陣列清空（批次語意 a：全輪清空、檔間分隔線）
   resetEta();
-  { const pd = document.getElementById('perfDetails'); if (pd) pd.style.display = 'none'; }
+  { const pd = document.getElementById('perfDetails'); if (pd) { pd.style.display = 'none'; pd.open = false; } }
   setRunNotes(true);
 
   let doneCount = 0, errorCount = 0, cancelledCount = 0;
