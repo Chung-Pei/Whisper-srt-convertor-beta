@@ -734,7 +734,16 @@
 }
 .editor-split-menu button:hover { background: var(--panel2); }
 .editor-threshold-label { display: inline-flex; align-items: center; gap: .35rem; margin-left: .5rem; }
-#editorAutoMergeBtn { margin-left: auto; }
+.editor-more-wrap { position: relative; display: inline-flex; margin-left: auto; }
+.editor-more-panel {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  display: flex; flex-direction: column; gap: .5rem; min-width: 240px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: .6rem;
+}
+.editor-more-panel[hidden] { display: none; }
+.editor-more-panel .editor-threshold-label { display: flex; justify-content: space-between; margin-left: 0; }
+.editor-more-panel #editorAutoMergeBtn { margin-left: 0; width: 100%; }
 .editor-threshold-sel {
   min-height: 44px; background: var(--panel); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: .3rem .45rem;
@@ -1167,6 +1176,7 @@
   .preview-style-details > summary, .burnin-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text); }
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
   .preview-review-list { max-height: 240px; overflow-y: auto; }
+  .preview-review[hidden] { display: none !important; } /* PR-B B2 桌機單檔退場 */
   /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
   @media (min-width: 1024px) {
     body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
@@ -1882,6 +1892,8 @@
     .btn-sm, .model-btn, .btn-diag, .perf-details summary, .density-select,
     .audio-enhance-header, .post-panel-header { min-height: 36px; }
     .editor-split-wrap #editorSplitMenuBtn { flex-basis: 36px; }
+    /* PR-B 量測校準：桌機 fine 按鈕水平 padding 微調，操作列 ≥1440 一列（文字不裁切） */
+    .editor-toolbar .editor-btn { padding-left: .42rem; padding-right: .42rem; }
     /* T2 不誤縮：焦點卡與右欄維持 44 */
     .focus-card-actions .btn-sm, .rail-review-nav button, .rail-export-btn { min-height: 44px; }
   }
@@ -1977,7 +1989,6 @@
     <!-- PR-4 M1：目前段落＋固定工具列（身分行／操作列分組換行） -->
     <div class="editor-toolbar" id="editorToolbar" style="display:none;">
       <div class="editor-toolbar-row">
-        <span id="editorSegCount">— 段落</span>
         <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
         <label class="editor-end-label">結束
           <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
@@ -2003,25 +2014,30 @@
             <button type="button" id="editorSplitAtTimeBtn" role="menuitem">指定拆分時間…</button>
           </span>
         </span>
-        <label class="editor-threshold-label">過短門檻
-          <select id="editorShortThresholdSel" class="editor-threshold-sel" title="短於此秒數的段落視為過短（列上會標「過短」）">
-            <option value="0.8">0.8 秒</option>
-            <option value="1.0" selected>1.0 秒</option>
-            <option value="1.5">1.5 秒</option>
-            <option value="2.0">2.0 秒</option>
-          </select>
-        </label>
-        <label class="editor-threshold-label">太快門檻
-          <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻標「太快」；參考：7 兒童、9 Netflix 成人、12 醫學講課、15 寬鬆。只影響編輯器標記，不改變待確認清單、不自動修正">
-            <option value="7">7 字/秒</option>
-            <option value="9">9 字/秒</option>
-            <option value="12" selected>12 字/秒</option>
-            <option value="15">15 字/秒</option>
-          </select>
-        </label>
         <button type="button" class="editor-btn" id="editorSearchBtn" title="搜尋／取代字幕文字（Ctrl+F，僅編輯器範圍）">🔍 搜尋/取代</button>
         <button type="button" class="editor-btn" id="editorAddDictBtn" title="把選取的誤辨字（或手打）加入詞典">加入詞典</button>
-        <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短（0 段）</button>
+        <span class="editor-more-wrap">
+          <button type="button" class="editor-btn" id="editorMoreBtn" aria-expanded="false" aria-controls="editorMorePanel" title="過短門檻、太快門檻與自動合併過短">更多 ▾</button>
+          <span class="editor-more-panel" id="editorMorePanel" role="group" aria-label="門檻與自動合併" hidden>
+          <label class="editor-threshold-label">過短門檻
+            <select id="editorShortThresholdSel" class="editor-threshold-sel" title="短於此秒數的段落視為過短（列上會標「過短」）">
+              <option value="0.8">0.8 秒</option>
+              <option value="1.0" selected>1.0 秒</option>
+              <option value="1.5">1.5 秒</option>
+              <option value="2.0">2.0 秒</option>
+            </select>
+          </label>
+          <label class="editor-threshold-label">太快門檻
+            <select id="editorCpsThresholdSel" class="editor-threshold-sel" title="每秒字數超過此門檻標「太快」；參考：7 兒童、9 Netflix 成人、12 醫學講課、15 寬鬆。只影響編輯器標記，不改變待確認清單、不自動修正">
+              <option value="7">7 字/秒</option>
+              <option value="9">9 字/秒</option>
+              <option value="12" selected>12 字/秒</option>
+              <option value="15">15 字/秒</option>
+            </select>
+          </label>
+          <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短（0 段）</button>
+          </span>
+        </span>
       </div>
       <div id="editorAutoMergePanel" class="editor-automerge-panel" hidden>
         <div id="editorAutoMergeText"></div>
@@ -4879,11 +4895,6 @@ function refreshEditorRow(idx) {
   if (textEl) requestAnimationFrame(() => autoResize(textEl));
   updateEditorRowMeta(row, idx);
 }
-function updateEditorSegCount() {
-  const countEl = document.getElementById('editorSegCount');
-  if (countEl) countEl.textContent = `${_editorChunks.length} 段落`;
-}
-
 /** 渲染整個編輯器列表（init／還原／undo／自動合併等整批操作用）。
  *  opts.preserveScroll：保留清單捲動位置；opts.focusIndex／opts.cursor：還原焦點與游標。 */
 function renderEditor(opts = {}) {
@@ -4899,7 +4910,6 @@ function renderEditor(opts = {}) {
     if (opts.preserveScroll) list.scrollTop = scrollTop;
     if (opts.focusIndex != null) focusEditorSegment(opts.focusIndex, opts.cursor ?? null, { scroll: opts.scrollFocus !== false });
   });
-  updateEditorSegCount();
   updateEditorCurrentUi();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
   // 核對連動 (a)：整批重繪（init／undo／自動合併）後清單文字同步最新分段
@@ -4923,12 +4933,8 @@ function updateEditorCurrentUi() {
   if (info) {
     if (!chunk) info.textContent = '第 — 段';
     else {
-      const start = chunk.timestamp?.[0] ?? 0;
-      const end = resolveChunkEnd(chunk);
-      const fmt = (sec) => fmtTime(sec).slice(0, 10).replace(',', '.');
-      const marks = (batchQueue.find(i => i.id === _editorItemId)?.reviewMarks) || [];
-      const hasMark = marks.some(m => m.startSec < end && (m.endSec ?? m.startSec) > start);
-      info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${fmt(start)}–${fmt(end)}（${editorChunkDuration(chunk).toFixed(1)} 秒）${hasMark ? '・含待確認標記' : ''}`;
+      // PR-B B1 身分行瘦身：只留段號與時長（起訖在列上開始欄＋結束輸入，待確認標籤在列上/焦點卡/右欄）
+      info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${editorChunkDuration(chunk).toFixed(1)} 秒`;
     }
   }
   const endInput = document.getElementById('editorEndTime');
@@ -4981,6 +4987,12 @@ function updateEditorAutoMergeUi() {
   btn.title = n === 0
     ? `沒有短於 ${_editorShortThreshold.toFixed(1)} 秒的段落`
     : '把過短段落併入鄰段；執行前會先預覽';
+  // PR-B B3/D5：「更多」鈕面保留過短行動訊號
+  const moreBtn = document.getElementById('editorMoreBtn');
+  if (moreBtn) {
+    moreBtn.textContent = n > 0 ? `更多（過短 ${n}）▾` : '更多 ▾';
+    moreBtn.title = `過短門檻、太快門檻與自動合併過短（目前 ${n} 段過短）`;
+  }
 }
 
 /** 設定目前段落並同步右欄段號（不移動焦點）。 */
@@ -5034,6 +5046,7 @@ function initEditor(chunks, fmt, itemId = null) {
   if (toolbar)  toolbar.style.display  = 'block'; // PR-4 M1：工具列改兩行（身分行＋操作列）
   if (list)     list.style.display     = 'block';
   if (applyBtn) applyBtn.style.display = 'block';
+  window.__closeEditorMorePanel?.(); // PR-B：新一輪不殘留展開的更多面板
   resetEditorMeasure(); // 案一：新一輪編輯計數歸零
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
@@ -5205,7 +5218,6 @@ function mergeEditorDirection(dir) {
     row.classList.add('editor-row--flash');
     setTimeout(() => row.classList.remove('editor-row--flash'), 1500);
   }
-  updateEditorSegCount();
   setEditorCurrentIndex(i);
   markEditorEdited();
   focusEditorSegment(i, result.joinIndex);
@@ -5315,7 +5327,6 @@ function splitEditorCurrent(mode = 'cursor') {
     setTimeout(() => newRow?.classList.remove('editor-row--flash'), 1500);
     requestAnimationFrame(() => list.querySelectorAll('.editor-text').forEach(autoResize));
   }
-  updateEditorSegCount();
   setEditorCurrentIndex(idx + 1);
   markEditorEdited();
   focusEditorSegment(idx + 1, 0);
@@ -5544,7 +5555,6 @@ function deleteEditorSegment(idx) {
   const list = document.getElementById('editorList');
   list?.children[idx]?.remove();
   renumberEditorRows(idx);
-  updateEditorSegCount();
   setEditorCurrentIndex(Math.min(idx, _editorChunks.length - 1));
   markEditorEdited();
   editorOp('delete');
@@ -5937,9 +5947,35 @@ function bindEditorEvents() {
   splitMenuBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = splitMenu.hidden;
+    if (open) window.__closeEditorMorePanel?.();
     splitMenu.hidden = !open;
     splitMenuBtn.setAttribute('aria-expanded', String(open));
     if (open) document.getElementById('editorSplitMidBtn')?.focus();
+  });
+  // PR-B B3：「更多」disclosure（非 menu，含 select）；與拆分選單互斥
+  const moreBtn = document.getElementById('editorMoreBtn');
+  const morePanel = document.getElementById('editorMorePanel');
+  const closeMorePanel = (focusBtn = false) => {
+    if (morePanel) morePanel.hidden = true;
+    moreBtn?.setAttribute('aria-expanded', 'false');
+    if (focusBtn) moreBtn?.focus();
+  };
+  window.__closeEditorMorePanel = closeMorePanel;
+  moreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = morePanel.hidden;
+    if (open) { closeSplitMenu(); morePanel.hidden = false; moreBtn.setAttribute('aria-expanded', 'true');
+      document.getElementById('editorShortThresholdSel')?.focus(); }
+    else closeMorePanel();
+  });
+  morePanel?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); closeMorePanel(true); }
+  });
+  morePanel?.addEventListener('focusout', (e) => {
+    if (!morePanel.contains(e.relatedTarget) && e.relatedTarget !== moreBtn) closeMorePanel();
+  });
+  document.addEventListener('click', (e) => {
+    if (morePanel && !morePanel.hidden && !e.target.closest?.('.editor-more-wrap')) closeMorePanel();
   });
   document.getElementById('editorSplitMidBtn')?.addEventListener('click', () => { closeSplitMenu(); splitEditorCurrent('mid'); });
   document.getElementById('editorSplitAtTimeBtn')?.addEventListener('click', () => {
@@ -6001,13 +6037,13 @@ function bindEditorEvents() {
       if (typeof railUpdateSegNav === 'function') railUpdateSegNav(); // 太快計數同步
     });
   }
-  document.getElementById('editorAutoMergeBtn')?.addEventListener('click', previewEditorAutoMerge);
+  document.getElementById('editorAutoMergeBtn')?.addEventListener('click', () => { window.__closeEditorMorePanel?.(); previewEditorAutoMerge(); });
   document.getElementById('editorAutoMergeExecBtn')?.addEventListener('click', executeEditorAutoMerge);
   document.getElementById('editorAutoMergeCancelBtn')?.addEventListener('click', () => {
     const panel = document.getElementById('editorAutoMergePanel');
     if (panel) panel.hidden = true;
     _editorAutoMergePreview = null;
-    document.getElementById('editorAutoMergeBtn')?.focus();
+    document.getElementById('editorMoreBtn')?.focus(); // PR-B：自動合併鈕在收合面板內，焦點歸還「更多」
   });
   document.getElementById('editorSearchBtn')?.addEventListener('click', () => toggleEditorSearch());
   document.getElementById('editorSearchCloseBtn')?.addEventListener('click', () => toggleEditorSearch(false));
@@ -6131,8 +6167,7 @@ function bindEditorEvents() {
         listEl.scrollTop = listEl.scrollHeight;
       });
     }
-    updateEditorSegCount();
-    setEditorCurrentIndex(_editorChunks.length - 1);
+      setEditorCurrentIndex(_editorChunks.length - 1);
     editorOp('add');
     markEditorEdited();
   });
@@ -6213,6 +6248,7 @@ function syncStage() {
         .forEach((d) => { d.open = false; });
     }
     if (stage !== 'review' && _completionDeclared) { _completionDeclared = false; }
+    if (stage !== 'review') window.__closeEditorMorePanel?.(); // PR-B 面板不殘留
     // 第一步骨架：焦點安全——焦點落在被階段隱藏的子樹時，移到該階段主要控制
     const ae = document.activeElement;
     if (ae && ae !== document.body && ae.offsetParent === null) {
@@ -8692,6 +8728,23 @@ function findActiveChunkText(chunks, t) {
   return '';
 }
 
+// PR-B B2/D3：左待確認清單桌機單檔退場（≥1024px 右欄為功能超集）；手機/平板/批次保留。
+// hidden 切換不重建面板（播放不斷、展開記憶保留）；焦點在將隱藏的清單內時移往右欄同鍵鈕。
+const _previewReviewMq = window.matchMedia('(min-width: 1024px)');
+function syncPreviewReviewVisibility() {
+  const hide = _previewReviewMq.matches && batchQueue.length === 1;
+  document.querySelectorAll('details.preview-review').forEach((box) => {
+    if (hide && !box.hidden && box.contains(document.activeElement)) {
+      const key = document.activeElement.closest?.('.preview-review-item')?.dataset.reviewKey;
+      const [itemId, markIndex] = (key || '').split(':');
+      const railBtn = key && document.querySelector(`[data-rail-jump][data-item-id="${itemId}"][data-mark-index="${markIndex}"]`);
+      (railBtn || document.querySelector('.editor-row--current .editor-text'))?.focus({ preventScroll: true });
+    }
+    box.hidden = hide;
+  });
+}
+_previewReviewMq.addEventListener?.('change', syncPreviewReviewVisibility);
+
 function buildPreviewPanel(item) {
   const panel = document.createElement('div');
   panel.className = 'item-preview-panel';
@@ -8760,6 +8813,7 @@ function buildPreviewPanel(item) {
     // 展開後內捲上限 240px；展開記憶限單次 review（syncStage 切換清除，不再永久記住）。
     const box = document.createElement('details');
     box.className = 'preview-review';
+    box.hidden = _previewReviewMq.matches && batchQueue.length === 1; // PR-B B2 建構即判準，避免閃現
     box.open = !!(item._previewOpen && item._previewOpen.review);
     box.addEventListener('toggle', () => {
       item._previewOpen = item._previewOpen || {};

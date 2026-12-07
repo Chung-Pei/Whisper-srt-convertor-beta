@@ -165,6 +165,7 @@ test.describe('r10c 可疑字幕併入待確認', () => {
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
     // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
+    await page.setViewportSize({ width: 800, height: 900 }); // PR-B 左清單保留寬度驗左欄
     // PR-3 M4：左欄標題改為不含計數的短句（計數只留右欄）；PR-3 M13：字速原因去數字，不再含「每秒」
     await expect(panel.locator('.preview-review-title')).toContainText('待確認段落：點一下就能跳過去重聽確認');
     await expect(panel.locator('.preview-review-title')).toContainText('字幕檔裡不會有任何記號');

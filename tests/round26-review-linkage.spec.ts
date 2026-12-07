@@ -69,7 +69,7 @@ async function setupSingle(page: Page) {
 test.describe('核對連動＋操作列不遮右欄', () => {
 	test('L-01 左右清單顯示辨識文字；seam 誠實顯示；未套用編輯即時反映', async ({ browser }) => {
 		test.setTimeout(60_000);
-		const ctx = await ctxWith(browser, 1440, 900);
+		const ctx = await ctxWith(browser, 800, 900); // PR-B：左清單桌機單檔退場，左欄行為在 <1024 驗
 		const page = await ctx.newPage();
 		await setupSingle(page);
 		// 右欄：時間＋文字＋原因三層，seam 誠實顯示無字幕文案
@@ -97,7 +97,7 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 
 	test('L-02 左欄點擊連動編輯器：目前段／焦點／畫面落點', async ({ browser }) => {
 		test.setTimeout(60_000);
-		const ctx = await ctxWith(browser, 1440, 900);
+		const ctx = await ctxWith(browser, 800, 900); // PR-B：左欄點擊在左清單保留寬度驗
 		const page = await ctx.newPage();
 		await setupSingle(page);
 		await page.locator('.preview-review-title').click();
@@ -116,7 +116,10 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		const rowBox = (await page.locator('.editor-row').nth(1).boundingBox())!;
 		// 第一步骨架：跳轉不捲整頁，該列在編輯器清單可視範圍內且與播放器同屏（左清單展開時列底可略超視窗底）
 		expect(rowBox.y).toBeGreaterThanOrEqual(0);
-		expect(rowBox.y).toBeLessThan(900);
+		// PR-B 左欄行為在 800px 驗：該列在編輯器清單可視範圍內（清單本身可能在視窗下半）
+		const listBox = (await page.locator('#editorList').boundingBox())!;
+		expect(rowBox.y).toBeGreaterThanOrEqual(listBox.y - 1);
+		expect(rowBox.y).toBeLessThan(listBox.y + listBox.height);
 		const mediaBox = (await page.locator('.preview-media-wrap').boundingBox())!;
 		expect(mediaBox.y).toBeGreaterThanOrEqual(0);
 		expect(mediaBox.y).toBeLessThan(900);
@@ -128,7 +131,7 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		const ctx = await ctxWith(browser, 1440, 900);
 		const page = await ctx.newPage();
 		await setupSingle(page);
-		await page.locator('.preview-review-title').click();
+		await expect(page.locator('details.preview-review')).toBeHidden(); // PR-B 桌機退場，打勾同步仍更新 DOM
 		// 未確認：琥珀 class＋「待確認」標籤；無標記段不顯示標籤
 		await expect(page.locator('.editor-row').nth(1)).toHaveClass(/editor-row--mark-unconfirmed/);
 		await expect(page.locator('.editor-row').nth(1).locator('.editor-mark-label')).toHaveText('待確認');
@@ -301,20 +304,20 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
 			await ctx.close();
 		}
-		// 桌面：左欄清單預設收合、標題可點展開、項目與右欄項目 ≥44px
+		// 桌面：PR-B 左清單單檔退場（hidden、零高度），右欄項目 ≥44px；左欄對比在手機段驗
 		const ctx = await ctxWith(browser, 1440, 900);
 		const page = await ctx.newPage();
 		await setupSingle(page);
 		expect(await page.locator('details.preview-review').evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
-		await expect(page.locator('.preview-review-item').first()).toBeHidden();
-		const titleBox = (await page.locator('.preview-review-title').boundingBox())!;
-		expect(titleBox.height).toBeGreaterThanOrEqual(44);
-		await page.locator('.preview-review-title').click();
-		await expect(page.locator('.preview-review-item').first()).toBeVisible();
+		await expect(page.locator('details.preview-review')).toBeHidden();
 		const heights = await page.evaluate(() =>
-			[...document.querySelectorAll('.preview-review-item, #railReviewList .rail-review-item')]
+			[...document.querySelectorAll('#railReviewList .rail-review-item')]
 				.map((b) => (b as HTMLElement).getBoundingClientRect().height));
 		expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+		// 對比量測需左清單可見：切到 800px 展開後量（hidden 節點對比是假證據）
+		await page.setViewportSize({ width: 800, height: 900 });
+		await page.locator('.preview-review-title').click();
+		await expect(page.locator('.preview-review-item').first()).toBeVisible();
 		// 對比：先打勾一個標記，取得 ✓ 已確認標籤與未確認標籤同時存在
 		await page.locator('#railReviewList .rail-review-check input').nth(0).check();
 		const ratios = () => page.evaluate(() => {

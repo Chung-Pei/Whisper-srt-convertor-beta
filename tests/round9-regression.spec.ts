@@ -102,7 +102,7 @@ test.describe('修正 2：字幕編輯器按鈕在辨識後仍可操作', () => 
 
     await page.locator('#editorAddRow').click();
     await expect(page.locator('.editor-row')).toHaveCount(2);
-    await expect(page.locator('#editorSegCount')).toContainText('2');
+    await expect(page.locator('#editorCurrentInfo')).toContainText('／2 段'); // PR-B 身分行瘦身
 
     await page.locator('.editor-del').nth(1).click();
     await expect(page.locator('.editor-row')).toHaveCount(1);

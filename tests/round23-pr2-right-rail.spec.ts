@@ -111,7 +111,8 @@ test.describe('PR-2 右欄核對工作檯', () => {
     const id = await page.locator('.batch-item.done').first().getAttribute('data-id');
     // 必修 A1：單檔完成自動開預覽，不用點佇列預覽鈕
     const panel = page.locator(`.item-preview-panel[data-id="${id}"]`);
-    const previewCount = await panel.locator('.preview-review-item').count();
+    await expect(panel.locator('details.preview-review')).toBeHidden(); // PR-B 桌機單檔退場
+    const previewCount = await page.locator('#railReviewList .rail-review-item').count();
     expect(previewCount).toBeGreaterThan(0);
     const railCount = await page.locator('#railReviewList .rail-review-item').count();
     expect(railCount).toBe(previewCount);
