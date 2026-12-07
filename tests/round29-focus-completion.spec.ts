@@ -59,7 +59,9 @@ test.describe('全階段介面第二步焦點卡＋完成區', () => {
 		// 目前一處＝第一處未確認（40s → 第11段），整票清單仍收合總覽
 		await expect(card.locator('.focus-card-meta')).toContainText('第 1／2 處');
 		await expect(card.locator('.focus-card-meta')).toContainText('剩 2 處未確認');
-		await expect(card.locator('.focus-card-text')).toHaveText('第11段辨識文字內容');
+		await expect(card.locator('.focus-card-edit')).toBeVisible();
+		await expect(card.locator('.focus-card-edit')).toHaveValue('第11段辨識文字內容');
+		await expect(card.locator('.focus-card-text')).toBeHidden();
 		await expect(card.locator('.focus-card-reason')).toContainText('這段可能漏字');
 		await expect(page.locator('details.preview-review')).toHaveJSProperty('open', false);
 		// 下一處：焦點卡＋編輯器目前列同步，整頁不捲走播放器
@@ -67,7 +69,8 @@ test.describe('全階段介面第二步焦點卡＋完成區', () => {
 		const y0 = await page.evaluate(() => scrollY);
 		await card.locator('.focus-next').click();
 		await expect(card.locator('.focus-card-meta')).toContainText('第 2／2 處');
-		await expect(card.locator('.focus-card-text')).toHaveText('第22段辨識文字內容');
+		await expect(card.locator('.focus-card-edit')).toHaveValue('第22段辨識文字內容');
+		await expect(card.locator('.focus-card-text')).toBeHidden();
 		await page.waitForTimeout(400);
 		expect(Math.abs(await page.evaluate(() => scrollY) - y0)).toBeLessThanOrEqual(2);
 		await expect(page.locator('.preview-media-wrap')).toBeInViewport();

@@ -210,7 +210,7 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 				const tb = document.getElementById('editorToolbar')!.getBoundingClientRect();
 				return tb.top - media.bottom;
 			});
-			expect(dist, `${width}px@${dsf} 播放器→編輯器距離`).toBeLessThanOrEqual(200);
+			expect(dist, `${width}px@${dsf} 播放器→編輯器距離（含焦點 textarea）`).toBeLessThanOrEqual(235);
 			// 夾層瘦身 C1：編輯中外觀列退場（宣告後才出現）
 			await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', false);
 			await expect(page.locator('.preview-style-details')).toBeHidden();
@@ -220,7 +220,8 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 			await expect(page.locator('.preview-slider-row').first()).toBeHidden();
 			// 第二步：焦點卡目前一處可見；燒入編輯時不出現（完成區才帶出）
 			await expect(page.locator('.focus-card')).toBeVisible();
-			await expect(page.locator('.focus-card-text')).toContainText('第22段辨識文字內容');
+			await expect(page.locator('.focus-card-edit')).toHaveValue('第22段辨識文字內容');
+			await expect(page.locator('.focus-card-text')).toBeHidden();
 			await expect(page.locator('.burnin-details')).toHaveCount(0);
 			await expect(page.locator('#completionZone')).toBeHidden();
 			await expect(page.locator('#btnDeclareComplete')).toBeVisible();

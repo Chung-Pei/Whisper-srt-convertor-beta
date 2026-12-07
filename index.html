@@ -1105,8 +1105,8 @@
   .focus-card { margin-top: 0.4rem; padding: 0.45rem 0.65rem; border: 1px solid rgba(250,204,21,0.55); border-radius: var(--radius); background: rgba(250,204,21,0.10); color: var(--text); }
   @media (min-width: 768px) {
     .focus-card { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 0.75rem; align-items: center; }
-    .focus-card-head, .focus-card-text, .focus-card-reason { grid-column: 1; }
-    .focus-card-actions { grid-column: 2; grid-row: 1 / span 3; max-width: 250px; justify-content: flex-end; margin-top: 0; }
+    .focus-card-head, .focus-card-text, .focus-card-edit, .focus-card-hint, .focus-card-reason { grid-column: 1; }
+    .focus-card-actions { grid-column: 2; grid-row: 1 / span 4; max-width: 250px; justify-content: flex-end; margin-top: 0; }
     .focus-card-text { -webkit-line-clamp: 1; }
     body[data-stage="review"] .item-preview-panel { padding-bottom: 0.5rem; }
     body[data-stage="review"] .batch-queue { margin-bottom: 0.5rem; }
@@ -1120,6 +1120,15 @@
   .focus-card-meta { font-weight: 600; color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
   .focus-card-text { margin-top: 0.2rem; font-size: 0.9rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .focus-card-reason { font-size: 0.78rem; color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
+  /* 焦點卡單段直接編輯：固定兩列內捲，不每字長高推工具列；手機 16px 防 iOS 聚焦縮放 */
+  .focus-card-edit { box-sizing: border-box; width: 100%; margin-top: 0.2rem; padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border2); border-radius: var(--radius); background: var(--panel); color: var(--text);
+    font: inherit; font-size: 0.9rem; font-weight: 600; line-height: 1.45; resize: none; overflow-y: auto; }
+  .focus-card-hint { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; align-items: center; margin-top: 0.2rem;
+    font-size: 0.78rem; color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
+  .focus-card-hint .btn-sm { min-height: 44px; }
+  .focus-card-text[hidden], .focus-card-edit[hidden], .focus-card-hint[hidden] { display: none !important; }
+  @media (max-width: 767px) { .focus-card-edit { font-size: 16px; } }
   .focus-card-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
   .focus-card-actions .btn-sm { min-height: 44px; }
   .focus-check-label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
@@ -4806,6 +4815,18 @@ if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
 // 核對連動 (a)：未套用的編輯也要即時反映到左右待確認清單的辨識文字
 if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
 }
+/** 焦點卡直接編輯／編輯列共用文字 commit：單一真相 _editorChunks，touched-eid 埋在此處，
+ *  兩入口量測口徑不分岔。source 預留（'editor'|'focus'），本案不另加 log 分欄。
+ *  只寫文字＋計數；列 meta／autoResize／選取記錄留呼叫端，之後呼叫端 markEditorEdited()。 */
+function commitChunkTextEdit(eid, value, source = 'editor') {
+  const index = _editorChunks.findIndex((c) => c._eid === eid);
+  if (index < 0) return null;
+  const chunk = _editorChunks[index];
+  chunk.text = value;
+  touchEditorEid('manual', chunk._eid);
+  editorOp('textEditEvents');
+  return { index, chunk, source };
+}
 
 /** 將秒數格式化為 SRT 時間戳（HH:MM:SS,mmm）
 * 原本各自實作一套 round() 版本，與 fmtTime() 的 floor() 版本各自維護後產生分歧：
@@ -5640,19 +5661,19 @@ let _dictAddToastTimer = null;
 function addDictBatchBlocked() {
   return batchQueue.length > 1 || _editorItemId == null || !_editorChunks.length;
 }
-function updateAddDictButtons() {
+function updateAddDictButtons(root) {
   const blocked = addDictBatchBlocked();
   const btn = document.getElementById('editorAddDictBtn');
   if (btn) {
     btn.disabled = blocked;
     btn.title = blocked ? '批次請逐檔編輯時加入' : '把選取的誤辨字（或手打）加入詞典';
   }
-  document.querySelectorAll('.focus-add-dict').forEach((b) => {
+  (root || document).querySelectorAll('.focus-add-dict').forEach((b) => {
     const card = b.closest('.focus-card');
     const itemId = card ? Number(card.dataset.focusItem) : null;
     const dis = blocked || itemId !== _editorItemId;
     b.disabled = dis;
-    b.title = dis ? '批次請逐檔編輯時加入' : '把編輯器選取的誤辨字（或手打）加入詞典';
+    b.title = dis ? '批次請逐檔編輯時加入' : '把焦點卡或編輯器選取的誤辨字（或手打）加入詞典';
   });
 }
 /** 共用加詞：added／merged／duplicate／conflict（forceReplace 時 conflict 改為新術語並保留 variants）。 */
@@ -5903,7 +5924,24 @@ function undoDictAdd() {
     const snap = st?.snap;
     if (snap && snap.itemId === _editorItemId) {
       const idx = _editorChunks.findIndex((c) => c._eid === snap.eid);
-      if (idx >= 0) { focusEditorSegment(idx, snap.end, { scroll: false }); return; }
+      if (idx >= 0) {
+        if (snap.source === 'focus') {
+          const item = batchQueue.find((i) => i.id === _editorItemId);
+          if (item) updateFocusCard(item);
+          const editEl = document.querySelector(`.focus-card[data-focus-item="${_editorItemId}"] .focus-card-edit`);
+          if (editEl && !editEl.hidden && Number(editEl.dataset.eid) === snap.eid) {
+            const offset = Number(editEl.dataset.trimOffset || 0);
+            editEl.focus({ preventScroll: true });
+            const start = Math.max(0, Math.min(snap.start - offset, editEl.value.length));
+            const end = Math.max(start, Math.min(snap.end - offset, editEl.value.length));
+            try { editEl.setSelectionRange(start, end); } catch (_) {}
+            setEditorCurrentIndex(idx);
+            _editorLastSelection = { index: idx, start: editEl.selectionStart, end: editEl.selectionEnd };
+            return;
+          }
+        }
+        focusEditorSegment(idx, snap.end, { scroll: false }); return;
+      }
     }
     st?.opener?.focus?.({ preventScroll: true });
   });
@@ -5946,9 +5984,7 @@ function bindEditorEvents() {
       const idx = Number(row.dataset.idx);
       if (e.target.classList.contains('editor-text')) {
         if (!_editorChunks[idx]) return;
-        _editorChunks[idx].text = e.target.value;
-        touchEditorEid('manual', _editorChunks[idx]._eid);
-        editorOp('textEditEvents');
+        if (!commitChunkTextEdit(_editorChunks[idx]._eid, e.target.value, 'editor')) return;
         autoResize(e.target);
         _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
         updateEditorRowMeta(row, idx); // CPS：打字即時重算該列字速標籤
@@ -5990,7 +6026,7 @@ function bindEditorEvents() {
       _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
       const chunk = _editorChunks[idx];
       if (chunk && e.target.selectionEnd > e.target.selectionStart) {
-        _editorSelectionSnapshot = { itemId: _editorItemId, eid: chunk._eid, index: idx,
+        _editorSelectionSnapshot = { itemId: _editorItemId, eid: chunk._eid, index: idx, source: 'editor',
           start: e.target.selectionStart, end: e.target.selectionEnd,
           text: e.target.value.slice(e.target.selectionStart, e.target.selectionEnd) };
       }
@@ -6092,6 +6128,7 @@ function bindEditorEvents() {
     const panel = document.getElementById('editorAutoMergePanel');
     if (panel) panel.hidden = true; // 門檻變了，舊預覽作廢
     updateEditorAutoMergeUi();
+    if (typeof updateAllFocusCards === 'function') updateAllFocusCards(); // 焦點卡過短標籤同步
   });
   const cpsSel = document.getElementById('editorCpsThresholdSel');
   if (cpsSel) {
@@ -6209,6 +6246,7 @@ function bindEditorEvents() {
   };
   list?.addEventListener('keydown', editorKeydown);
   document.getElementById('editorToolbar')?.addEventListener('keydown', editorKeydown);
+  window.__editorKeydown = editorKeydown; // 焦點卡共用同一組 Alt 快捷鍵（origin 焦點歸還在卡端包裝）
   document.getElementById('editorApplyBtn')?.addEventListener('click', applyEditorChanges);
   document.getElementById('editorResetBtn')?.addEventListener('click', () => {
     if (!confirm('確定要還原所有編輯嗎？')) return;
@@ -6389,22 +6427,37 @@ function railUnconfirmedCount() {
  *  單檔編輯器綁定的那一檔優先讀 _editorChunks——使用者改過但未套用的文字也要即時反映；
  *  批次（或非編輯器綁定的檔）讀 item.chunks。seam 標記指的那段時間本來就沒有字幕，
  *  不拿鄰段文字冒充，回空字串由呼叫端誠實顯示「（這段時間沒有辨識出字幕）」。 */
+/** 標記時間重疊段（顯示文字／落地／焦點編輯資格共用同一判準：end 缺失退 +2、邊界相觸不算）。 */
+function reviewMarkOverlaps(item, mark) {
+  if (!item || !mark) return [];
+  const bound = _rail.editorActive && item.id === _editorItemId && _editorItemId != null && _editorChunks.length;
+  const chunks = bound ? _editorChunks : (item.chunks || []);
+  const markEnd = mark.endSec ?? mark.startSec;
+  const out = [];
+  chunks.forEach((c, index) => {
+    const s = c.timestamp?.[0];
+    if (s == null) return;
+    const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
+    if (s < markEnd && e > mark.startSec) out.push({ chunk: c, index });
+  });
+  return out;
+}
+/** 焦點卡直接編輯資格：單檔綁定＋非 seam/loop＋重疊恰 1 段才可編（空文字單段可補字）；
+ *  其餘誠實唯讀並分類原因，不做假編輯框。 */
+function focusEditEligibility(item, mark) {
+  const overlaps = reviewMarkOverlaps(item, mark);
+  const bound = !!(_rail.editorActive && item && item.id === _editorItemId && _editorItemId != null && _editorChunks.length);
+  if (!bound) return { eligible: false, reasonType: 'unbound', overlaps, index: -1, chunk: null };
+  if (mark?.kind === 'seam') return { eligible: false, reasonType: 'seam', overlaps, index: -1, chunk: null };
+  if (mark?.kind === 'loop') return { eligible: false, reasonType: 'loop', overlaps, index: -1, chunk: null };
+  if (overlaps.length === 0) return { eligible: false, reasonType: 'zero', overlaps, index: -1, chunk: null };
+  if (overlaps.length > 1) return { eligible: false, reasonType: 'multi', overlaps, index: -1, chunk: null };
+  return { eligible: true, reasonType: 'single', overlaps, index: overlaps[0].index, chunk: overlaps[0].chunk };
+}
 function reviewMarkText(item, mark) {
   if (!item || !mark || mark.kind === 'seam') return '';
-  const chunks = (_rail.editorActive && item.id === _editorItemId && _editorChunks.length)
-    ? _editorChunks : (item.chunks || []);
-  const markEnd = mark.endSec ?? mark.startSec;
-  const texts = [];
-  for (const c of chunks) {
-    const s = c.timestamp?.[0];
-    if (s == null) continue;
-    const e = c.timestamp[1] != null ? c.timestamp[1] : s + 2;
-    if (s < markEnd && e > mark.startSec) {
-      const t = (c.text || '').trim();
-      if (t) texts.push(t);
-    }
-  }
-  return texts.join(' ');
+  return reviewMarkOverlaps(item, mark)
+    .map(({ chunk }) => (chunk.text || '').trim()).filter(Boolean).join(' ');
 }
 /** 清單文字的顯示值：查不到文字時誠實明說，不留空白。 */
 function reviewMarkDisplayText(item, mark) {
@@ -6527,25 +6580,47 @@ function findMarkLandingIndex(mark) {
   return { index: r.index, outOfRange: r.outOfRange, noOverlap: true };
 }
 
-/** 流程 A（單檔）／流程 B（批次）：點待確認項目後的完整連動。 */
-function railJumpToMark(itemId, markIndex) {
+/** 跳轉後焦點落焦點卡：合格且 fine pointer 落 textarea（游標置首、目前段同步）；
+ *  不合格或粗指標落卡容器（不彈手機鍵盤，F2）。面板重建後以新節點為準。 */
+function focusFocusCard(item, panel) {
+  updateFocusCard(item, panel);
+  const card = (panel || batchListEl).querySelector(`.focus-card[data-focus-item="${item.id}"]`);
+  if (!card || card.hidden) return false;
+  const editEl = card.querySelector('.focus-card-edit');
+  if (editEl && !editEl.hidden && window.matchMedia('(pointer:fine)').matches) {
+    const idx = _editorChunks.findIndex((c) => c._eid === Number(editEl.dataset.eid));
+    if (idx >= 0) { setEditorCurrentIndex(idx); _editorLastSelection = { index: idx, start: 0, end: 0 }; }
+    editEl.focus({ preventScroll: true });
+    try { editEl.setSelectionRange(0, 0); } catch (_) {}
+  } else {
+    card.focus({ preventScroll: true });
+  }
+  return true;
+}
+
+/** 流程 A（單檔）／流程 B（批次）：點待確認項目後的完整連動。
+ *  opts.focusTarget: 'editor'（右/左欄點擊預設）|'focusCard'（焦點卡導覽/打勾/Alt 起點在卡）
+ *  |'keep'（重聽不搶焦點）。目前段一律第一重疊段（seam/零重疊維持前段）。 */
+function railJumpToMark(itemId, markIndex, opts = {}) {
   const item = batchQueue.find((i) => i.id === itemId);
   if (!item) return;
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
   const mark = marks[markIndex];
   if (!mark) return;
   const t = mark.startSec;
+  const focusTarget = opts.focusTarget || 'editor';
   _rail.activeItemId = itemId;
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
-  if (typeof updateFocusCard === 'function') updateFocusCard(item);
   const live = railEl('railLive');
   if (_rail.editorActive && _editorChunks.length && itemId === _editorItemId) {
     // 流程 A（M6 他檔守衛：編輯器綁 A 時點 B 標記走批次流程，不捲 A 的編輯列）：
-    // 先開預覽 seek，再清單貼頂＋頁面條件對齊媒體頂（M5 三件套）。
+    // 先開預覽 seek（面板可能重建），再更新焦點卡、清單貼頂＋頁面條件對齊媒體頂（M5）。
     const { index, outOfRange, noOverlap } = findMarkLandingIndex(mark);
     const panel = railJumpPreview(item, t, { scrollPanel: false });
+    updateFocusCard(item, panel);
     setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
-    railScrollEditorTo(index, outOfRange);
+    railScrollEditorTo(index, outOfRange, { focus: focusTarget === 'editor' });
+    if (focusTarget === 'focusCard') focusFocusCard(item, panel);
     if (typeof alignMediaTop === 'function') alignMediaTop(panel);
     railUpdateSegNav();
     if (live) live.textContent = outOfRange
@@ -6558,18 +6633,20 @@ function railJumpToMark(itemId, markIndex) {
     _rail.currentSegIndex = null;
     railUpdateSegNav();
     if (live) live.textContent = `已跳到 ${item.file.name} 的預覽`;
-    railJumpPreview(item, t, { scrollPanel: true });
+    const panel = railJumpPreview(item, t, { scrollPanel: true });
+    updateFocusCard(item, panel);
+    if (focusTarget === 'focusCard') focusFocusCard(item, panel);
   }
 }
 
 /** 編輯器定位：該列置中、焦點落在文字框、短暫高亮 1.5 秒。 */
-function railScrollEditorTo(index, outOfRange) {
+function railScrollEditorTo(index, outOfRange, opts = {}) {
   const list = railEl('editorList');
   const row = list?.querySelector(`.editor-row[data-idx="${index}"]`);
   if (!row) return;
   scrollEditorRowIntoList(row, 'top'); // M5：目前列貼齊清單頂，頁面對齊由 alignMediaTop 條件式處理
   const ta = row.querySelector('.editor-text');
-  if (ta) ta.focus({ preventScroll: true });
+  if (ta && opts.focus !== false) ta.focus({ preventScroll: true });
   row.classList.add('editor-row--flash');
   setTimeout(() => row.classList.remove('editor-row--flash'), 1500);
   if (outOfRange) {
@@ -6598,7 +6675,7 @@ function railJumpPreview(item, t, opts = {}) {
   try {
     const panel = railOpenPreviewPanel(item, { scroll: opts.scrollPanel !== false });
     const media = panel?.querySelector('.preview-media-el');
-    if (!media) return;
+    if (!media) return panel;
     const target = Math.max(0, t - 1);
     const seek = () => { try { media.currentTime = target; const pp = media.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {} };
     if (media.readyState >= 1) seek();
@@ -7410,7 +7487,9 @@ function focusMarkIndexFor(item) {
   return firstUn >= 0 ? firstUn : 0;
 }
 
-/** 焦點卡就地更新（不重建 DOM，焦點不丟）：一次一句，與右欄／編輯器同一份狀態。 */
+/** 焦點卡就地更新（不重建 DOM，焦點不丟）：一次一句，與右欄／編輯器同一份狀態。
+ *  單段合格時顯示 textarea 直接改字（綁 eid）；回刷守護以 eid 身分為準——
+ *  同 eid 聚焦/組字中不覆寫值（保注音組字與游標），eid 改變必覆寫（防舊文寫進新段）。 */
 function updateFocusCard(item, root) {
   const card = (root || batchListEl).querySelector(`.focus-card[data-focus-item="${item.id}"]`);
   if (!card) return;
@@ -7422,13 +7501,73 @@ function updateFocusCard(item, root) {
   const mark = marks[idx];
   const un = marks.filter((_, k) => !_rail.reviewed.has(`${item.id}:${k}`)).length;
   const checked = _rail.reviewed.has(`${item.id}:${idx}`);
+  const elig = focusEditEligibility(item, mark);
+  const bound = _rail.editorActive && item.id === _editorItemId && _editorItemId != null && _editorChunks.length;
+  let segText = '';
+  if (bound) {
+    if (elig.eligible) segText = `・第 ${elig.index + 1} 段`;
+    else if (elig.overlaps.length > 1) segText = `・第 ${elig.overlaps[0].index + 1}–${elig.overlaps[elig.overlaps.length - 1].index + 1} 段`;
+    else segText = `・第 ${findMarkLandingIndex(mark).index + 1} 段`;
+  }
+  let labelText = '';
+  if (elig.eligible) {
+    if (editorChunkDuration(elig.chunk) < _editorShortThreshold) labelText += '・過短';
+    const { cps, tooFast } = editorCps(elig.chunk);
+    if (tooFast) labelText += `・太快 ${cps > 99 ? '>99' : cps.toFixed(1)}`;
+  }
   card.querySelector('.focus-card-meta').textContent =
-    `第 ${idx + 1}／${marks.length} 處・剩 ${un} 處未確認・${fmtTime(mark.startSec).slice(0, 8)}`;
-  card.querySelector('.focus-card-text').textContent = reviewMarkDisplayText(item, mark);
+    `第 ${idx + 1}／${marks.length} 處・剩 ${un} 處未確認・${fmtTime(mark.startSec).slice(0, 8)}${segText}${labelText}`;
+  const textEl = card.querySelector('.focus-card-text');
+  const editEl = card.querySelector('.focus-card-edit');
+  const hintEl = card.querySelector('.focus-card-hint');
+  textEl.textContent = reviewMarkDisplayText(item, mark);
+  if (elig.eligible && editEl) {
+    const eid = String(elig.chunk._eid);
+    const eidChanged = editEl.dataset.eid !== eid;
+    editEl.dataset.eid = eid;
+    editEl.dataset.index = String(elig.index);
+    textEl.hidden = true;
+    if (hintEl) hintEl.hidden = true;
+    editEl.hidden = false;
+    const display = (elig.chunk.text ?? '').trim();
+    const focused = document.activeElement === editEl;
+    if (eidChanged || (!focused && !editEl._focusComposing)) {
+      editEl.value = display;
+      // 顯示 trim 值；選字快照偏移須加回前導空白（見 noteFocusSelection）
+      const raw = elig.chunk.text ?? '';
+      editEl.dataset.trimOffset = String(display ? Math.max(0, raw.indexOf(display)) : raw.length);
+      if (eidChanged && focused) { try { editEl.setSelectionRange(0, 0); } catch (_) {} }
+    }
+    editEl.placeholder = display ? '' : '在此補上這段字幕';
+    const note = `第 ${elig.index + 1} 段字幕文字，可直接修改；未套用前影片字幕與下載檔仍是已套用版`;
+    editEl.setAttribute('aria-label', note);
+    editEl.title = note;
+  } else {
+    if (editEl) {
+      const wasFocused = document.activeElement === editEl;
+      editEl.hidden = true;
+      delete editEl.dataset.eid;
+      delete editEl.dataset.index;
+      if (wasFocused) card.focus({ preventScroll: true }); // 不落 hidden／body；結構操作隨後會再落編輯列
+    }
+    textEl.hidden = false;
+    if (hintEl) {
+      const n = elig.overlaps.length;
+      const msg = elig.reasonType === 'seam' ? '這段時間沒有字幕段，不能在此直接改字。'
+        : elig.reasonType === 'loop' ? `重複段落${n > 1 ? `跨 ${n} 段` : ''}，請在編輯器處理。`
+        : elig.reasonType === 'multi' ? `這處跨 ${n} 段，不能在此直接改字，請在編輯器逐段處理。`
+        : elig.reasonType === 'zero' ? '對應段落已變動，不能在此直接改字。'
+        : '單檔編輯時可在此直接改字；批次請逐檔核對。';
+      hintEl.querySelector('.focus-card-hint-text').textContent = msg;
+      const openBtn = hintEl.querySelector('.focus-open-editor');
+      if (openBtn) openBtn.hidden = !bound;
+      hintEl.hidden = false;
+    }
+  }
   card.querySelector('.focus-card-reason').textContent = checked ? `${mark.reason || ''}（✓ 已確認）` : (mark.reason || '');
   const cb = card.querySelector('.focus-check');
   if (cb) cb.checked = checked;
-  updateAddDictButtons();
+  updateAddDictButtons(card); // 面板建構中尚未掛 DOM，須以卡為 root 才同步得到 disabled/title
   const prev = card.querySelector('.focus-prev');
   const next = card.querySelector('.focus-next');
   if (prev) prev.disabled = marks.length < 2;
@@ -7443,8 +7582,7 @@ function focusStep(item, dir) {
   if (marks.length < 2) return;
   const cur = focusMarkIndexFor(item);
   const idx = ((cur + dir) % marks.length + marks.length) % marks.length;
-  railJumpToMark(item.id, idx);
-  updateFocusCard(item);
+  railJumpToMark(item.id, idx, { focusTarget: 'focusCard' });
 }
 /** 從 idx 之後（dir 方向、繞回）找下一處未確認；找不到回 -1。 */
 function nextUnconfirmedMark(item, idx, dir = 1) {
@@ -7457,13 +7595,13 @@ function nextUnconfirmedMark(item, idx, dir = 1) {
 }
 /** 必修 A2：焦點卡打勾迴圈——打勾後直接跳轉播放下一處未確認（顯示處＝播放處，
  *  之後按「下一處」不會跳過顯示中那處）；全部確認完就停在原處提示。 */
-function focusCheckCurrent(item, checked) {
+function focusCheckCurrent(item, checked, opts = {}) {
   const idx = focusMarkIndexFor(item);
   if (idx < 0) return;
   railToggleReviewed(item.id, idx, checked);
   if (!checked) { updateFocusCard(item); return; }
   const next = nextUnconfirmedMark(item, idx, 1);
-  if (next >= 0) { railJumpToMark(item.id, next); updateFocusCard(item); }
+  if (next >= 0) railJumpToMark(item.id, next, { focusTarget: opts.focusTarget || 'focusCard' });
   else {
     updateFocusCard(item);
     const live = railEl('railLive');
@@ -7483,14 +7621,17 @@ document.addEventListener('keydown', (e) => {
   if (document.body.dataset.stage !== 'review') return;
   const item = focusCardActiveItem();
   if (!item) return;
+  // origin 決定落點：起點在編輯列不離編輯面；焦點卡（或 elsewhere）回焦點卡迴圈
+  const inEditor = !!e.target.closest?.('#editorList, #editorToolbar');
+  const focusTarget = inEditor ? 'editor' : 'focusCard';
   if (e.key === 'Enter') {
     e.preventDefault();
     const idx = focusMarkIndexFor(item);
-    if (idx >= 0) focusCheckCurrent(item, !_rail.reviewed.has(`${item.id}:${idx}`));
+    if (idx >= 0) focusCheckCurrent(item, !_rail.reviewed.has(`${item.id}:${idx}`), { focusTarget });
   } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     const idx = focusMarkIndexFor(item);
     const next = nextUnconfirmedMark(item, idx, e.key === 'ArrowRight' ? 1 : -1);
-    if (next >= 0) { e.preventDefault(); railJumpToMark(item.id, next); updateFocusCard(item); }
+    if (next >= 0) { e.preventDefault(); railJumpToMark(item.id, next, { focusTarget }); }
   }
 });
 
@@ -9105,6 +9246,8 @@ function buildPreviewPanel(item) {
     <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
       <div class="focus-card-head"><span>待確認・目前一處</span><span class="focus-card-meta"></span></div>
       <div class="focus-card-text"></div>
+      <textarea class="focus-card-edit" rows="2" hidden aria-label="目前一處字幕文字，可直接修改"></textarea>
+      <div class="focus-card-hint" hidden><span class="focus-card-hint-text"></span><button type="button" class="btn-sm focus-open-editor">在編輯器處理這處</button></div>
       <div class="focus-card-reason"></div>
       <div class="focus-card-actions">
         <button type="button" class="btn-sm focus-prev" title="上一處（Alt+← 跳上一處未確認）">‹ 上一處</button>
@@ -9255,11 +9398,89 @@ function bindPreviewPanelEvents(item, panel) {
     focusCard.querySelector('.focus-next')?.addEventListener('click', () => focusStep(item, 1));
     focusCard.querySelector('.focus-replay')?.addEventListener('click', () => {
       const idx = focusMarkIndexFor(item);
-      if (idx >= 0) railJumpToMark(item.id, idx);
+      if (idx >= 0) railJumpToMark(item.id, idx, { focusTarget: 'keep' }); // 重聽不搶焦點、不彈鍵盤
     });
     focusCard.querySelector('.focus-add-dict')?.addEventListener('click', (e) => openAddDictDialog(e.currentTarget));
     focusCard.querySelector('.focus-check')?.addEventListener('change', (e) => {
-      focusCheckCurrent(item, e.target.checked);
+      focusCheckCurrent(item, e.target.checked, { focusTarget: 'focusCard' });
+    });
+    const focusEdit = focusCard.querySelector('.focus-card-edit');
+    if (focusEdit) {
+      const syncFocusCurrent = () => {
+        const eid = Number(focusEdit.dataset.eid);
+        const idx = _editorChunks.findIndex((c) => c._eid === eid);
+        if (idx >= 0) {
+          setEditorCurrentIndex(idx);
+          _editorLastSelection = { index: idx, start: focusEdit.selectionStart, end: focusEdit.selectionEnd };
+        }
+        return idx;
+      };
+      const noteFocusSelection = () => {
+        const idx = syncFocusCurrent();
+        if (idx < 0 || focusEdit.selectionEnd <= focusEdit.selectionStart) return;
+        const offset = Number(focusEdit.dataset.trimOffset || 0);
+        _editorSelectionSnapshot = { itemId: _editorItemId, eid: _editorChunks[idx]._eid, index: idx, source: 'focus',
+          start: focusEdit.selectionStart + offset, end: focusEdit.selectionEnd + offset,
+          text: focusEdit.value.slice(focusEdit.selectionStart, focusEdit.selectionEnd) };
+      };
+      focusEdit.addEventListener('focusin', syncFocusCurrent);
+      focusEdit.addEventListener('compositionstart', () => { focusEdit._focusComposing = true; });
+      focusEdit.addEventListener('compositionend', () => {
+        focusEdit._focusComposing = false;
+        // F1 即時 commit：組字中 input 已寫入；若瀏覽器未送 input，結束時補寫一次（值不同才寫，不重複計數）
+        const idx = syncFocusCurrent();
+        if (idx >= 0 && (_editorChunks[idx].text ?? '') !== focusEdit.value) {
+          focusEdit.dataset.trimOffset = '0';
+          commitChunkTextEdit(_editorChunks[idx]._eid, focusEdit.value, 'focus');
+          refreshEditorRow(idx);
+          markEditorEdited();
+        }
+        noteFocusSelection();
+      });
+      focusEdit.addEventListener('input', () => {
+        // commit 前驗證綁定 eid 仍為目前 mark 的合格段，防 stale dataset 寫錯段
+        const markIdx = focusMarkIndexFor(item);
+        const mark = item.reviewMarks?.[markIdx];
+        const elig = mark ? focusEditEligibility(item, mark) : null;
+        if (!elig?.eligible || String(elig.chunk._eid) !== focusEdit.dataset.eid) { updateFocusCard(item); return; }
+        setEditorCurrentIndex(elig.index);
+        _editorLastSelection = { index: elig.index, start: focusEdit.selectionStart, end: focusEdit.selectionEnd };
+        focusEdit.dataset.trimOffset = '0'; // 打字後 chunk＝顯示值，快照不再加偏移
+        commitChunkTextEdit(elig.chunk._eid, focusEdit.value, 'focus');
+        refreshEditorRow(elig.index); // 編輯列同步（未聚焦該列，不覆寫焦點框）
+        markEditorEdited();
+      });
+      focusEdit.addEventListener('keyup', noteFocusSelection);
+      focusEdit.addEventListener('click', noteFocusSelection);
+      focusEdit.addEventListener('select', noteFocusSelection);
+    }
+    // Alt 快捷鍵共用編輯器 handler；結構操作（復原/拆分/合併）origin 在焦點框且仍合格時
+    // 焦點回焦點框（排在 renderEditor 的 rAF 之後）；Alt+↑/↓ 移段刻意落編輯列。
+    focusCard.addEventListener('keydown', (e) => {
+      if (typeof window.__editorKeydown !== 'function') return;
+      const structural = e.altKey && !e.ctrlKey && !e.metaKey
+        && ((e.key === 'z' || e.key === 'Z') || ((e.key === 's' || e.key === 'S' || e.code === 'KeyS') && !e.shiftKey)
+          || ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey));
+      const originEdit = document.activeElement === focusCard.querySelector('.focus-card-edit');
+      window.__editorKeydown(e);
+      if (structural && originEdit) {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          updateFocusCard(item);
+          const editEl = focusCard.querySelector('.focus-card-edit');
+          if (editEl && !editEl.hidden) {
+            const rowTa = document.getElementById('editorList')?.children[_editorCurrentIndex]?.querySelector('.editor-text');
+            const pos = Math.max(0, Math.min(rowTa?.selectionStart ?? 0, editEl.value.length));
+            editEl.focus({ preventScroll: true });
+            try { editEl.setSelectionRange(pos, pos); } catch (_) {}
+            const idx = _editorChunks.findIndex((c) => c._eid === Number(editEl.dataset.eid));
+            if (idx >= 0) { setEditorCurrentIndex(idx); _editorLastSelection = { index: idx, start: pos, end: pos }; }
+          }
+        }));
+      }
+    });
+    focusCard.querySelector('.focus-open-editor')?.addEventListener('click', () => {
+      const idx = focusMarkIndexFor(item);
+      if (idx >= 0) railJumpToMark(item.id, idx, { focusTarget: 'keep' }); // 重聽不搶焦點、不彈鍵盤
     });
   }
   panel.querySelectorAll('.preview-review-item').forEach((b) => {
