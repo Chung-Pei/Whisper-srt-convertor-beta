@@ -8136,8 +8136,20 @@ postAudit = { steps: snap.postAudit.steps.map((st) => {
 const ex = (st.examples || []).slice(0, Math.max(0, budget)); budget -= ex.length;
 const pex = (st.placeExamples || []).slice(0, Math.min(10, Math.max(0, placeBudget))); placeBudget -= pex.length;
 return { step: st.step, changedSegments: st.changedSegments, segmentsBefore: st.segmentsBefore, segmentsAfter: st.segmentsAfter, examples: ex,
-changedPlaces: (typeof st.changedPlaces === 'number') ? st.changedPlaces : null, placeExamples: pex};
+changedPlaces: (typeof st.changedPlaces === 'number') ? st.changedPlaces : null, placeExamples: pex,
+placesByOrigin: st.placesByOrigin?? null, placesByTermTop: st.placesByTermTop?? null,
+placesByRawTop: st.placesByRawTop?? null, placesOther: st.placesOther?? null};
 })};
+// 量測乙 G2：shadowExact 顯式帶出（漏帶整項白做）；範例與 placeExamples 共用 20 預算（先扣 steps）
+postAudit.shadowExactSkippedReason = snap.postAudit.shadowExactSkippedReason?? null;
+if (snap.postAudit.shadowExact) {
+const _sh = snap.postAudit.shadowExact;
+const _shex = (_sh.examples || []).slice(0, Math.max(0, placeBudget)); placeBudget -= _shex.length;
+postAudit.shadowExact = { places: _sh.places?? null, segments: _sh.segments?? null,
+byRawTop: _sh.byRawTop?? null, placesOther: _sh.placesOther?? null,
+placesByOrigin: _sh.placesByOrigin?? null, examples: _shex,
+annotate: false, basis: _sh.basis?? 'pre_fuzzy_if_exact_enabled', durationMs: _sh.durationMs?? null };
+} else postAudit.shadowExact = null;
 const byStep = {};
 for (const st of postAudit.steps) byStep[st.step] = st.changedSegments;
 postAudit.changedByStep = byStep;
@@ -13131,7 +13143,7 @@ function postAuditStep(name, before, after) {
   return { step: name, changedSegments: changedIndexes.length, segmentsBefore: before.length, segmentsAfter: after.length, changedIndexes, examples };
 }
 async function applyPostProcessing(chunks, opts = {}) {
-  _lastPostAudit = { steps: [] };
+  _lastPostAudit = { steps: [], shadowExact: null, shadowExactSkippedReason: null };
   if (!chunks || chunks.length === 0) return chunks;
 
   // 設定與詞典快照：切片後使用者可在後處理期間編輯詞典、切換開關（v23.2 是同步的，期間無法操作）。
@@ -13141,7 +13153,48 @@ async function applyPostProcessing(chunks, opts = {}) {
   // 量測乙 G2 歸屬：沿 vocabCustomEntryCount 的 JSON 比對定義（改過的內建條目算 custom），不改儲存格式
   { const _builtin = new Set(DEFAULT_MEDICAL_DICT.map((e) => JSON.stringify(e)));
     for (const e of dictSnap) e._origin = _builtin.has(JSON.stringify(e)) ? 'builtin' : 'custom'; }
-  if (!Object.values(cfg).some(v => v !== false && v !== null)) return chunks;
+  // 量測乙 G2 shadow exact dry-run（D1 全跑）：雙關時在原管線位置以 annotate=false 跑一次、丟棄輸出，
+  // 零輸出改變；口徑 pre_fuzzy_if_exact_enabled＝命中量級與範例誤傷，非淨收益。失敗隔離、取消放行。
+  const _runShadowExact = async (subsIn, slicerToUse) => {
+    const _t0 = performance.now();
+    try {
+      const shadowAudit = [];
+      await applyMedicalDict(subsIn, buildDictMap(dictSnap), slicerToUse, shadowAudit, false);
+      const _m = new Map(); const _segs = new Set(); const _origin = { custom: 0, builtin: 0 };
+      let _places = 0;
+      for (const x of shadowAudit) {
+        _places += (x.places || 0); _segs.add(x.segmentIndex);
+        if (x.origin === 'custom' || x.origin === 'builtin') _origin[x.origin] += (x.places || 0);
+        const key = String(x.raw ?? '').slice(0, 30);
+        if (!_m.has(key)) _m.set(key, { key, places: 0, _segs: new Set() });
+        const g = _m.get(key); g.places += (x.places || 0); g._segs.add(x.segmentIndex);
+      }
+      const _all = [..._m.values()].sort((a, b) => b.places - a.places || (a.key < b.key ? -1 : 1));
+      const _rest = _all.slice(20); const _restSegs = new Set(); let _restPlaces = 0;
+      for (const g of _rest) { _restPlaces += g.places; for (const sg of g._segs) _restSegs.add(sg); }
+      _lastPostAudit.shadowExact = {
+        places: _places, segments: _segs.size,
+        byRawTop: _all.slice(0, 20).map((g) => ({ key: g.key, places: g.places, segments: g._segs.size })),
+        placesOther: { places: _restPlaces, segments: _restSegs.size },
+        placesByOrigin: _origin,
+        examples: shadowAudit.slice(0, 20).map((x) => ({ segmentIndex: x.segmentIndex,
+          raw: String(x.raw ?? '').slice(0, 30), zh: String(x.zh ?? '').slice(0, 30),
+          en: String(x.en ?? '').slice(0, 60), places: x.places || 0, similarity: null, term: null })),
+        annotate: false, basis: 'pre_fuzzy_if_exact_enabled',
+        durationMs: Math.round((performance.now() - _t0) * 10) / 10,
+      };
+    } catch (shadowErr) {
+      if (shadowErr && shadowErr.message === 'CANCELLED') throw shadowErr;
+      _lastPostAudit.shadowExact = null;
+      _lastPostAudit.shadowExactSkippedReason = 'error';
+    }
+
+  };
+  if (!Object.values(cfg).some(v => v !== false && v !== null)) {
+    if (!cfg.medical && !cfg.exactCorrection) await _runShadowExact(chunksToSubs(chunks), opts.slicer ?? NOOP_SLICER);
+    else _lastPostAudit.shadowExactSkippedReason = 'already_applied';
+    return chunks;
+  }
 
   let subs = chunksToSubs(chunks);
   if (subs.length === 0) return chunks;
@@ -13211,11 +13264,14 @@ async function applyPostProcessing(chunks, opts = {}) {
     },
   });
   if (cfg.medical || cfg.exactCorrection) {
+    _lastPostAudit.shadowExactSkippedReason = 'already_applied';
     const dictMap = buildDictMap(dictSnap);
     const exactAudit = [];
     // 乙：精確校正獨立開關不加括號；標注開時維持加括號（兩者同開以標注為準）
     subs = await applyMedicalDict(subs, dictMap, slicer, exactAudit, !!cfg.medical);
     _audit('medicalExact', exactAudit);
+  } else {
+    await _runShadowExact(subs, slicer);
   }
   // 聲學模糊匹配：在精確匹配後執行，捕捉同音異字
   if (cfg.fuzzy) {
