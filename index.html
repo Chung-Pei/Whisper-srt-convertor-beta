@@ -1199,6 +1199,14 @@
     body[data-stage="review"] .preview-media-wrap.media-enlarged { max-width: min(480px, 100%); }
     body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap video,
     body[data-stage="review"] .preview-media-wrap.media-enlarged video { max-width: 480px; max-height: none; }
+    /* 夾層間距瘦身（E-05 實測列底超 32px）：只收垂直間距，不動觸控目標尺寸 */
+    body[data-stage="review"] .item-preview-panel { padding-bottom: 0.2rem; }
+    body[data-stage="review"] .batch-queue { margin-bottom: 0.2rem; }
+    body[data-stage="review"] #resultCard { padding-top: 0.3rem; }
+    body[data-stage="review"] .focus-card { margin-top: 0.2rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+    body[data-stage="review"] .preview-media-wrap { margin-bottom: 0.2rem; }
+    body[data-stage="review"] .editor-toolbar { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+    body[data-stage="review"] .editor-toolbar-ops { margin-top: 0.3rem; }
   }
   /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
      收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
@@ -9017,7 +9025,7 @@ function alignMediaTop(panel, force = false) {
   const tb = document.getElementById('editorToolbar')?.getBoundingClientRect();
   const aligned = r.top >= -2 && r.top <= 8 && (!tb || tb.bottom <= actionTop + 2);
   if (aligned && !force) return false;
-  window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 4), behavior: railSmooth() });
+  window.scrollTo({ top: Math.max(0, window.scrollY + r.top), behavior: railSmooth() });
   return true;
 }
 
