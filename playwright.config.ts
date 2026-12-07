@@ -20,7 +20,9 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 1,
   webServer: servers,
   projects: [
-    { name: 'functional', testMatch: /(dist-csp|round9-regression|round10-defaults-and-dictionary|round11-.*|round12-.*|round1[3-9]-.*|round(2[0-9]|3[0-9])-.*)\.spec\.ts/, timeout: 120_000 },
+    // 命名慣例：round<數字>- 前綴保留給 functional（通配全收，避免新 round 假綠燈）；
+    // perf-／preview-panel 各有專案，不可被 glob 全收誤納。
+    { name: 'functional', testMatch: /(dist-csp|round\d+-.*)\.spec\.ts/, timeout: 120_000 },
     { name: 'perf', testMatch: /perf-.*\.spec\.ts/, timeout: 900_000,
       use: { launchOptions: { args: ['--enable-precise-memory-info'] } } },
     { name: 'network', testMatch: /preview-panel\.spec\.ts/, timeout: 180_000 },
