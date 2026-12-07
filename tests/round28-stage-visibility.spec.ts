@@ -211,9 +211,9 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 				return tb.top - media.bottom;
 			});
 			expect(dist, `${width}px@${dsf} 播放器→編輯器距離`).toBeLessThanOrEqual(200);
-			// 三個收合入口預設關、內容隱藏、summary 可見
+			// 夾層瘦身 C1：編輯中外觀列退場（宣告後才出現）
 			await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', false);
-			await expect(page.locator('.preview-style-details > summary')).toBeVisible();
+			await expect(page.locator('.preview-style-details')).toBeHidden();
 			// PR-B：左清單桌機單檔退場
 			await expect(page.locator('details.preview-review')).toHaveJSProperty('open', false);
 			await expect(page.locator('details.preview-review')).toBeHidden();
@@ -225,10 +225,14 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 			await expect(page.locator('#completionZone')).toBeHidden();
 			await expect(page.locator('#btnDeclareComplete')).toBeVisible();
 			await expect(page.locator('.preview-review-item').first()).toBeHidden();
-			// 展開外觀後滑桿可用；左清單展開後內捲上限 240px
+			// 宣告後外觀原地出現、展開滑桿可用；返回編輯再退場
+			await page.locator('#btnDeclareComplete').click();
+			await expect(page.locator('.preview-style-details > summary')).toBeVisible();
 			await page.locator('.preview-style-details > summary').click();
 			await expect(page.locator('.preview-slider-row').first()).toBeVisible();
 			await page.locator('.preview-style-details > summary').click();
+			await page.locator('#btnBackToEdit').click();
+			await expect(page.locator('.preview-style-details')).toBeHidden();
 			// 左清單內捲上限在保留寬度驗（切 800 再切回）
 			await page.setViewportSize({ width: 800, height: 900 });
 			await page.locator('.preview-review-title').click();
@@ -263,6 +267,7 @@ test.describe('全階段介面第一步骨架＋可見性', () => {
 		const ctx = await ctxWith(browser, 1440, 900);
 		const page = await ctx.newPage();
 		await setupReview(page);
+		await page.locator('#btnDeclareComplete').click(); // C1：外觀宣告後才出現
 		await page.locator('.preview-style-details > summary').click();
 		await page.evaluate(() => { (document.querySelector('details.preview-review') as HTMLDetailsElement).open = true; });
 		await expect(page.locator('.preview-style-details')).toHaveJSProperty('open', true);
