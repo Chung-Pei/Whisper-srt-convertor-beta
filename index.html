@@ -2120,6 +2120,7 @@
       <div class="completion-section" aria-labelledby="completionLogTitle">
         <div class="completion-section-title" id="completionLogTitle">處理紀錄</div>
         <div class="completion-note">處理紀錄可按「查看處理紀錄」開啟；匯出內容含檔案與資料夾名稱、待確認逐條與改動範例，不含字幕全文與提示詞原文，僅本機下載、不會上傳。校對完匯出一次即可，數字由程式自動記錄。未宣告完成前，紀錄區那顆匯出的是當下進度；宣告後只留這一顆，兩顆是同一檔案。各階段效能細項在下方「效能資訊」，可展開複製。</div>
+        <div class="completion-note">待確認逐處打勾後匯出的處理紀錄，能幫助之後判讀標記準不準；沒打完也可以匯出。</div>
         <div class="measure-summary" id="completionMeasureSummary">尚無辨識結果；完成辨識後這裡會顯示自動記錄的量測數字。</div>
         <!-- 編輯必修 A2：效能細項屬完成/回報階段，靜態搬移至此（非隱藏刪功能）；批次不可達為既有延後 -->
         <details class="perf-details" id="perfDetails" style="display:none;">
@@ -4709,10 +4710,30 @@ let _editorFirstEditAt = null, _editorLastEditAt = null;
 let _editorAutoMergeRuns = [];
 let _measureActions = null;
 let _dictAddMeasure = null; // 案二之二①：編輯器加入詞典 session 計數（②加入流程寫入；initEditor 歸零）
+// 量測甲 G1：touched-eid 集合群（淨效果口徑，操作當下埋點；匯出 diff 已遺失來源）
+let _editorTouched = null;
+let _editorEidLineage = new Map(); // 被吸收 eid → 存活 eid（合併傳播；隨 undo 快照還原）
+function touchEditorEid(kind, eid) { if (_editorTouched && eid != null && _editorTouched[kind]) _editorTouched[kind].add(eid); }
+function transferEditorTouched(absorbedEid, survivorEid) {
+  if (absorbedEid == null || survivorEid == null || absorbedEid === survivorEid) return;
+  if (_editorTouched) for (const set of Object.values(_editorTouched)) if (set.has(absorbedEid)) set.add(survivorEid);
+  _editorEidLineage.set(absorbedEid, survivorEid);
+}
+function inheritEditorTouched(fromEid, toEid) {
+  if (!_editorTouched || fromEid == null || toEid == null) return;
+  for (const set of Object.values(_editorTouched)) if (set.has(fromEid)) set.add(toEid);
+}
+function resolveEditorEidLineage(eid) {
+  let cur = eid; const seen = new Set();
+  while (_editorEidLineage.has(cur) && !seen.has(cur)) { seen.add(cur); cur = _editorEidLineage.get(cur); }
+  return cur;
+}
 function resetEditorMeasure() {
   _editorOpCounts = { merge: 0, split: 0, autoMergeEvents: 0, autoMergeTotal: 0, delete: 0, add: 0, reset: 0, apply: 0, searchReplaceEvents: 0, searchReplacePlaces: 0, undo: 0, redo: 0, textEditEvents: 0, timeEditEvents: 0, reviewToggleEvents: 0 };
   _editorEditTimes = []; _editorFirstEditAt = null; _editorLastEditAt = null; _editorAutoMergeRuns = [];
   _dictAddMeasure = { events: 0, merged: 0, conflicts: 0, appliedPlaces: 0, appliedSegments: 0, saveFailures: 0, examples: [] };
+  _editorTouched = { manual: new Set(), searchReplace: new Set(), dictAdd: new Set(), structural: new Set(), autoMerge: new Set(), timeEdit: new Set(), deleted: new Set(), tooFastOrigin: new Set() };
+  _editorEidLineage = new Map();
   _measureActions = { downloads: 0, downloadsByFormat: {}, dirtyChoices: {}, burninAssDownloads: 0, burninRecordAttempts: 0, ffmpegCmdCopies: 0, declaredCompleteAt: null };
 }
 resetEditorMeasure();
@@ -5048,6 +5069,8 @@ function initEditor(chunks, fmt, itemId = null) {
   if (applyBtn) applyBtn.style.display = 'block';
   window.__closeEditorMorePanel?.(); // PR-B：新一輪不殘留展開的更多面板
   resetEditorMeasure(); // 案一：新一輪編輯計數歸零
+  // 量測甲 G1：基線太快（固定門檻 12）來源 eid，合併時傳播至存活段
+  for (const c of _editorOriginal) { const chars = speechUnits(c.text ?? ''); if (chars >= 4 && chars / Math.max(editorChunkDuration(c), 0.5) > 12) touchEditorEid('tooFastOrigin', c._eid); }
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
   renderEditor();
@@ -5108,6 +5131,8 @@ function editorSnapshot(label) {
   const list = document.getElementById('editorList');
   return {
     chunks: _editorChunks.map(c => cloneEditorChunk(c, true)),
+    touched: _editorTouched ? Object.fromEntries(Object.entries(_editorTouched).map(([k, v]) => [k, [...v]])) : null,
+    eidLineage: [..._editorEidLineage.entries()],
     currentIndex: _editorCurrentIndex,
     scrollTop: list ? list.scrollTop : 0,
     label: label || '結構操作',
@@ -5127,6 +5152,8 @@ function updateEditorUndoUi() {
 }
 function restoreEditorSnapshot(snap) {
   _editorChunks = snap.chunks.map(c => cloneEditorChunk(c, true));
+  if (snap.touched && _editorTouched) for (const k of Object.keys(_editorTouched)) _editorTouched[k] = new Set(snap.touched[k] || []);
+  if (snap.eidLineage) _editorEidLineage = new Map(snap.eidLineage);
   setEditorCurrentIndex(snap.currentIndex);
   renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
   const list = document.getElementById('editorList');
@@ -5204,6 +5231,8 @@ function mergeEditorDirection(dir) {
   const result = editorMergePair(_editorChunks, i);
   if (!result) return false;
   pushEditorUndo(`合併第 ${i + 1}、${i + 2} 段`);
+  transferEditorTouched(b._eid, result.merged._eid);
+  touchEditorEid('structural', result.merged._eid);
   _editorChunks = result.chunks;
   // 局部 DOM 更新：更新合併列、移除被併列、後續列 renumber（不整份重繪）
   const list = document.getElementById('editorList');
@@ -5313,6 +5342,8 @@ function splitEditorCurrent(mode = 'cursor') {
     return false;
   }
   pushEditorUndo(`拆分第 ${idx + 1} 段`);
+  inheritEditorTouched(result.first._eid, result.second._eid);
+  touchEditorEid('structural', result.first._eid); touchEditorEid('structural', result.second._eid);
   _editorNextEid++;
   _editorChunks = result.chunks;
   const list = document.getElementById('editorList');
@@ -5349,6 +5380,7 @@ function editorAutoMergeShort(chunks, threshold) {
   let firstMergedIndex = -1;
   const skippedEids = new Set();
   let skippedEvents = 0;
+  const merges = []; // 量測甲：被吸收→存活 eid 對（傳播用，附加回傳不改既有欄位）
   const canMerge = (a, b) => {
     if (a._speaker != null && b._speaker != null && a._speaker !== b._speaker) return false;
     const gap = (b.timestamp?.[0] ?? 0) - resolveChunkEnd(a);
@@ -5372,6 +5404,7 @@ function editorAutoMergeShort(chunks, threshold) {
     }
     const result = editorMergePair(work, pair);
     if (!result) { i++; continue; }
+    merges.push({ absorbedEid: work[pair + 1]?._eid ?? null, survivorEid: result.merged._eid ?? null });
     work = result.chunks;
     mergedCount++;
     if (firstMergedIndex < 0) firstMergedIndex = pair;
@@ -5380,7 +5413,7 @@ function editorAutoMergeShort(chunks, threshold) {
   const skippedCount = skippedEids.size
     ? work.filter(c => skippedEids.has(c._eid) && editorChunkDuration(c) < threshold).length
     : skippedEvents;
-  return { chunks: work, mergedCount, skippedCount, firstMergedIndex, shortCount };
+  return { chunks: work, mergedCount, skippedCount, firstMergedIndex, shortCount, merges };
 }
 /** 顯示自動合併預覽（頁內面板，不用瀏覽器 confirm）。 */
 function previewEditorAutoMerge() {
@@ -5415,6 +5448,7 @@ function executeEditorAutoMerge() {
   const before = _editorChunks.length;
   const _amBeforeTooFast = editorTooFastIndexes().length;
   pushEditorUndo(`自動合併過短段落（${dry.mergedCount} 處）`);
+  for (const m of dry.merges || []) { transferEditorTouched(m.absorbedEid, m.survivorEid); touchEditorEid('autoMerge', m.survivorEid); }
   _editorChunks = dry.chunks;
   setEditorCurrentIndex(Math.max(0, dry.firstMergedIndex));
   renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
@@ -5501,6 +5535,7 @@ function editorReplaceCurrent() {
   const chunk = _editorChunks[m.index];
   if (!chunk || (chunk.text ?? '').slice(m.start, m.end) !== query) { updateEditorSearchUi(); return false; }
   pushEditorUndo('取代一處文字');
+  touchEditorEid('searchReplace', chunk._eid);
   chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
   refreshEditorRow(m.index);
   markEditorEdited();
@@ -5523,6 +5558,7 @@ function editorReplaceAll() {
   // 由後往前取代，避免同段多處位移
   for (const m of [...matches].reverse()) {
     const chunk = _editorChunks[m.index];
+    touchEditorEid('searchReplace', chunk._eid);
     chunk.text = chunk.text.slice(0, m.start) + replacement + chunk.text.slice(m.end);
   }
   renderEditor({ preserveScroll: true, focusIndex: _editorCurrentIndex, cursor: null });
@@ -5551,6 +5587,8 @@ function toggleEditorSearch(open) {
 function deleteEditorSegment(idx) {
   if (idx < 0 || idx >= _editorChunks.length) return;
   pushEditorUndo(`刪除第 ${idx + 1} 段`);
+  touchEditorEid('deleted', _editorChunks[idx]._eid);
+  touchEditorEid('structural', _editorChunks[idx]._eid);
   _editorChunks.splice(idx, 1);
   const list = document.getElementById('editorList');
   list?.children[idx]?.remove();
@@ -5726,7 +5764,7 @@ function finishAddDict(result, fields, plan, applyCurrent, savedOk) {
     for (const ch of plan.changes) {
       const chunk = _editorChunks.find((c) => c._eid === ch.eid);
       if (chunk && (chunk.text ?? '') === ch.before) {
-        chunk.text = ch.after; appliedPlaces += ch.places; appliedSegments++;
+        chunk.text = ch.after; touchEditorEid('dictAdd', chunk._eid); appliedPlaces += ch.places; appliedSegments++;
         appliedChanges.push(ch);
       }
     }
@@ -5880,6 +5918,7 @@ function bindEditorEvents() {
       if (e.target.classList.contains('editor-text')) {
         if (!_editorChunks[idx]) return;
         _editorChunks[idx].text = e.target.value;
+        touchEditorEid('manual', _editorChunks[idx]._eid);
         editorOp('textEditEvents');
         autoResize(e.target);
         _editorLastSelection = { index: idx, start: e.target.selectionStart, end: e.target.selectionEnd };
@@ -5901,6 +5940,7 @@ function bindEditorEvents() {
       // 新起始時間若已不早於既有結束時間（例如「新增段落」的列被改到很後面），舊結束時間會讓該段落
       // 被 resolveChunkEnd() 夾成只有 1 毫秒；此時改用與「新增段落」相同的預設長度（2 秒）
       if (stamp[1] == null || stamp[1] <= sec) stamp[1] = sec + 2;
+      touchEditorEid('timeEdit', chunk._eid);
       editorOp('timeEditEvents');
     updateEditorRowMeta(row, idx);
     updateEditorCurrentUi();
@@ -6099,6 +6139,7 @@ function bindEditorEvents() {
     }
     pushEditorUndo(`修改第 ${idx + 1} 段結束時間`);
     chunk.timestamp[1] = sec;
+    touchEditorEid('timeEdit', chunk._eid);
     editorOp('timeEditEvents');
     const row = document.getElementById('editorList')?.children[idx];
     if (row) updateEditorRowMeta(row, idx);
@@ -6144,6 +6185,8 @@ function bindEditorEvents() {
     if (!confirm('確定要還原所有編輯嗎？')) return;
     if (_editorOriginal.length) {
       pushEditorUndo('還原至辨識結果');
+      if (_editorTouched) for (const set of Object.values(_editorTouched)) { const keep = set === _editorTouched.tooFastOrigin ? [...set] : null; set.clear(); if (keep) keep.forEach((x) => set.add(x)); }
+      _editorEidLineage = new Map();
       _editorChunks = _editorOriginal.map(c => cloneEditorChunk(c, true));
       setEditorCurrentIndex(0);
       renderEditor({ preserveScroll: true });
@@ -6158,6 +6201,7 @@ function bindEditorEvents() {
     const newStart = last ? (last.timestamp[1] ?? last.timestamp[0] + 2) : 0;
     const chunk = { timestamp: [newStart, newStart + 2], text: '', _eid: _editorNextEid++ };
     _editorChunks.push(chunk);
+    touchEditorEid('structural', chunk._eid);
     const listEl = document.getElementById('editorList');
     if (listEl) {
       const row = buildEditorRow(chunk, _editorChunks.length - 1);
@@ -7688,13 +7732,15 @@ const durs = [], cpsVals = [], charsList = [];
 const tooFast = { '7': 0, '9': 0, '12': 0, '15': 0};
 const tooShort = { '0.8': 0, '1.0': 0, '1.5': 0, '2.0': 0};
 const hist = { under7: 0, from7to9: 0, from9to12: 0, from12to15: 0, over15: 0};
-let unitsTotal = 0, over16 = 0, over2Lines = 0, maxLine = 0;
+let unitsTotal = 0, over16 = 0, over2Lines = 0, maxLine = 0, over32Units = 0;
+const durationBuckets = { under0_8: 0, over7: 0, over10: 0 };
 for (const c of list) {
 const dur = editorChunkDuration(c);
 durs.push(dur);
 for (const t of [0.8, 1.0, 1.5, 2.0]) if (dur < t) tooShort[t.toFixed(1)]++;
+if (dur < 0.8) durationBuckets.under0_8++; if (dur > 7) durationBuckets.over7++; if (dur > 10) durationBuckets.over10++;
 const chars = speechUnits(c.text?? '');
-charsList.push(chars); unitsTotal += chars;
+charsList.push(chars); unitsTotal += chars; if (chars > 32) over32Units++;
 const lines = String(c.text?? '').split('\n');
 if (lines.length > 2) over2Lines++;
 for (const ln of lines) { const n = speechUnits(ln); if (n > maxLine) maxLine = n; if (n > 16) over16++;}
@@ -7711,7 +7757,8 @@ segments: list.length, speechUnitsTotal: unitsTotal,
 durationSec: measureDist(durs), charsPerSegment: measureDist(charsList),
 cps: { includedSegments: cpsVals.length, distribution: measureDist(cpsVals), tooFastByThreshold: tooFast, histogram: hist},
 tooShortByThreshold: tooShort,
-lineLength: { maxLineUnits: maxLine, linesOver16Units: over16, segmentsOver2Lines: over2Lines},
+durationBuckets,
+lineLength: { maxLineUnits: maxLine, linesOver16Units: over16, segmentsOver2Lines: over2Lines, basis: 'literal_newline', segmentsOver32Units: over32Units },
 };
 }
 /** 自動合併四檔模擬（純計算，不動編輯器）：合併次數／合併後段數／合併後太快數。 */
@@ -7741,13 +7788,28 @@ speed9: count(3, 9), speed12: count(3, 12), speed15: count(3, 15),
 gap2: count(2, 12), gap3: count(3, 12), gap5: count(5, 12),
 };
 }
+function measureReviewRegions(marks) {
+// 併區：依 startSec 排序，next.startSec ≤ region.endSec 即併（相接即併）；byKind 加總可 > total
+const sorted = (marks || []).map((m, i) => ({ m, i })).sort((a, b) => (a.m.startSec ?? 0) - (b.m.startSec ?? 0));
+const regions = [];
+for (const { m, i } of sorted) {
+const start = m.startSec ?? 0, end = m.endSec ?? start;
+const last = regions[regions.length - 1];
+if (last && start <= last.endSec) { last.endSec = Math.max(last.endSec, end); last.markIndexes.push(i); last.kinds.add(m.kind || 'unknown'); }
+else regions.push({ startSec: start, endSec: end, markIndexes: [i], kinds: new Set([m.kind || 'unknown']) });
+}
+const byKind = {}; let mixed = 0, coveredSec = 0;
+for (const r of regions) { for (const k of r.kinds) byKind[k] = (byKind[k] || 0) + 1; if (r.kinds.size >= 2) mixed++; coveredSec += Math.max(0, r.endSec - r.startSec); }
+return { regions, summary: { total: regions.length, byKind, mixed }, markCoveredSec: coveredSec };
+}
 function measureReviewSummary(marks) {
 const byKind = {}, byCode = {};
 for (const m of marks || []) {
 byKind[m.kind || 'unknown'] = (byKind[m.kind || 'unknown'] || 0) + 1;
 for (const c of m.codes || []) byCode[c] = (byCode[c] || 0) + 1;
 }
-return { total: (marks || []).length, byKind, byCode};
+const rg = measureReviewRegions(marks);
+return { total: (marks || []).length, byKind, byCode, regions: rg.summary, markCoveredSec: rg.markCoveredSec };
 }
 /** 辨識完成凍結基線快照掛批次項目（設定讀辨識當下實際用值，之後改畫面不污染）。 */
 function freezeRecognitionSnapshot(item, result) {
@@ -7768,6 +7830,7 @@ userPromptChars: (st.userPrompt || '').length, userPromptHash: st.userPrompt? me
 promptTextChars: (st.promptText || '').length, promptTextHash: st.promptText? measureHash(st.promptText): null,
 promptMaxTokens: st.promptMaxTokens?? null, shortPrompt:!!st.shortPrompt,
 promptTokensUsed: m.promptInfo?.used?? null, promptTokensTotal: m.promptInfo?.total?? null,
+promptInfoReason: (st.userPrompt || st.useDictInPrompt) ? (m.promptInfo ? (m.promptInfo.reason ?? null) : 'not_reported') : 'not_enabled',
 dictEntries: st.dictEntries?? null, dictHash: st.dictJson? measureHash(st.dictJson): null,
 useDictInPrompt:!!st.useDictInPrompt, promptTermsEnabled:!!st.promptTermsEnabled, exactCorrectionEnabled:!!st.exactCorrectionEnabled,
  dictCustomEntries: st.dictCustomEntries?? null, vocabSettingsVersion: st.vocabSettingsVersion?? null, dictSource: st.dictSource?? null,
@@ -7789,7 +7852,7 @@ skippedWindows: m.skippedWindows?? [], skippedCount: result.skippedCount?? 0,
 loopTrimmedTotal: m.loopTrimmedTotal?? 0, loopRetryEvents: m.loopRetryEvents?? 0, loopRetryOk: m.loopRetryOk?? 0,
 seekRetryEvents: m.seekRetryEvents?? 0, flaggedWindows: m.flaggedWindows?? 0,
 chunkFailures: m.chunkFailures?? 0, errorKinds: m.errorKinds?? {}, workerReloads: m.workerReloads?? 0,
-gapFillAttempts: m.gapFillAttempts?? 0, gapFillWords: m.gapFillWords?? 0, seamMarks: m.seamMarks?? 0,
+gapFillAttempts: m.gapFillAttempts?? 0, gapFillWords: m.gapFillWords?? 0, gapFillFailures: m.gapFillFailures?? 0, gapFillEmpty: m.gapFillEmpty?? 0, seamMarks: m.seamMarks?? 0,
 promptLeak: m.promptLeak?? null, resumeFromChunk: m.resumeFromChunk?? 0, resumedChunks: m.resumedChunks?? 0,
 },
 postAudit: m.postAudit?? null,
@@ -7803,7 +7866,7 @@ inferenceMs: m.inferenceMs?? null, diarMs: m.diarMs?? null, postMs: m.postMs?? n
 backendAtStart: m.backendAtStart?? null, dtypeAtStart: m.dtypeAtStart?? null,
 perf: m.perf?? null, startedAt: m.startedAt?? null,
 },
-baselineChunks: (result.chunks?? []).map((c) => ({ timestamp: c.timestamp? [...c.timestamp]: null, text: c.text?? '', _eid: c._eid?? null, _speaker: c._speaker?? null})),
+baselineChunks: (result.chunks?? []).map((c, i) => ({ timestamp: c.timestamp? [...c.timestamp]: null, text: c.text?? '', _eid: c._eid?? i + 1, _speaker: c._speaker?? null})), // D4：賦 eid 供離線對齊（與 initEditor 賦序一致）
 promptTextFull: st.promptText || '', userPromptFull: st.userPrompt || '',
 };
 } catch (_) { /* 快照失敗不影響辨識結果 */}
@@ -7820,17 +7883,33 @@ let changed = 0, timeChanged = 0, added = 0;
 const examples = [], changedRanges = [];
 const stripPunct = (t) => String(t?? '').replace(/[\s，。？！；：、,.!?;:「」『』（）()]/g, '');
 const cats = { punctuationOnly: 0, numberChange: 0, englishChange: 0, other: 0};
+const manualCats = { punctuationOnly: 0, numberChange: 0, englishChange: 0, other: 0};
+const touched = bound ? _editorTouched : null;
+const sourceOf = (eid) => {
+if (!touched || eid == null) return 'unknown';
+const hits = [];
+if (touched.manual.has(eid)) hits.push('manual');
+if (touched.searchReplace.has(eid)) hits.push('search_replace');
+if (touched.dictAdd.has(eid)) hits.push('dict_add');
+if (touched.autoMerge.has(eid)) hits.push('auto_merge');
+if (touched.structural.has(eid)) hits.push('structural');
+return hits.length === 0 ? 'unknown' : hits.length === 1 ? hits[0] : 'mixed';
+};
+const classify = (c, b, target) => {
+if (stripPunct(c.text) === stripPunct(b.text)) target.punctuationOnly++;
+else if ((String(c.text).match(/\d+/g) || []).join()!== (String(b.text).match(/\d+/g) || []).join()) target.numberChange++;
+else if ((String(c.text).match(/[A-Za-z]+/g) || []).join()!== (String(b.text).match(/[A-Za-z]+/g) || []).join()) target.englishChange++;
+else target.other++;
+};
 current.forEach((c, idx) => {
 const b = (c._eid!= null && baseByEid.has(c._eid)) ? baseByEid.get(c._eid) : baseline[idx];
 if (!b) { added++; return;}
 if ((c.text?? '')!== (b.text?? '')) {
 changed++;
 changedRanges.push([c.timestamp?.[0]?? 0, resolveChunkEnd(c)]);
-if (stripPunct(c.text) === stripPunct(b.text)) cats.punctuationOnly++;
-else if ((String(c.text).match(/\d+/g) || []).join()!== (String(b.text).match(/\d+/g) || []).join()) cats.numberChange++;
-else if ((String(c.text).match(/[A-Za-z]+/g) || []).join()!== (String(b.text).match(/[A-Za-z]+/g) || []).join()) cats.englishChange++;
-else cats.other++;
-if (examples.length < 30) examples.push({ index: idx, startSec: c.timestamp?.[0]?? null, before: String(b.text?? '').slice(0, 120), after: String(c.text?? '').slice(0, 120)});
+classify(c, b, cats);
+if (touched && c._eid != null && touched.manual.has(c._eid)) classify(c, b, manualCats);
+if (examples.length < 30) examples.push({ index: idx, startSec: c.timestamp?.[0]?? null, before: String(b.text?? '').slice(0, 120), after: String(c.text?? '').slice(0, 120), source: sourceOf(c._eid) });
 }
 if (JSON.stringify(c.timestamp)!== JSON.stringify(b.timestamp)) timeChanged++;
 });
@@ -7843,6 +7922,52 @@ const hit = changedRanges.some(([a, b]) => a < (mk.endSec?? 0) && b > (mk.startS
 if (isRev) { reviewed++; if (hit) reviewedChanged++; else reviewedUnchanged++;}
 else if (hit) unreviewedChanged++;
 });
+// ── 量測甲 G1：純手動淨計數＋分 kind/code 精確率（manual 口徑）──
+const textDiffEids = new Set(), addedEids = new Set();
+if (bound) current.forEach((c) => {
+if (c._eid == null) return;
+const b = baseByEid.get(c._eid);
+if (!b) addedEids.add(c._eid);
+else if ((c.text ?? '') !== (b.text ?? '')) textDiffEids.add(c._eid);
+});
+const netCount = (set) => !bound ? null : current.filter((c) => c._eid != null && set.has(c._eid) && (textDiffEids.has(c._eid) || addedEids.has(c._eid))).length;
+const manualChangedEidSet = new Set(bound ? current.filter((c) => c._eid != null && touched.manual.has(c._eid) && (textDiffEids.has(c._eid) || addedEids.has(c._eid))).map((c) => c._eid) : []);
+const manualChangedSegments = bound ? manualChangedEidSet.size : null;
+const pureManualChangedSegments = bound ? [...manualChangedEidSet].filter((eid) => !touched.searchReplace.has(eid) && !touched.dictAdd.has(eid) && !touched.autoMerge.has(eid)).length : null;
+const manualRanges = bound ? current.filter((c) => manualChangedEidSet.has(c._eid)).map((c) => [c.timestamp?.[0] ?? 0, resolveChunkEnd(c)]) : [];
+const deletedBaseline = bound ? baseline.filter((c) => c._eid != null && touched.deleted.has(c._eid) && !curEids.has(c._eid)) : [];
+const deletedRanges = deletedBaseline.map((c) => [c.timestamp?.[0] ?? 0, resolveChunkEnd(c)]);
+const overlap = (ranges, mk) => ranges.some(([a, b]) => a < (mk.endSec ?? 0) && b > (mk.startSec ?? 0));
+const groupStats = () => ({ total: 0, reviewed: 0, reviewedAndChanged: 0, reviewedUnchanged: 0, reviewedAndDeleted: 0, precisionProxy: null });
+const byKind = {}, byCode = {};
+let reviewedManualChanged = 0, reviewedManualUnchanged = 0, unreviewedManualChanged = 0, reviewedAndDeleted = 0;
+marks.forEach((mk, i) => {
+const isRev = _rail.reviewed.has(`${item.id}:${i}`);
+const hitManual = bound && overlap(manualRanges, mk);
+const hitDeleted = bound && overlap(deletedRanges, mk);
+if (isRev && hitManual) reviewedManualChanged++; else if (isRev) reviewedManualUnchanged++;
+else if (hitManual) unreviewedManualChanged++;
+if (isRev && hitDeleted) reviewedAndDeleted++;
+const bump = (g) => { g.total++; if (isRev) { g.reviewed++; if (hitManual) g.reviewedAndChanged++; else g.reviewedUnchanged++; if (hitDeleted) g.reviewedAndDeleted++; } };
+bump(byKind[mk.kind || 'unknown'] ??= groupStats());
+for (const code of mk.codes || []) bump(byCode[code] ??= groupStats());
+});
+for (const g of [...Object.values(byKind), ...Object.values(byCode)]) g.precisionProxy = (bound && g.reviewed > 0) ? g.reviewedAndChanged / g.reviewed : null;
+const rg = measureReviewRegions(marks);
+let regReviewedAll = 0, regReviewedAny = 0, regReviewedAndChanged = 0;
+for (const r of rg.regions) {
+const revCount = r.markIndexes.filter((i) => _rail.reviewed.has(`${item.id}:${i}`)).length;
+if (revCount > 0) regReviewedAny++;
+if (revCount === r.markIndexes.length) { regReviewedAll++; if (bound && overlap(manualRanges, r)) regReviewedAndChanged++; }
+}
+const manualChangedInMarks = bound ? manualRanges.filter(([a, b]) => marks.some((mk) => a < (mk.endSec ?? 0) && b > (mk.startSec ?? 0))).length : null;
+const tooFastOf = (threshold) => {
+if (!bound) return { baseline: null, manualChanged: null, rate: null };
+const baseEids = baseline.filter((c) => { const chars = speechUnits(c.text ?? ''); return chars >= 4 && chars / Math.max(editorChunkDuration(c), 0.5) > threshold; }).map((c) => c._eid).filter((x) => x != null);
+const num = baseEids.filter((eid) => manualChangedEidSet.has(resolveEditorEidLineage(eid))).length;
+return { baseline: baseEids.length, manualChanged: num, rate: baseEids.length > 0 ? num / baseEids.length : null };
+};
+const tf12 = tooFastOf(12), tfSel = tooFastOf(_editorCpsThreshold);
 let activeSec = null;
 if (bound && _editorEditTimes.length) {
 let sum = 0;
@@ -7856,7 +7981,32 @@ changedSegments: changed, timeChangedSegments: timeChanged, addedSegments: added
 changeCategories: cats, changeExamples: examples,
 review: { total: marks.length, reviewed, unreviewed: marks.length - reviewed,
 reviewedAndChanged: reviewedChanged, reviewedUnchanged, unreviewedChanged,
-precisionProxy: reviewed > 0? reviewedChanged / reviewed: null},
+precisionProxy: reviewed > 0? reviewedChanged / reviewed: null, precisionProxyBasis: 'legacy_all_changed',
+precisionProxyManual: bound && reviewed > 0 ? reviewedManualChanged / reviewed : null,
+reviewedAndChangedManual: bound ? reviewedManualChanged : null,
+reviewedUnchangedManual: bound ? reviewedManualUnchanged : null,
+unreviewedChangedManual: bound ? unreviewedManualChanged : null,
+reviewedAndDeleted: bound ? reviewedAndDeleted : null,
+byKind, byCode,
+regions: { ...rg.summary, reviewedAll: regReviewedAll, reviewedAny: regReviewedAny,
+reviewedAndChanged: bound ? regReviewedAndChanged : null,
+precisionProxy: bound && regReviewedAll > 0 ? regReviewedAndChanged / regReviewedAll : null },
+markCoveredSec: rg.markCoveredSec,
+coverageRate: bound && manualChangedSegments > 0 ? manualChangedInMarks / manualChangedSegments : null,
+manualChangedInMarks },
+manualChangedSegments, pureManualChangedSegments,
+manualChangedAddedSegments: bound ? [...manualChangedEidSet].filter((eid) => addedEids.has(eid)).length : null,
+searchReplaceChangedSegments: bound ? netCount(touched.searchReplace) : null,
+dictAddChangedSegments: bound ? netCount(touched.dictAdd) : null,
+structuralChangedSegments: bound ? netCount(touched.structural) : null,
+autoMergeChangedSegments: bound ? netCount(touched.autoMerge) : null,
+manualDeletedSegments: bound ? deletedBaseline.length : null,
+manualAndSearchOverlap: bound ? [...manualChangedEidSet].filter((eid) => touched.searchReplace.has(eid)).length : null,
+manualChangeCategories: bound ? manualCats : null,
+emptySegments: current.filter((c) => !(c.text ?? '').trim()).length,
+tooFastBaseline12: tf12.baseline, tooFastManualChanged: tf12.manualChanged, tooFastManualChangedRate: tf12.rate,
+tooFastSelectedThreshold: _editorCpsThreshold, tooFastSelectedBaseline: tfSel.baseline,
+tooFastSelectedManualChanged: tfSel.manualChanged, tooFastSelectedManualChangedRate: tfSel.rate,
 ops: bound? {..._editorOpCounts}: null,
 autoMergeRuns: bound? _editorAutoMergeRuns.slice(): [],
 firstEditAt: bound && _editorFirstEditAt? new Date(_editorFirstEditAt).toISOString(): null,
@@ -7949,6 +8099,8 @@ reviewMarks: sum((f) => f.recognition?.review?.total),
 tooFast12Baseline: sum((f) => f.recognition?.stats?.cps?.tooFastByThreshold?.['12']),
 tooFast12AtExport: sum((f) => f.editorAtExport.stats.cps.tooFastByThreshold['12']),
 changedSegments: sum((f) => f.editorAtExport.changedSegments),
+manualChangedSegments: files.some((f) => f.editorAtExport.manualChangedSegments == null) ? null : sum((f) => f.editorAtExport.manualChangedSegments),
+pureManualChangedSegments: files.some((f) => f.editorAtExport.pureManualChangedSegments == null) ? null : sum((f) => f.editorAtExport.pureManualChangedSegments),
 dictAddEvents: sum((f) => f.editorAtExport.dictAdds?.events),
 dictAddAppliedPlaces: sum((f) => f.editorAtExport.dictAdds?.appliedPlaces),
 },
@@ -7963,6 +8115,7 @@ const tf = (s) => s? `7:${s.cps.tooFastByThreshold['7']} 9:${s.cps.tooFastByThre
 lines.push(`【${f.file.name}】${f.durationSec!= null? `${(f.durationSec / 60).toFixed(1)} 分鐘`: ''} 模型 ${f.settings?.model?? '—'} 後端 ${f.settings?.backend?? '—'} dtype ${typeof f.settings?.dtype === 'object'? JSON.stringify(f.settings.dtype): (f.settings?.dtype?? '—')}`);
 if (r) lines.push(` 辨識基線：${r.stats.segments} 段，待確認 ${r.review.total} 處，太快（門檻 7/9/12/15）${tf(r.stats)}，CPS 中位 ${r.stats.cps.distribution.median?.toFixed(1)?? '—'}／最大 ${r.stats.cps.distribution.max?.toFixed(1)?? '—'}`);
 lines.push(` 匯出當下：${e.stats.segments} 段，太快 ${tf(e.stats)}（目前選用門檻 ${data.exportState.cpsThresholdSelected}），已改 ${e.changedSegments} 段，待確認已打勾 ${e.review.reviewed}/${e.review.total}`);
+if (e.manualChangedSegments != null) lines.push(` 手動修正 ${e.manualChangedSegments} 段（純手動 ${e.pureManualChangedSegments}）；打勾精確率（手動口徑）${e.review.precisionProxyManual != null ? Math.round(e.review.precisionProxyManual * 100) + '%' : '—'}`);
 const _cp = f.postAudit?.changedPlacesByStep, _da = e.dictAdds;
 if ((_cp && (_cp.medicalExact > 0 || _cp.fuzzy > 0)) || (_da && _da.events > 0)) lines.push(` 詞典校正：精確 ${_cp?.medicalExact ?? 0} 處／模糊 ${_cp?.fuzzy ?? 0} 處；本檔加入詞典 ${_da?.events ?? 0} 條（套用 ${_da?.appliedPlaces ?? 0} 處）`);
 if (f.performance?.elapsedSec!= null) lines.push(` 辨識耗時 ${(f.performance.elapsedSec / 60).toFixed(1)} 分鐘（realtime factor ${f.performance.realtimeFactor?.toFixed(2)?? '—'}）`);
@@ -10223,7 +10376,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     uvrEnabled: !!document.getElementById('tog_uvr')?.checked, uvr: null, modelLoadMs: null, decodeMs: null, planMs: null,
     inferenceMs: null, diarMs: null, postMs: null, backendAtStart: _lastBackend, dtypeAtStart: _lastDtype,
     loopTrimmedTotal: 0, loopRetryEvents: 0, loopRetryOk: 0, seekRetryEvents: 0, flaggedWindows: 0,
-    chunkFailures: 0, workerReloads: 0, errorKinds: {}, gapFillAttempts: 0, gapFillWords: 0, seamMarks: 0,
+    chunkFailures: 0, workerReloads: 0, errorKinds: {}, gapFillAttempts: 0, gapFillWords: 0, gapFillFailures: 0, gapFillEmpty: 0, seamMarks: 0,
     rawSegmentsBeforeDedup: null, dedupRemoved: null, diar: null, settings: null, plan: null, audioMeta: null, vadMeta: null, vadMs: null };
   _lastDecodeMeta = null; _lastVadMeta = null; _lastVadMs = null; _lastUvrMeta = null; _lastNormalizeMeta = null; _lastPromptInfo = null;
   setPauseUi(pauseRequested ? 'pending' : 'hide');   // r10c 上線後覆核 S-C：批次下一檔準備中（下載模型、人聲分離）不顯示「暫停」，已按暫停則顯示等待中
@@ -10542,6 +10695,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                   if (ws >= gap.from - 0.2 && ws < gap.to - 0.05 && (resumeSec == null || ws >= resumeSec - 0.05)) gapWords.push({ text: c.text, s: ws, e: b + gst });
                 }
                 _m.gapFillWords += gapWords.length;
+                if (!gapWords.length) _m.gapFillEmpty++;
                 log(gapWords.length
                   ? `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處原本沒有字，已補聽一次，補回 ${gapWords.length} 個字`
                   : `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽一次，沒有聽到說話`, 'info');
@@ -10550,6 +10704,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                   reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '這段一直重複同一句話或同一個詞，已自動截掉，可能漏字', kind: 'loop' });
                 }
               } else {
+                _m.gapFillFailures++;
                 reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '兩段接縫處可能漏字，建議重聽', kind: 'seam' });   // S-k：往前留 2 秒
                 log(`⚠ ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽失敗，已標記待確認`, 'warn');
                 // 覆核 r3 S-i：逾時／當掉／記憶體不足 → 那個 Worker 可能還在跑，比照主段落重建再繼續（重建失敗只記錄，下一段照常處理）
