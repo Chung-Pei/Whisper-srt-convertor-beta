@@ -12626,9 +12626,10 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
       if (plain.includes(term)) continue;
       if (plain.includes(zh)) continue;
 
-      // 滑動視窗：±1 字元長度；使用注音相似度取代純字元比較
-      let replaced = false;
-      for (let winLen = tLen - 1; winLen <= tLen + 1 && !replaced; winLen++) {
+      // 滑動視窗：±1 字元長度；使用注音相似度取代純字元比較。
+      // D7 多處放寬：同段同候選詞的每一處都替換（原為每候選每段至多一處，基線「維生物」同段第二處起漏校 9 處）；
+      // 守衛（保護詞遮罩）先行，避免同型誤配被放大。命中後 start 跳過 marker（3 字元）續掃，winLen 換檔重掃時 marker 視窗自動跳過。
+      for (let winLen = tLen - 1; winLen <= tLen + 1; winLen++) {
         if (winLen < 2) continue;
         let start = 0;
         while (start <= text.length - winLen) {
@@ -12643,8 +12644,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
             // term＝實際命中的候選詞（可能是別稱，如胃鏡咬微鏡時 zh=內視鏡、term=胃鏡），log 才看得出真兇
             if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim, term });
             text = text.slice(0, start) + guard(en ? `${zh} (${en})` : zh) + text.slice(start + winLen);
-            replaced = true;
-            break; // 外層 for 因 replaced=true 隨即結束，start 不再被讀取
+            start += 3;   // 跳過剛寫入的 guard marker，續掃同一 winLen 的後續處
           } else {
             start++;
           }

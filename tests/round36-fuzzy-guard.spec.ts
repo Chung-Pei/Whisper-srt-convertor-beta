@@ -98,4 +98,30 @@ test.describe('模糊守衛', () => {
 			expect(fuzzy.placeExamples[0]).toMatchObject({ raw: '微鏡', zh: '內視鏡', term: '胃鏡' });
 		} finally { await ctx.close(); }
 	});
+
+	test('G-04 D7 多處放寬：同段同詞全改', async ({ browser }) => {
+		const { ctx, page } = await open(browser);
+		try {
+			const r = await page.evaluate(async (dict) => {
+				const T = (window as any).__t;
+				const texts = [
+					'維生物很多，維生物會繁殖',
+					'維生物維生物',
+					'顯微鏡與顯微鏡，維生物與維生物',
+				];
+				const subs = texts.map((text, i) => ({ index: i + 1, start: i * 3, end: i * 3 + 3, text }));
+				const audit: any[] = [];
+				const withAudit = await T.applyFuzzyMedicalDict(subs, dict, 0.75, undefined, audit);
+				const noAudit = await T.applyFuzzyMedicalDict(subs, dict, 0.75);
+				return { out: withAudit.map((x: any) => x.text), noOut: noAudit.map((x: any) => x.text), audit };
+			}, DICT);
+			expect(r.out).toEqual(r.noOut);
+			expect(r.out[0]).toBe('微生物 (Microorganism)很多，微生物 (Microorganism)會繁殖');
+			expect(r.out[1]).toBe('微生物 (Microorganism)微生物 (Microorganism)');
+			expect(r.out[2]).toBe('顯微鏡與顯微鏡，微生物 (Microorganism)與微生物 (Microorganism)');
+			expect(r.out.join('')).not.toContain('\x00');
+			expect(r.audit.filter((a: any) => a.zh === '微生物')).toHaveLength(6);
+			expect(r.audit.filter((a: any) => a.zh === '內視鏡')).toHaveLength(0);
+		} finally { await ctx.close(); }
+	});
 });
