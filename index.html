@@ -12403,7 +12403,7 @@ function buildDictMap(dict) {
   for (const entry of dict) {
     const variants = entry.raw.split('|').map(v => v.trim()).filter(Boolean);
     for (const v of variants) {
-      if (v) map.set(v, { zh: entry.zh, en: entry.en });
+      if (v) map.set(v, { zh: entry.zh, en: entry.en, origin: entry._origin ?? null });
     }
   }
   // 依長度由長到短排序，確保優先匹配更長詞彙
@@ -12558,10 +12558,10 @@ function guardMarker(i) { return '\x00' + String.fromCharCode(GUARD_BASE + i) + 
  *  改為 async 並接受切片器；不傳切片器時行為等同同步。 */
 async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER, audit = null, annotate = true) {
   const entries = [];
-  for (const [raw, { zh, en }] of dictMap) {
+  for (const [raw, { zh, en, origin }] of dictMap) {
     const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // 避免替換已被標注的位置（已標注者後面緊接「(」；守護標記的格式見 guardMarker）
-    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: (annotate && en) ? `${zh} (${en})` : zh, raw, zh, en: en ?? '' });
+    entries.push({ re: new RegExp(`${escaped}(?!\\s*\\()`, 'g'), result: (annotate && en) ? `${zh} (${en})` : zh, raw, zh, en: en ?? '', origin: origin ?? null });
   }
 
   const out = new Array(subs.length);
@@ -12582,7 +12582,7 @@ async function applyMedicalDict(subs, dictMap, slicer = NOOP_SLICER, audit = nul
       if (audit) {
         let places = 0;
         text = text.replace(e.re, () => { places++; return marker; });
-        if (places > 0) audit.push({ segmentIndex: k, raw: e.raw, zh: e.zh, en: e.en, places, similarity: null });
+        if (places > 0) audit.push({ segmentIndex: k, raw: e.raw, zh: e.zh, en: e.en, places, similarity: null, origin: e.origin });
       } else {
         text = text.replace(e.re, marker);
       }
@@ -12931,7 +12931,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
   for (const entry of dict) {
     const targets = [entry.zh, ...entry.raw.split('|').map(v => v.trim()).filter(Boolean)];
     for (const t of targets) {
-      if (t && t.length >= 2) candidates.push({ term: t, zh: entry.zh, en: entry.en, prof: phoneticProfile(t) });
+      if (t && t.length >= 2) candidates.push({ term: t, zh: entry.zh, en: entry.en, origin: entry._origin ?? null, prof: phoneticProfile(t) });
     }
   }
   // 按長度由長到短，避免短詞先蓋掉長詞
@@ -12976,7 +12976,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
     countCandidateHits(text, idx, hits);
 
     for (let ci = 0; ci < candidates.length; ci++) {
-      const { term, zh, en, prof } = candidates[ci];
+      const { term, zh, en, origin, prof } = candidates[ci];
       const tLen = term.length;
       if (tLen < 2) continue;
       if (!idx.unsafe[ci] && hits[ci] < idx.need[ci]) continue;      // 預篩：必然不替換者整個略過
@@ -13001,7 +13001,7 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
           const sim = phoneticSimilarityFromProfiles(wp, prof);
           if (sim >= threshold) {
             // term＝實際命中的候選詞（可能是別稱，如胃鏡咬微鏡時 zh=內視鏡、term=胃鏡），log 才看得出真兇
-            if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim, term });
+            if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim, term, origin });
             text = text.slice(0, start) + guard(en ? `${zh} (${en})` : zh) + text.slice(start + winLen);
             start += 3;   // 跳過剛寫入的 guard marker，續掃同一 winLen 的後續處
           } else {
@@ -13138,6 +13138,9 @@ async function applyPostProcessing(chunks, opts = {}) {
   // medicalDict 在 UI 端是就地修改（splice／改欄位），不快照會讀到半改狀態。
   const cfg = opts.cfg ?? JSON.parse(JSON.stringify(getPostConfig()));   // opts.cfg：呼叫端已快照（日誌項數與實際套用一致）
   const dictSnap = JSON.parse(JSON.stringify(medicalDict));
+  // 量測乙 G2 歸屬：沿 vocabCustomEntryCount 的 JSON 比對定義（改過的內建條目算 custom），不改儲存格式
+  { const _builtin = new Set(DEFAULT_MEDICAL_DICT.map((e) => JSON.stringify(e)));
+    for (const e of dictSnap) e._origin = _builtin.has(JSON.stringify(e)) ? 'builtin' : 'custom'; }
   if (!Object.values(cfg).some(v => v !== false && v !== null)) return chunks;
 
   let subs = chunksToSubs(chunks);
@@ -13147,6 +13150,25 @@ async function applyPostProcessing(chunks, opts = {}) {
     const step = postAuditStep(name, _auditPrev, subs);
     if (collector) {
       step.changedPlaces = collector.reduce((a, x) => a + (x.places || 0), 0);
+      // 量測乙 G2：slice 前全量聚合（加總＝changedPlaces）＋命中歸屬
+      step.placesByOrigin = { custom: 0, builtin: 0 };
+      for (const x of collector) if (x.origin === 'custom' || x.origin === 'builtin') step.placesByOrigin[x.origin] += (x.places || 0);
+      const _agg = (keyOf, cap) => {
+        const m = new Map();
+        for (const x of collector) {
+          const key = String(keyOf(x) ?? '').slice(0, 30);
+          if (!m.has(key)) m.set(key, { key, places: 0, _segs: new Set() });
+          const g = m.get(key); g.places += (x.places || 0); g._segs.add(x.segmentIndex);
+        }
+        const all = [...m.values()].sort((a, b) => b.places - a.places || (a.key < b.key ? -1 : 1));
+        const top = all.slice(0, cap).map((g) => ({ key: g.key, places: g.places, segments: g._segs.size }));
+        const rest = all.slice(cap);
+        const otherSegs = new Set(); let otherPlaces = 0;
+        for (const g of rest) { otherPlaces += g.places; for (const sg of g._segs) otherSegs.add(sg); }
+        return { top, other: { places: otherPlaces, segments: otherSegs.size } };
+      };
+      if (name === 'fuzzy') { const a = _agg((x) => x.term ?? x.zh, 50); step.placesByTermTop = a.top; step.placesOther = a.other; }
+      else if (name === 'medicalExact') { const a = _agg((x) => x.raw, 20); step.placesByRawTop = a.top; step.placesOther = a.other; }
       step.placeExamples = collector.slice(0, 10).map((x) => ({ segmentIndex: x.segmentIndex,
         raw: String(x.raw ?? '').slice(0, 30), zh: String(x.zh ?? '').slice(0, 30),
         en: String(x.en ?? '').slice(0, 60), similarity: x.similarity ?? null,
