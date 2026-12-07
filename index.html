@@ -1180,10 +1180,25 @@
   /* 夾層瘦身 C1：編輯中外觀列退場（完成/燒入階段才出現）；空列不占 margin，-54 才成立 */
   .preview-style-details[hidden] { display: none !important; }
   .preview-collapse-row[hidden] { display: none !important; }
-  /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
-  @media (min-width: 1024px) {
-    body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
-    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap { max-width: 480px; }
+  /* 夾層瘦身 C6/Q1：編輯時影片真高度封頂 32vh（內層 shrink-wrap，全長寬比不變形、
+     overlay 貼畫面）；展開外觀＝隱含放大解除封頂；手動放大 480 寬、狀態互不覆寫。
+     手機不縮（同屏本不可能，縮小只傷原生控制列）；音訊不封頂。 */
+  .preview-media-inner { position: relative; width: 100%; line-height: 0; }
+  .preview-media-wrap.audio-mode .preview-media-inner { height: 100%; }
+  .preview-media-zoom { display: none; position: absolute; top: 6px; right: 6px; z-index: 3;
+    min-height: 44px; padding: 0.35rem 0.7rem; border-radius: 999px; border: 1px solid rgba(255,255,255,0.65);
+    background: rgba(0,0,0,0.65); color: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+  .preview-media-zoom.show { display: inline-flex; align-items: center; }
+  @media (min-width: 768px) {
+    body[data-stage="review"] .preview-media-wrap { width: fit-content; max-width: min(360px, 100%); }
+    body[data-stage="review"] .preview-media-wrap.audio-mode { width: 100%; max-width: 480px; }
+    body[data-stage="review"] .preview-media-inner { width: auto; }
+    body[data-stage="review"] .preview-media-wrap.audio-mode .preview-media-inner { width: 100%; }
+    body[data-stage="review"] .preview-media-wrap video { width: auto; max-width: 360px; max-height: 32vh; }
+    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap,
+    body[data-stage="review"] .preview-media-wrap.media-enlarged { max-width: min(480px, 100%); }
+    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap video,
+    body[data-stage="review"] .preview-media-wrap.media-enlarged video { max-width: 480px; max-height: none; }
   }
   /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
      收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
@@ -8933,6 +8948,52 @@ function syncPreviewReviewVisibility() {
 }
 _previewReviewMq.addEventListener?.('change', syncPreviewReviewVisibility);
 
+/** 夾層瘦身 C6/M4：放大 pill 只在封頂實際生效（或已放大）時出現，否則是死按鈕。
+ *  逐檔記憶 item._mediaEnlarged；展開外觀時隱藏（已隱含放大），狀態互不覆寫。 */
+function syncMediaZoom(panel, item) {
+  const pill = panel?.querySelector('.preview-media-zoom');
+  if (!pill || !item) return;
+  const media = panel.querySelector('.preview-media-el');
+  const wrap = panel.querySelector('.preview-media-wrap');
+  const appearanceOpen = !!panel.querySelector('.preview-style-details[open]');
+  let capEffective = false;
+  if (media && media.videoWidth > 0 && media.videoHeight > 0) {
+    const uncappedH = media.videoHeight / media.videoWidth * Math.min(360, media.videoWidth);
+    capEffective = uncappedH > window.innerHeight * 0.32 + 2;
+  }
+  const show = document.body.dataset.stage === 'review' && window.innerWidth >= 768
+    && !appearanceOpen && (capEffective || !!item._mediaEnlarged);
+  if (!show && document.activeElement === pill) {
+    (panel.querySelector('.focus-card:not([hidden])') || media)?.focus?.({ preventScroll: true });
+    if (document.activeElement === pill) pill.blur();
+  }
+  pill.classList.toggle('show', show);
+  pill.setAttribute('aria-pressed', String(!!item._mediaEnlarged));
+  pill.textContent = item._mediaEnlarged ? '縮回同屏' : '放大影片';
+  wrap?.classList.toggle('media-enlarged', !!item._mediaEnlarged);
+}
+function syncAllMediaZoom() {
+  document.querySelectorAll('.item-preview-panel').forEach((panel) => {
+    const item = batchQueue.find((i) => i.id === Number(panel.dataset.id));
+    if (item) syncMediaZoom(panel, item);
+  });
+}
+window.addEventListener('resize', syncAllMediaZoom);
+/** 夾層瘦身 M5：頁面條件式對齊媒體頂（已對齊不捲，保打勾迴圈不抖）；
+ *  <768 手機維持不捲頁面（Q6，虛擬鍵盤另案）。回傳是否有捲動。 */
+function alignMediaTop(panel, force = false) {
+  if (!panel || window.innerWidth < 768) return false;
+  const wrap = panel.querySelector('.preview-media-wrap');
+  if (!wrap) return false;
+  const r = wrap.getBoundingClientRect();
+  const actionTop = document.getElementById('actionBar')?.getBoundingClientRect().top ?? window.innerHeight;
+  const tb = document.getElementById('editorToolbar')?.getBoundingClientRect();
+  const aligned = r.top >= -2 && r.top <= 8 && (!tb || tb.bottom <= actionTop + 2);
+  if (aligned && !force) return false;
+  window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 4), behavior: railSmooth() });
+  return true;
+}
+
 function buildPreviewPanel(item) {
   const panel = document.createElement('div');
   panel.className = 'item-preview-panel';
@@ -8944,9 +9005,12 @@ function buildPreviewPanel(item) {
     : `<audio class="preview-media-el" src="${escapeHtml(item.previewUrl)}" controls></audio>`;
 
   panel.innerHTML = `
-    <div class="preview-media-wrap${isVideo ? '' : ' audio-mode'}">
+    <div class="preview-media-wrap${isVideo ? '' : ' audio-mode'}${item._mediaEnlarged ? ' media-enlarged' : ''}">
+      <div class="preview-media-inner">
       ${mediaTag}
       <div class="preview-overlay"></div>
+      ${isVideo ? `<button type="button" class="preview-media-zoom" aria-pressed="${item._mediaEnlarged ? 'true' : 'false'}">${item._mediaEnlarged ? '縮回同屏' : '放大影片'}</button>` : ''}
+      </div>
     </div>
     <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
     <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
@@ -8992,6 +9056,7 @@ function buildPreviewPanel(item) {
     d.addEventListener('toggle', () => {
       item._previewOpen = item._previewOpen || {};
       item._previewOpen[k] = d.open;
+      syncMediaZoom(panel, item); // C6：展開外觀隱含放大，pill 同步顯隱
     });
   });
   // r10b：待確認清單（點一下跳到該時間播放）
@@ -9084,6 +9149,17 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
   panel.querySelector('.btn-return-completion')?.addEventListener('click', returnToCompletion);
+  const zoomPill = panel.querySelector('.preview-media-zoom');
+  if (zoomPill) {
+    zoomPill.addEventListener('click', () => {
+      item._mediaEnlarged = !item._mediaEnlarged;
+      syncMediaZoom(panel, item);
+      alignMediaTop(panel, true); // 放大/縮回對齊媒體頂，焦點留 pill
+      zoomPill.focus({ preventScroll: true });
+    });
+    mediaEl.addEventListener('loadedmetadata', () => syncMediaZoom(panel, item));
+    syncMediaZoom(panel, item);
+  }
   const focusCard = panel.querySelector('.focus-card');
   if (focusCard) {
     focusCard.querySelector('.focus-prev')?.addEventListener('click', () => focusStep(item, -1));
