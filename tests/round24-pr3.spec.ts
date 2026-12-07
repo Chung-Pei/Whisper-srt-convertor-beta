@@ -219,7 +219,8 @@ test.describe('PR-3 辨識後整理', () => {
     await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
     const panel = await openPreview(page);
     // M8：顏色選擇器存在，改紅色 → overlay 即時變紅、右欄預覽摘要同步
-    await panel.locator('.preview-style-details > summary').click(); // 第一步骨架：外觀收合一行，先展開
+    await page.locator('#btnDeclareComplete').click(); // 夾層 C1：外觀宣告後才出現
+    await panel.locator('.preview-style-details > summary').click();
     await expect(panel.locator('.preview-color-picker')).toBeVisible();
     await panel.locator('.preview-color-picker').evaluate((el: HTMLInputElement) => {
       el.value = '#ff0000';

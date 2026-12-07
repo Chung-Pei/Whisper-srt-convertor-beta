@@ -120,7 +120,8 @@ test.describe('PR-2 右欄核對工作檯', () => {
     // 設定摘要核對階段：全部收合＋誠實行
     await expect(page.locator('#railSettingsHonesty')).toContainText('只影響下一次辨識');
     expect(await page.locator('#railSumOutput').getAttribute('aria-expanded')).toBe('false');
-    // 逐項跳轉：每一項點下去，編輯器都捲到正確段落（該段開始 ≤ 標記時間 < 下一段開始）並聚焦，
+    // 逐項跳轉：每一項點下去，編輯器都捲到第一個與標記重疊的段落（夾層 M6；
+    // suspect 標記開始比段落早 0.5 秒，落地段開始可略晚於標記時間）並聚焦，
     // 播放器都跳到標記時間前 1 秒附近；段號顯示正確
     const toSec = (s: string) => { const m = s.match(/(\d+):(\d+):(\d+)[,.](\d+)/) || s.match(/(\d+):(\d+):(\d+)/); if (!m) return NaN; return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + (m[4] ? Number(m[4]) / 1000 : 0); };
     const rowStarts = (await page.locator('.editor-row .editor-ts').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).map(toSec);
@@ -138,7 +139,7 @@ test.describe('PR-2 右欄核對工作檯', () => {
       });
       expect(focused.tag).toBe('TEXTAREA');
       expect(focused.idx).toBeGreaterThanOrEqual(0);
-      expect(rowStarts[focused.idx]).toBeLessThanOrEqual(t);
+      expect(rowStarts[focused.idx]).toBeLessThanOrEqual(t + 1);
       if (focused.idx + 1 < rowStarts.length) expect(t).toBeLessThan(rowStarts[focused.idx + 1]);
       const segNav = await page.locator('#railSegNavBody').innerText();
       expect(segNav).toContain(`第 ${focused.idx + 1}／`);

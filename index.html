@@ -1177,10 +1177,36 @@
   .preview-style-details[open], .burnin-details[open] { flex-basis: 100%; padding-bottom: 0.6rem; }
   .preview-review-list { max-height: 240px; overflow-y: auto; }
   .preview-review[hidden] { display: none !important; } /* PR-B B2 桌機單檔退場 */
-  /* 編輯時播放器縮小與編輯器同屏（桌機）；展開外觀調整時恢復寬度供調樣式 */
-  @media (min-width: 1024px) {
-    body[data-stage="review"] .preview-media-wrap { max-width: 360px; }
-    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap { max-width: 480px; }
+  /* 夾層瘦身 C1：編輯中外觀列退場（完成/燒入階段才出現）；空列不占 margin，-54 才成立 */
+  .preview-style-details[hidden] { display: none !important; }
+  .preview-collapse-row[hidden] { display: none !important; }
+  /* 夾層瘦身 C6/Q1：編輯時影片真高度封頂 32vh（內層 shrink-wrap，全長寬比不變形、
+     overlay 貼畫面）；展開外觀＝隱含放大解除封頂；手動放大 480 寬、狀態互不覆寫。
+     手機不縮（同屏本不可能，縮小只傷原生控制列）；音訊不封頂。 */
+  .preview-media-inner { position: relative; width: 100%; line-height: 0; }
+  .preview-media-wrap.audio-mode .preview-media-inner { height: 100%; }
+  .preview-media-zoom { display: none; position: absolute; top: 6px; right: 6px; z-index: 3;
+    min-height: 44px; padding: 0.35rem 0.7rem; border-radius: 999px; border: 1px solid rgba(255,255,255,0.65);
+    background: rgba(0,0,0,0.65); color: #fff; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+  .preview-media-zoom.show { display: inline-flex; align-items: center; }
+  @media (min-width: 768px) {
+    body[data-stage="review"] .preview-media-wrap { width: fit-content; max-width: min(360px, 100%); }
+    body[data-stage="review"] .preview-media-wrap.audio-mode { width: 100%; max-width: 480px; }
+    body[data-stage="review"] .preview-media-inner { width: auto; }
+    body[data-stage="review"] .preview-media-wrap.audio-mode .preview-media-inner { width: 100%; }
+    body[data-stage="review"] .preview-media-wrap video { width: auto; max-width: 360px; max-height: 32vh; }
+    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap,
+    body[data-stage="review"] .preview-media-wrap.media-enlarged { max-width: min(480px, 100%); }
+    body[data-stage="review"] .item-preview-panel:has(.preview-style-details[open]) .preview-media-wrap video,
+    body[data-stage="review"] .preview-media-wrap.media-enlarged video { max-width: 480px; max-height: none; }
+    /* 夾層間距瘦身（E-05 實測列底超 32px）：只收垂直間距，不動觸控目標尺寸 */
+    body[data-stage="review"] .item-preview-panel { padding-bottom: 0.2rem; }
+    body[data-stage="review"] .batch-queue { margin-bottom: 0.2rem; }
+    body[data-stage="review"] #resultCard { padding-top: 0.3rem; }
+    body[data-stage="review"] .focus-card { margin-top: 0.2rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+    body[data-stage="review"] .preview-media-wrap { margin-bottom: 0.2rem; }
+    body[data-stage="review"] .editor-toolbar { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+    body[data-stage="review"] .editor-toolbar-ops { margin-top: 0.3rem; }
   }
   /* 注意：#preflight 不收合——它是「開始前提醒」，使用者須點「知道了」才能關；
      收合後按鈕點不到，D-05 回歸。#uvrNotice 也不收合——它是「人聲分離被略過」的
@@ -5028,7 +5054,9 @@ function scrollEditorRowIntoList(row, center) {
   const list = document.getElementById('editorList');
   if (!list || !row) return;
   const lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
-  const delta = center
+  const delta = center === 'top'
+    ? rr.top - lr.top // 夾層瘦身 M5：目前列貼齊清單頂（置中會把列推出同屏）
+    : center
     ? (rr.top - lr.top) - (list.clientHeight - row.offsetHeight) / 2
     : (rr.top < lr.top ? rr.top - lr.top : rr.bottom > lr.bottom ? rr.bottom - lr.bottom : 0);
   if (delta) list.scrollTo({ top: list.scrollTop + delta, behavior: typeof railSmooth === 'function' ? railSmooth() : 'auto' });
@@ -5074,6 +5102,7 @@ function initEditor(chunks, fmt, itemId = null) {
   _rail.editorActive = true;   // PR-2：單檔編輯器模式開啟（右欄段落導覽／匯出據此切換）
   _completionDeclared = false; // 第二步：新一輪編輯先回到編輯路徑，完成區宣告後才帶出
   renderEditor();
+  if (typeof syncAppearanceVisibility === 'function') syncAppearanceVisibility();
   updateEditorDirtyUi();
   updateEditorUndoUi();
 }
@@ -6481,6 +6510,23 @@ function findSegmentIndexForTime(t) {
   return { index: ans, outOfRange: t > lastEnd };
 }
 
+/** 夾層瘦身 M6：標記落地段＝第一個時間重疊段（與 reviewMarkText 同口徑，解 #104/#105 分歧）；
+ *  seam／零重疊維持前一段上下文（整合決策）並由播報明說無字幕段。 */
+function findMarkLandingIndex(mark) {
+  const markEnd = mark.endSec ?? mark.startSec;
+  if (mark.kind !== 'seam') {
+    for (let i = 0; i < _editorChunks.length; i++) {
+      const c = _editorChunks[i];
+      const st = c.timestamp?.[0];
+      if (st == null) continue;
+      const en = c.timestamp[1] != null ? c.timestamp[1] : st + 2;
+      if (st < markEnd && en > mark.startSec) return { index: i, outOfRange: false, noOverlap: false };
+    }
+  }
+  const r = findSegmentIndexForTime(mark.startSec);
+  return { index: r.index, outOfRange: r.outOfRange, noOverlap: true };
+}
+
 /** 流程 A（單檔）／流程 B（批次）：點待確認項目後的完整連動。 */
 function railJumpToMark(itemId, markIndex) {
   const item = batchQueue.find((i) => i.id === itemId);
@@ -6493,17 +6539,19 @@ function railJumpToMark(itemId, markIndex) {
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
   if (typeof updateFocusCard === 'function') updateFocusCard(item);
   const live = railEl('railLive');
-  if (_rail.editorActive && _editorChunks.length) {
-    // 流程 A：編輯器定位（主捲動）＋預覽播放器跳轉（副，只 seek+play）。
-    // 核對連動 (b)：先開預覽面板並 seek（不捲畫面），再定位編輯器——
-    // 舊順序在編輯器捲動後又把預覽面板 scrollIntoView，視線被拉回預覽（捲動打架）。
-    const { index, outOfRange } = findSegmentIndexForTime(t);
-    railJumpPreview(item, t, { scrollPanel: false });
+  if (_rail.editorActive && _editorChunks.length && itemId === _editorItemId) {
+    // 流程 A（M6 他檔守衛：編輯器綁 A 時點 B 標記走批次流程，不捲 A 的編輯列）：
+    // 先開預覽 seek，再清單貼頂＋頁面條件對齊媒體頂（M5 三件套）。
+    const { index, outOfRange, noOverlap } = findMarkLandingIndex(mark);
+    const panel = railJumpPreview(item, t, { scrollPanel: false });
     setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
     railScrollEditorTo(index, outOfRange);
+    if (typeof alignMediaTop === 'function') alignMediaTop(panel);
     railUpdateSegNav();
     if (live) live.textContent = outOfRange
       ? '該標記超出段落範圍，已跳到最後一段'
+      : noOverlap
+      ? `這段時間沒有字幕段，已跳到第 ${index + 1} 段，${fmtTime(t).slice(0, 8)}，${mark.reason}`
       : `已跳到第 ${index + 1} 段，${fmtTime(t).slice(0, 8)}，${mark.reason}`;
   } else {
     // 流程 B：定位到該檔的批次列＋預覽面板；沒有編輯器，不顯示段號
@@ -6519,7 +6567,7 @@ function railScrollEditorTo(index, outOfRange) {
   const list = railEl('editorList');
   const row = list?.querySelector(`.editor-row[data-idx="${index}"]`);
   if (!row) return;
-  scrollEditorRowIntoList(row, true); // 只捲清單內部，播放器留在畫面上
+  scrollEditorRowIntoList(row, 'top'); // M5：目前列貼齊清單頂，頁面對齊由 alignMediaTop 條件式處理
   const ta = row.querySelector('.editor-text');
   if (ta) ta.focus({ preventScroll: true });
   row.classList.add('editor-row--flash');
@@ -6555,7 +6603,8 @@ function railJumpPreview(item, t, opts = {}) {
     const seek = () => { try { media.currentTime = target; const pp = media.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {} };
     if (media.readyState >= 1) seek();
     else media.addEventListener('loadedmetadata', seek, { once: true });
-  } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ }
+    return panel;
+  } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ return null; }
 }
 
 /** 打勾：只存在顯示層（不寫進字幕檔）；三處同步（右欄列／左欄項／編輯器標記），不整欄重渲染。 */
@@ -6769,7 +6818,10 @@ function railRenderPreview() {
   const line = railEl('railPreviewLine');
   if (!cell || !line) return;
   const item = railActivePreviewItem();
-  if (!item) { cell.hidden = true; return; }
+  if (!item || (typeof appearanceHiddenFor === 'function' && appearanceHiddenFor(item))) {
+    if (cell.contains(document.activeElement)) document.activeElement?.blur();
+    cell.hidden = true; return;
+  }
   cell.hidden = false;
   line.textContent = `預覽：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}`;
 }
@@ -7210,6 +7262,32 @@ function openBurninHelp() {
   });
 }
 
+/** 夾層瘦身 C1/M1：外觀屬完成/燒入階段。只藏「編輯器綁定檔且未宣告」的外觀列；
+ *  純批次（無宣告、完成區無外觀入口）與他檔一律顯示，避免外觀永久不可達。 */
+function appearanceHiddenFor(item) {
+  return !!(_rail.editorActive && !_completionDeclared && item && _editorItemId != null && item.id === _editorItemId);
+}
+function syncCollapseRow(row) {
+  if (!row) return;
+  row.hidden = ![...row.children].some((c) => !c.hidden);
+}
+function syncAppearanceVisibility() {
+  document.querySelectorAll('.item-preview-panel').forEach((panel) => {
+    const item = batchQueue.find((i) => i.id === Number(panel.dataset.id));
+    const d = panel.querySelector('.preview-style-details');
+    if (!d) return;
+    const hide = appearanceHiddenFor(item);
+    if (hide && !d.hidden && d.contains(document.activeElement)) {
+      const target = document.getElementById('editorEndTime') || panel.querySelector('.focus-card');
+      if (target) target.focus({ preventScroll: true }); else document.activeElement?.blur();
+    }
+    if (hide) d.open = false; // Q7：返回編輯自動收合，再宣告時收合出現、版面可預期
+    d.hidden = hide;
+    syncCollapseRow(panel.querySelector('.preview-collapse-row'));
+  });
+  if (typeof railRenderPreview === 'function') railRenderPreview();
+}
+
 /** 完成區宣告狀態同步：未宣告只留宣告列＋下載捷徑；全部確認時提示、不自動跳。 */
 function syncCompletionUi() {
   const zone = document.getElementById('completionZone');
@@ -7230,13 +7308,14 @@ function syncCompletionUi() {
   if (summary) {
     const item = railActivePreviewItem() || batchQueue.find((i) => i.status === 'done');
     summary.textContent = item
-      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。`
+      ? `目前外觀：字級 ${item.previewFontSize ?? 24}px／位置 ${item.previewPos ?? 88}%／顏色 ${(item.previewColor || '#ffffff').toUpperCase()}。「字幕外觀」已在播放器下方出現，在那裡調整，燒入 ASS 會用同一組外觀。`
       : '字級／位置／顏色在預覽的「字幕外觀」調整，燒入 ASS 會用同一組外觀。';
   }
   // 順暢收尾 R2：外觀／log 目的地的「回完成區」只在宣告後顯示（含面板重建後的新節點）
   document.querySelectorAll('.btn-return-completion').forEach((b) => { b.hidden = !_completionDeclared; });
   const returnFromLog = document.getElementById('btnReturnCompletionFromLog');
   if (returnFromLog) returnFromLog.hidden = !_completionDeclared;
+  syncAppearanceVisibility(); // C1：宣告/返回同步外觀列＋右欄預覽格（M2）
   syncLogExportUi(); // 編輯必修 A3：匯出互斥＋disabled 集中同步
   const measureEl = document.getElementById('completionMeasureSummary');
   if (measureEl && typeof measureSummaryText === 'function') measureEl.textContent = measureSummaryText();
@@ -7254,7 +7333,12 @@ function declareComplete() {
 function backToEdit() {
   _completionDeclared = false;
   syncCompletionUi();
-  document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  // S1：返回編輯對齊媒體頂（影片＋焦點卡同屏），焦點仍落工具列首控件
+  const boundPanel = _editorItemId != null
+    ? batchListEl.querySelector(`.item-preview-panel[data-id="${_editorItemId}"]`) : null;
+  if (!boundPanel || typeof alignMediaTop !== 'function' || !alignMediaTop(boundPanel, true)) {
+    document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  }
   // R2：焦點落工具列首個控件（與捲動落點同屏），不再落清單下方的宣告鈕
   document.getElementById('editorEndTime')?.focus({ preventScroll: true });
 }
@@ -8894,9 +8978,56 @@ function syncPreviewReviewVisibility() {
       (railBtn || document.querySelector('.editor-row--current .editor-text'))?.focus({ preventScroll: true });
     }
     box.hidden = hide;
+    if (typeof syncCollapseRow === 'function') syncCollapseRow(box.closest('.preview-collapse-row'));
   });
 }
 _previewReviewMq.addEventListener?.('change', syncPreviewReviewVisibility);
+
+/** 夾層瘦身 C6/M4：放大 pill 只在封頂實際生效（或已放大）時出現，否則是死按鈕。
+ *  逐檔記憶 item._mediaEnlarged；展開外觀時隱藏（已隱含放大），狀態互不覆寫。 */
+function syncMediaZoom(panel, item) {
+  const pill = panel?.querySelector('.preview-media-zoom');
+  if (!pill || !item) return;
+  const media = panel.querySelector('.preview-media-el');
+  const wrap = panel.querySelector('.preview-media-wrap');
+  const appearanceOpen = !!panel.querySelector('.preview-style-details[open]');
+  let capEffective = false;
+  if (media && media.videoWidth > 0 && media.videoHeight > 0) {
+    const uncappedH = media.videoHeight / media.videoWidth * Math.min(360, media.videoWidth);
+    capEffective = uncappedH > window.innerHeight * 0.32 + 2;
+  }
+  const show = document.body.dataset.stage === 'review' && window.innerWidth >= 768
+    && !appearanceOpen && (capEffective || !!item._mediaEnlarged);
+  if (!show && document.activeElement === pill) {
+    (panel.querySelector('.focus-card:not([hidden])') || media)?.focus?.({ preventScroll: true });
+    if (document.activeElement === pill) pill.blur();
+  }
+  pill.classList.toggle('show', show);
+  pill.setAttribute('aria-pressed', String(!!item._mediaEnlarged));
+  pill.textContent = item._mediaEnlarged ? '縮回同屏' : '放大影片';
+  wrap?.classList.toggle('media-enlarged', !!item._mediaEnlarged);
+}
+function syncAllMediaZoom() {
+  document.querySelectorAll('.item-preview-panel').forEach((panel) => {
+    const item = batchQueue.find((i) => i.id === Number(panel.dataset.id));
+    if (item) syncMediaZoom(panel, item);
+  });
+}
+window.addEventListener('resize', syncAllMediaZoom);
+/** 夾層瘦身 M5：頁面條件式對齊媒體頂（已對齊不捲，保打勾迴圈不抖）；
+ *  <768 手機維持不捲頁面（Q6，虛擬鍵盤另案）。回傳是否有捲動。 */
+function alignMediaTop(panel, force = false) {
+  if (!panel || window.innerWidth < 768) return false;
+  const wrap = panel.querySelector('.preview-media-wrap');
+  if (!wrap) return false;
+  const r = wrap.getBoundingClientRect();
+  const actionTop = document.getElementById('actionBar')?.getBoundingClientRect().top ?? window.innerHeight;
+  const tb = document.getElementById('editorToolbar')?.getBoundingClientRect();
+  const aligned = r.top >= -2 && r.top <= 12 && (!tb || tb.bottom <= actionTop + 2);
+  if (aligned && !force) return false;
+  window.scrollTo({ top: Math.max(0, window.scrollY + r.top), behavior: railSmooth() });
+  return true;
+}
 
 function buildPreviewPanel(item) {
   const panel = document.createElement('div');
@@ -8909,9 +9040,12 @@ function buildPreviewPanel(item) {
     : `<audio class="preview-media-el" src="${escapeHtml(item.previewUrl)}" controls></audio>`;
 
   panel.innerHTML = `
-    <div class="preview-media-wrap${isVideo ? '' : ' audio-mode'}">
+    <div class="preview-media-wrap${isVideo ? '' : ' audio-mode'}${item._mediaEnlarged ? ' media-enlarged' : ''}">
+      <div class="preview-media-inner">
       ${mediaTag}
       <div class="preview-overlay"></div>
+      ${isVideo ? `<button type="button" class="preview-media-zoom" aria-pressed="${item._mediaEnlarged ? 'true' : 'false'}">${item._mediaEnlarged ? '縮回同屏' : '放大影片'}</button>` : ''}
+      </div>
     </div>
     <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
     <div class="focus-card" data-focus-item="${item.id}" tabindex="-1" hidden>
@@ -8927,7 +9061,7 @@ function buildPreviewPanel(item) {
       </div>
     </div>
     <div class="preview-collapse-row">
-    <details class="preview-style-details">
+    <details class="preview-style-details"${appearanceHiddenFor(item) ? ' hidden' : ''}>
       <summary>字幕外觀：字級／位置／顏色</summary>
     <div class="preview-slider-row">
       <label>字級</label>
@@ -8957,6 +9091,7 @@ function buildPreviewPanel(item) {
     d.addEventListener('toggle', () => {
       item._previewOpen = item._previewOpen || {};
       item._previewOpen[k] = d.open;
+      syncMediaZoom(panel, item); // C6：展開外觀隱含放大，pill 同步顯隱
     });
   });
   // r10b：待確認清單（點一下跳到該時間播放）
@@ -8999,6 +9134,7 @@ function buildPreviewPanel(item) {
     const collapseRow = panel.querySelector('.preview-collapse-row');
     (collapseRow || panel).appendChild(box);
   }
+  syncCollapseRow(panel.querySelector('.preview-collapse-row'));
   if (typeof updateFocusCard === 'function') updateFocusCard(item, panel);
   return panel;
 }
@@ -9048,6 +9184,17 @@ function bindPreviewPanelEvents(item, panel) {
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
   });
   panel.querySelector('.btn-return-completion')?.addEventListener('click', returnToCompletion);
+  const zoomPill = panel.querySelector('.preview-media-zoom');
+  if (zoomPill) {
+    zoomPill.addEventListener('click', () => {
+      item._mediaEnlarged = !item._mediaEnlarged;
+      syncMediaZoom(panel, item);
+      alignMediaTop(panel, true); // 放大/縮回對齊媒體頂，焦點留 pill
+      zoomPill.focus({ preventScroll: true });
+    });
+    mediaEl.addEventListener('loadedmetadata', () => syncMediaZoom(panel, item));
+    syncMediaZoom(panel, item);
+  }
   const focusCard = panel.querySelector('.focus-card');
   if (focusCard) {
     focusCard.querySelector('.focus-prev')?.addEventListener('click', () => focusStep(item, -1));
@@ -11748,7 +11895,10 @@ startBtn.addEventListener('click', async () => {
       const landId = _landReviewItemId;
       requestAnimationFrame(() => {
         const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${landId}"]`);
-        (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        // M5：初始落點與跳轉共用媒體頂對齊（手機維持面板頂）
+        if (!panel || typeof alignMediaTop !== 'function' || !alignMediaTop(panel, true)) {
+          (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        }
         const check = panel?.querySelector('.focus-card:not([hidden])');
         const firstText = document.querySelector('.editor-row .editor-text');
         (check || firstText)?.focus({ preventScroll: true });

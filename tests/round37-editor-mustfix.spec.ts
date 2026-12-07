@@ -50,6 +50,7 @@ test.describe('編輯頁必修包 PR-A', () => {
 		const ctx = await ctxWith(browser, 800, 900);
 		const page = await ctx.newPage();
 		await setupReview(page);
+		await page.locator('#btnDeclareComplete').click(); // 夾層 C1：外觀宣告後才出現
 		// 展開左清單（同列鄰居變高），外觀收合格應維持一行高度
 		await page.evaluate(() => {
 			const d = document.querySelector('details.preview-review') as HTMLDetailsElement;
