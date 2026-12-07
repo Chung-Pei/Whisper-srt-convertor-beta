@@ -1977,7 +1977,6 @@
     <!-- PR-4 M1：目前段落＋固定工具列（身分行／操作列分組換行） -->
     <div class="editor-toolbar" id="editorToolbar" style="display:none;">
       <div class="editor-toolbar-row">
-        <span id="editorSegCount">— 段落</span>
         <span id="editorCurrentInfo" class="editor-current-info">第 — 段</span>
         <label class="editor-end-label">結束
           <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
@@ -4879,11 +4878,6 @@ function refreshEditorRow(idx) {
   if (textEl) requestAnimationFrame(() => autoResize(textEl));
   updateEditorRowMeta(row, idx);
 }
-function updateEditorSegCount() {
-  const countEl = document.getElementById('editorSegCount');
-  if (countEl) countEl.textContent = `${_editorChunks.length} 段落`;
-}
-
 /** 渲染整個編輯器列表（init／還原／undo／自動合併等整批操作用）。
  *  opts.preserveScroll：保留清單捲動位置；opts.focusIndex／opts.cursor：還原焦點與游標。 */
 function renderEditor(opts = {}) {
@@ -4899,7 +4893,6 @@ function renderEditor(opts = {}) {
     if (opts.preserveScroll) list.scrollTop = scrollTop;
     if (opts.focusIndex != null) focusEditorSegment(opts.focusIndex, opts.cursor ?? null, { scroll: opts.scrollFocus !== false });
   });
-  updateEditorSegCount();
   updateEditorCurrentUi();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
   // 核對連動 (a)：整批重繪（init／undo／自動合併）後清單文字同步最新分段
@@ -4923,12 +4916,8 @@ function updateEditorCurrentUi() {
   if (info) {
     if (!chunk) info.textContent = '第 — 段';
     else {
-      const start = chunk.timestamp?.[0] ?? 0;
-      const end = resolveChunkEnd(chunk);
-      const fmt = (sec) => fmtTime(sec).slice(0, 10).replace(',', '.');
-      const marks = (batchQueue.find(i => i.id === _editorItemId)?.reviewMarks) || [];
-      const hasMark = marks.some(m => m.startSec < end && (m.endSec ?? m.startSec) > start);
-      info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${fmt(start)}–${fmt(end)}（${editorChunkDuration(chunk).toFixed(1)} 秒）${hasMark ? '・含待確認標記' : ''}`;
+      // PR-B B1 身分行瘦身：只留段號與時長（起訖在列上開始欄＋結束輸入，待確認標籤在列上/焦點卡/右欄）
+      info.textContent = `第 ${_editorCurrentIndex + 1}／${_editorChunks.length} 段・${editorChunkDuration(chunk).toFixed(1)} 秒`;
     }
   }
   const endInput = document.getElementById('editorEndTime');
@@ -5205,7 +5194,6 @@ function mergeEditorDirection(dir) {
     row.classList.add('editor-row--flash');
     setTimeout(() => row.classList.remove('editor-row--flash'), 1500);
   }
-  updateEditorSegCount();
   setEditorCurrentIndex(i);
   markEditorEdited();
   focusEditorSegment(i, result.joinIndex);
@@ -5315,7 +5303,6 @@ function splitEditorCurrent(mode = 'cursor') {
     setTimeout(() => newRow?.classList.remove('editor-row--flash'), 1500);
     requestAnimationFrame(() => list.querySelectorAll('.editor-text').forEach(autoResize));
   }
-  updateEditorSegCount();
   setEditorCurrentIndex(idx + 1);
   markEditorEdited();
   focusEditorSegment(idx + 1, 0);
@@ -5544,7 +5531,6 @@ function deleteEditorSegment(idx) {
   const list = document.getElementById('editorList');
   list?.children[idx]?.remove();
   renumberEditorRows(idx);
-  updateEditorSegCount();
   setEditorCurrentIndex(Math.min(idx, _editorChunks.length - 1));
   markEditorEdited();
   editorOp('delete');
@@ -6131,8 +6117,7 @@ function bindEditorEvents() {
         listEl.scrollTop = listEl.scrollHeight;
       });
     }
-    updateEditorSegCount();
-    setEditorCurrentIndex(_editorChunks.length - 1);
+      setEditorCurrentIndex(_editorChunks.length - 1);
     editorOp('add');
     markEditorEdited();
   });
