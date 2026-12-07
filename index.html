@@ -5046,7 +5046,9 @@ function scrollEditorRowIntoList(row, center) {
   const list = document.getElementById('editorList');
   if (!list || !row) return;
   const lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
-  const delta = center
+  const delta = center === 'top'
+    ? rr.top - lr.top // 夾層瘦身 M5：目前列貼齊清單頂（置中會把列推出同屏）
+    : center
     ? (rr.top - lr.top) - (list.clientHeight - row.offsetHeight) / 2
     : (rr.top < lr.top ? rr.top - lr.top : rr.bottom > lr.bottom ? rr.bottom - lr.bottom : 0);
   if (delta) list.scrollTo({ top: list.scrollTop + delta, behavior: typeof railSmooth === 'function' ? railSmooth() : 'auto' });
@@ -6500,6 +6502,23 @@ function findSegmentIndexForTime(t) {
   return { index: ans, outOfRange: t > lastEnd };
 }
 
+/** 夾層瘦身 M6：標記落地段＝第一個時間重疊段（與 reviewMarkText 同口徑，解 #104/#105 分歧）；
+ *  seam／零重疊維持前一段上下文（整合決策）並由播報明說無字幕段。 */
+function findMarkLandingIndex(mark) {
+  const markEnd = mark.endSec ?? mark.startSec;
+  if (mark.kind !== 'seam') {
+    for (let i = 0; i < _editorChunks.length; i++) {
+      const c = _editorChunks[i];
+      const st = c.timestamp?.[0];
+      if (st == null) continue;
+      const en = c.timestamp[1] != null ? c.timestamp[1] : st + 2;
+      if (st < markEnd && en > mark.startSec) return { index: i, outOfRange: false, noOverlap: false };
+    }
+  }
+  const r = findSegmentIndexForTime(mark.startSec);
+  return { index: r.index, outOfRange: r.outOfRange, noOverlap: true };
+}
+
 /** 流程 A（單檔）／流程 B（批次）：點待確認項目後的完整連動。 */
 function railJumpToMark(itemId, markIndex) {
   const item = batchQueue.find((i) => i.id === itemId);
@@ -6512,17 +6531,19 @@ function railJumpToMark(itemId, markIndex) {
   _rail.lastMarkKey = `${itemId}:${markIndex}`;
   if (typeof updateFocusCard === 'function') updateFocusCard(item);
   const live = railEl('railLive');
-  if (_rail.editorActive && _editorChunks.length) {
-    // 流程 A：編輯器定位（主捲動）＋預覽播放器跳轉（副，只 seek+play）。
-    // 核對連動 (b)：先開預覽面板並 seek（不捲畫面），再定位編輯器——
-    // 舊順序在編輯器捲動後又把預覽面板 scrollIntoView，視線被拉回預覽（捲動打架）。
-    const { index, outOfRange } = findSegmentIndexForTime(t);
-    railJumpPreview(item, t, { scrollPanel: false });
+  if (_rail.editorActive && _editorChunks.length && itemId === _editorItemId) {
+    // 流程 A（M6 他檔守衛：編輯器綁 A 時點 B 標記走批次流程，不捲 A 的編輯列）：
+    // 先開預覽 seek，再清單貼頂＋頁面條件對齊媒體頂（M5 三件套）。
+    const { index, outOfRange, noOverlap } = findMarkLandingIndex(mark);
+    const panel = railJumpPreview(item, t, { scrollPanel: false });
     setEditorCurrentIndex(index); // PR-4 M1：跳轉落地即目前段落
     railScrollEditorTo(index, outOfRange);
+    if (typeof alignMediaTop === 'function') alignMediaTop(panel);
     railUpdateSegNav();
     if (live) live.textContent = outOfRange
       ? '該標記超出段落範圍，已跳到最後一段'
+      : noOverlap
+      ? `這段時間沒有字幕段，已跳到第 ${index + 1} 段，${fmtTime(t).slice(0, 8)}，${mark.reason}`
       : `已跳到第 ${index + 1} 段，${fmtTime(t).slice(0, 8)}，${mark.reason}`;
   } else {
     // 流程 B：定位到該檔的批次列＋預覽面板；沒有編輯器，不顯示段號
@@ -6538,7 +6559,7 @@ function railScrollEditorTo(index, outOfRange) {
   const list = railEl('editorList');
   const row = list?.querySelector(`.editor-row[data-idx="${index}"]`);
   if (!row) return;
-  scrollEditorRowIntoList(row, true); // 只捲清單內部，播放器留在畫面上
+  scrollEditorRowIntoList(row, 'top'); // M5：目前列貼齊清單頂，頁面對齊由 alignMediaTop 條件式處理
   const ta = row.querySelector('.editor-text');
   if (ta) ta.focus({ preventScroll: true });
   row.classList.add('editor-row--flash');
@@ -6574,7 +6595,8 @@ function railJumpPreview(item, t, opts = {}) {
     const seek = () => { try { media.currentTime = target; const pp = media.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (_) {} };
     if (media.readyState >= 1) seek();
     else media.addEventListener('loadedmetadata', seek, { once: true });
-  } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ }
+    return panel;
+  } catch (_) { /* 流程 A7：播放器失敗時編輯器定位已經完成，不拋錯 */ return null; }
 }
 
 /** 打勾：只存在顯示層（不寫進字幕檔）；三處同步（右欄列／左欄項／編輯器標記），不整欄重渲染。 */
@@ -7303,7 +7325,12 @@ function declareComplete() {
 function backToEdit() {
   _completionDeclared = false;
   syncCompletionUi();
-  document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  // S1：返回編輯對齊媒體頂（影片＋焦點卡同屏），焦點仍落工具列首控件
+  const boundPanel = _editorItemId != null
+    ? batchListEl.querySelector(`.item-preview-panel[data-id="${_editorItemId}"]`) : null;
+  if (!boundPanel || typeof alignMediaTop !== 'function' || !alignMediaTop(boundPanel, true)) {
+    document.getElementById('editorToolbar')?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+  }
   // R2：焦點落工具列首個控件（與捲動落點同屏），不再落清單下方的宣告鈕
   document.getElementById('editorEndTime')?.focus({ preventScroll: true });
 }
@@ -11860,7 +11887,10 @@ startBtn.addEventListener('click', async () => {
       const landId = _landReviewItemId;
       requestAnimationFrame(() => {
         const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${landId}"]`);
-        (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        // M5：初始落點與跳轉共用媒體頂對齊（手機維持面板頂）
+        if (!panel || typeof alignMediaTop !== 'function' || !alignMediaTop(panel, true)) {
+          (panel || document.getElementById('batchQueue'))?.scrollIntoView({ block: 'start', behavior: railSmooth() });
+        }
         const check = panel?.querySelector('.focus-card:not([hidden])');
         const firstText = document.querySelector('.editor-row .editor-text');
         (check || firstText)?.focus({ preventScroll: true });
