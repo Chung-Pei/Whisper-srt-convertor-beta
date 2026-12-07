@@ -8495,7 +8495,18 @@ document.querySelectorAll('.model-btn').forEach(btn => {
   });
 });
 
-window.addEventListener('beforeunload', () => {
+// 量測丙 N1：beforeunload 只攔未套用編輯，不回收資源——若回收後使用者選「留下」，
+// worker 與下載連結已失效會變殭屍頁。dirty 即時重算，不依賴 UI 旗標同步；未綁定編輯器不攔
+// （空陣列 contentKey '[]' ≠ 初值 ''，否則開頁未辨識就關頁也會誤攔）。
+window.addEventListener('beforeunload', (e) => {
+  if (_editorItemId != null && editorContentKey(_editorChunks) !== _editorAppliedKey) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+// 真正卸載才回收；persisted=true 表示進 bfcache 可能返回，此時回收同樣會變殭屍頁，故不回收。
+window.addEventListener('pagehide', (e) => {
+  if (e.persisted) return;
   if (inferenceWorker) {
     inferenceWorker.postMessage({ type: 'DISPOSE', payload: {} });
     inferenceWorker.terminate();
