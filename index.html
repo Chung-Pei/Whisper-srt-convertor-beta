@@ -12501,6 +12501,13 @@ function phoneticSimilarityUpperBound(pa, pb) {
 // 恰為 0.85，靠浮點相等才通過，過於貼邊。語料為合成資料，非真實逐字稿，見 CHANGELOG 第十輪。
 const FUZZY_THRESHOLD_DEFAULT = 0.75;
 
+// 模糊比對保護詞：本身是正確詞、但內部子字串會被詞典別稱同音誤配的詞，先遮罩保護、不讓候選詞咬進去。
+// 證據（2026-12-07 基線 log）：「顯微鏡」不在詞典、未被遮罩，內部「微鏡」被「內視鏡」的 2 字別稱
+// 「胃鏡」咬住（微/胃注音同碼、鏡同字，相似度 0.85），10 處正確顯微鏡被誤改成「顯內視鏡 (Endoscopy)」。
+// 加入原則：須有 log／實測證據才逐詞加入，不預先猜詞（猜詞可能擋掉合法校正且無驗收依據）；
+// 保護詞在程式層，自訂／清空詞典仍生效。電子顯微鏡、光學顯微鏡等含此子字串者一併覆蓋。
+const FUZZY_PROTECTED_TERMS = ['顯微鏡'];
+
 /**
  * 聲學模糊匹配 v2：注音聲學距離驅動的滑動視窗替換
  * 對「具勢細胞」→「巨噬細胞」、「心飢哽塞」→「心肌梗塞」等同音異字有效
@@ -12574,8 +12581,9 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
   // （v23.2 起即有：「IgG (Immunoglobulin G)」→「IgG (抗體 (Antibody / Immunoglobulin)n G)」；預設詞典 295 筆有 17 筆會這樣被改壞）
   const standardAnnotations = [...new Set(dict.filter(e => e.zh && e.en).map(e => `${e.zh} (${e.en})`))]
     .sort((a, b) => b.length - a.length);
-  // 只保護「標準詞 zh」。raw 別稱（同音異字的已知錯誤寫法）正是要被改正的對象，不可遮
-  const standardTerms = [...new Set(dict.map(e => e.zh).filter(z => z && z.length >= 2))]
+  // 只保護「標準詞 zh」。raw 別稱（同音異字的已知錯誤寫法）正是要被改正的對象，不可遮。
+  // 另併入 FUZZY_PROTECTED_TERMS（正確詞但會被別稱誤配者，如顯微鏡被胃鏡咬住微鏡），去重後長詞優先。
+  const standardTerms = [...new Set([...dict.map(e => e.zh).filter(z => z && z.length >= 2), ...FUZZY_PROTECTED_TERMS])]
     .sort((a, b) => b.length - a.length);
 
   const idx = buildFuzzyIndex(candidates, threshold);
