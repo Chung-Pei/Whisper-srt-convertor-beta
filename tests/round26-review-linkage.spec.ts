@@ -102,7 +102,7 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		await setupSingle(page);
 		await page.locator('.preview-review-title').click();
 		// 第一步骨架：跳轉只捲清單內部、不捲整頁——先捲到編輯位置再點，scrollY 應不變
-		await page.evaluate(() => { const m = document.querySelector('.preview-media-wrap')!; scrollTo(0, m.getBoundingClientRect().top + scrollY - 8); });
+		await page.evaluate(() => { const m = document.querySelector('.preview-media-wrap')!; scrollTo(0, m.getBoundingClientRect().top + scrollY); }); // 媒體頂精確對齊（夾層 M5 已對齊不捲）
 		const y0 = await page.evaluate(() => scrollY);
 		await page.locator('.preview-review-item').nth(0).click();
 		await expect(page.locator('#editorCurrentInfo')).toContainText('第 2／4 段');
@@ -121,7 +121,7 @@ test.describe('核對連動＋操作列不遮右欄', () => {
 		expect(rowBox.y).toBeGreaterThanOrEqual(listBox.y - 1);
 		expect(rowBox.y).toBeLessThan(listBox.y + listBox.height);
 		const mediaBox = (await page.locator('.preview-media-wrap').boundingBox())!;
-		expect(mediaBox.y).toBeGreaterThanOrEqual(0);
+		expect(mediaBox.y).toBeGreaterThanOrEqual(-1); // 次像素容差
 		expect(mediaBox.y).toBeLessThan(900);
 		await ctx.close();
 	});

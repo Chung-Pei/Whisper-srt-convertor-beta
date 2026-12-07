@@ -5661,14 +5661,14 @@ let _dictAddToastTimer = null;
 function addDictBatchBlocked() {
   return batchQueue.length > 1 || _editorItemId == null || !_editorChunks.length;
 }
-function updateAddDictButtons() {
+function updateAddDictButtons(root) {
   const blocked = addDictBatchBlocked();
   const btn = document.getElementById('editorAddDictBtn');
   if (btn) {
     btn.disabled = blocked;
     btn.title = blocked ? '批次請逐檔編輯時加入' : '把選取的誤辨字（或手打）加入詞典';
   }
-  document.querySelectorAll('.focus-add-dict').forEach((b) => {
+  (root || document).querySelectorAll('.focus-add-dict').forEach((b) => {
     const card = b.closest('.focus-card');
     const itemId = card ? Number(card.dataset.focusItem) : null;
     const dis = blocked || itemId !== _editorItemId;
@@ -7567,7 +7567,7 @@ function updateFocusCard(item, root) {
   card.querySelector('.focus-card-reason').textContent = checked ? `${mark.reason || ''}（✓ 已確認）` : (mark.reason || '');
   const cb = card.querySelector('.focus-check');
   if (cb) cb.checked = checked;
-  updateAddDictButtons();
+  updateAddDictButtons(card); // 面板建構中尚未掛 DOM，須以卡為 root 才同步得到 disabled/title
   const prev = card.querySelector('.focus-prev');
   const next = card.querySelector('.focus-next');
   if (prev) prev.disabled = marks.length < 2;
