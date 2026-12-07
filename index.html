@@ -12640,7 +12640,8 @@ async function applyFuzzyMedicalDict(subs, dict, threshold = FUZZY_THRESHOLD_DEF
           if (phoneticSimilarityUpperBound(wp, prof) < threshold - 1e-9) { start++; continue; }
           const sim = phoneticSimilarityFromProfiles(wp, prof);
           if (sim >= threshold) {
-            if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim });
+            // term＝實際命中的候選詞（可能是別稱，如胃鏡咬微鏡時 zh=內視鏡、term=胃鏡），log 才看得出真兇
+            if (audit) audit.push({ segmentIndex: k, raw: window, zh, en: en ?? '', places: 1, similarity: sim, term });
             text = text.slice(0, start) + guard(en ? `${zh} (${en})` : zh) + text.slice(start + winLen);
             replaced = true;
             break; // 外層 for 因 replaced=true 隨即結束，start 不再被讀取
@@ -12789,7 +12790,8 @@ async function applyPostProcessing(chunks, opts = {}) {
       step.changedPlaces = collector.reduce((a, x) => a + (x.places || 0), 0);
       step.placeExamples = collector.slice(0, 10).map((x) => ({ segmentIndex: x.segmentIndex,
         raw: String(x.raw ?? '').slice(0, 30), zh: String(x.zh ?? '').slice(0, 30),
-        en: String(x.en ?? '').slice(0, 60), similarity: x.similarity ?? null }));
+        en: String(x.en ?? '').slice(0, 60), similarity: x.similarity ?? null,
+        term: String(x.term ?? '').slice(0, 30) || null }));   // 只增欄位：模糊命中的候選詞（精確步無 term → null，形狀一致）
     } else { step.changedPlaces = null; step.placeExamples = []; }
     _lastPostAudit.steps.push(step); _auditPrev = subs;
   };
