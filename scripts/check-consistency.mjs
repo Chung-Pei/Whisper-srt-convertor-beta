@@ -167,7 +167,7 @@ export function checkSingleSources({ indexPath = path.join(ROOT, 'index.html') }
     [/decodeAudioData\(/g, 1, 'decodeAudioData 只能出現在 decodeFileToBuffer（辨識 16 kHz 與 UVR 44.1 kHz 共用的解碼入口）'],
     [/function idbPut\b/g, 1, 'idbPut 只能定義一次（音訊分片與 UVR 模型快取共用；須處理 tx.onabort）'],
     [/function idbGet\b/g, 1, 'idbGet 只能定義一次（音訊分片與 UVR 模型快取共用）'],
-    [/db\.transaction\(/g, 7, 'IndexedDB 交易只能出現在既有的 taskState／清理／idbPut／idbGet／idbDeletePrefix 內，不可再複製一份讀寫函式'],
+    [/db\.transaction\(/g, 10, 'IndexedDB 交易只能出現在既有的 taskState／清理／idbPut／idbGet／idbDeletePrefix 與 M1a 草稿 draftDbRead／WriteGuarded／Delete 內，不可再複製一份讀寫函式'],
     [/function mixToMono\b/g, 1, 'mixToMono 只能定義一次（辨識與 UVR 的多聲道降混共用）'],
     [/new Worker\(/g, 1, 'new Worker( 只能出現在 spawnWorker（辨識／說話者分割／UVR 共用的 Blob Worker 建立入口）'],
     [/const TRANSFORMERS_URL\s*=/g, 1, 'TRANSFORMERS_URL 只能在 WORKER_IMPORT_TRANSFORMERS 內定義一次（辨識與說話者分割兩個 Worker 共用載入器）'],

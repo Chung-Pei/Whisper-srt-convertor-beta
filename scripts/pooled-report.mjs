@@ -106,6 +106,7 @@ export function lessonRows(name, data) {
 		name: files.length > 1 ? `${name}#${i + 1}` : name,
 		exportedAt: data?.exportedAt ?? null,
 		qualified, reasons, reviewRate, file: f,
+		draftBasis: f?.editorAtExport?.draft?.activeEditBasis ?? 'normal',
 	}));
 }
 
@@ -145,6 +146,10 @@ function pooledStats(rows) {
 		dictAdds: sumPresent(q, F((f) => f?.editorAtExport?.dictAdds?.events)),
 		dictApplied: sumPresent(q, F((f) => f?.editorAtExport?.dictAdds?.appliedPlaces)),
 		autoExtend: q.map((r) => r.file?.simulations?.autoExtend?.cps12 ?? null),
+		// M1a MF-3：draft_restored 堂的 activeEditSec 跨 session 不可比，排除 pooled 並標示
+		activeEdit: sumPresent(q.filter((r) => r.draftBasis !== 'draft_restored'),
+			F((f) => f?.editorAtExport?.activeEditSecEstimate)),
+		draftRestoredLessons: q.filter((r) => r.draftBasis === 'draft_restored').length,
 	};
 }
 
@@ -286,7 +291,7 @@ export function renderReport(rows, skipped) {
 		const byKind = f?.recognition?.review?.byKind;
 		const exact = stepPlaces(f, 'medicalExact') ?? f?.postAudit?.shadowExact?.places ?? null;
 		const warn = settingKey(r) !== majority ? '（設定不同，判讀分層）' : '';
-		lines.push(`| ${r.name} | ${r.exportedAt?.slice(0, 10) ?? MISSING} | ${r.qualified ? '合格' : `不合格：${r.reasons.join('；')}`} | ${fmt(f?.recognition?.stats?.segments)} | ${fmt(rev?.total ?? f?.recognition?.review?.total)}（${byKind ? Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join('、') : MISSING}） | ${pct(r.reviewRate)} | ${pct(rev?.precisionProxyManual)} | ${fmt(e?.manualChangedSegments)} | ${pct(rev?.coverageRate)} | ${fmt(e?.tooFastBaseline12)}/${pct(e?.tooFastManualChangedRate)} | ${fmt(stepPlaces(f, 'fuzzy'))}/${fmt(exact)} | ${fmt(e?.dictAdds?.events)} | ${fmt(e?.activeEditSecEstimate)} | ${fmt(f?.performance?.realtimeFactor, 2)} | ${settingKey(r)}${warn} | ${f?.settings?.settingsHash ?? MISSING}/${f?.settings?.dictHash ?? MISSING} |`);
+		lines.push(`| ${r.name} | ${r.exportedAt?.slice(0, 10) ?? MISSING} | ${r.qualified ? '合格' : `不合格：${r.reasons.join('；')}`} | ${fmt(f?.recognition?.stats?.segments)} | ${fmt(rev?.total ?? f?.recognition?.review?.total)}（${byKind ? Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join('、') : MISSING}） | ${pct(r.reviewRate)} | ${pct(rev?.precisionProxyManual)} | ${fmt(e?.manualChangedSegments)} | ${pct(rev?.coverageRate)} | ${fmt(e?.tooFastBaseline12)}/${pct(e?.tooFastManualChangedRate)} | ${fmt(stepPlaces(f, 'fuzzy'))}/${fmt(exact)} | ${fmt(e?.dictAdds?.events)} | ${r.draftBasis === 'draft_restored' ? '—（草稿還原，排除）' : fmt(e?.activeEditSecEstimate)} | ${fmt(f?.performance?.realtimeFactor, 2)} | ${settingKey(r)}${warn} | ${f?.settings?.settingsHash ?? MISSING}/${f?.settings?.dictHash ?? MISSING} |`);
 	}
 	lines.push('', '## Pooled 表（僅合格堂；缺欄不進分母）', '',
 		`- 合格堂數：${p.lessons}`,
@@ -298,6 +303,7 @@ export function renderReport(rows, skipped) {
 		`- seam 區域佔比：${pct(p.seamShare.value)}；gapFillFailures 平均：${p.gapFailures.n ? (p.gapFailures.sum / p.gapFailures.n).toFixed(1) : MISSING}/堂`,
 		`- exact/shadow 逐堂命中：${p.exactPlaces.map((v) => fmt(v)).join('／') || MISSING}；範例待抽查：${fmt(p.examples.sum)} 處（待人工）`,
 		`- 詞彙 adds/applied/自訂命中：${fmt(p.dictAdds.sum)}/${fmt(p.dictApplied.sum)}/${fmt(p.customHits.sum)}`,
+		`- 校對秒代理（僅 normal 堂）：${p.activeEdit.n ? `${fmt(p.activeEdit.sum / p.activeEdit.n)} 秒/堂（n=${p.activeEdit.n}）` : MISSING}；草稿還原堂 ${p.draftRestoredLessons} 堂排除 activeEditSec（跨 session 不可比，其餘欄位照常計入）`,
 		'', '## 觸發燈號', '', '| 決策 | 門檻 | 現值 | 燈號 |', '|---|---|---|---|',
 		...triggerLights(rows, p).map((l) => `| ${l.name} | ${l.threshold} | ${l.current} | ${l.status} |`),
 		'', '註：聽錯型與範例誤傷抽查為人工項，腳本不自動判讀；累積不足只顯「未達累積」。');

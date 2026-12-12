@@ -615,6 +615,17 @@
   /* PR-4 M0：未套用編輯指示（文字＋圓點，不只靠顏色；用 --text 保證對比） */
   .editor-dirty-note { color: var(--text); font-weight: 700; white-space: nowrap; }
   .editor-dirty-note[hidden] { display: none; }
+  .draft-save-status { color: var(--muted); font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36ch; min-width: 0; }
+  .draft-save-status[data-kind="error"], .draft-save-status[data-kind="warn"] { color: var(--warn); font-weight: 700; }
+  .draft-save-status[hidden] { display: none; }
+  @media (max-width: 767px) { .draft-save-status { max-width: 22ch; } }
+  .draft-banner { display: none; background: rgba(245,197,66,0.07); border: 1px solid rgba(245,197,66,0.35); border-left: 3px solid var(--warn); border-radius: var(--radius); padding: 0.9rem 1rem; font-size: 0.8rem; line-height: 1.7; margin-bottom: 1rem; }
+  .draft-banner.show { display: flex; align-items: center; gap: 0.75rem; justify-content: space-between; flex-wrap: wrap; }
+  .draft-banner[hidden] { display: none !important; }
+  .draft-banner-text { flex: 1; min-width: 0; }
+  .draft-banner-actions { display: flex; gap: 0.5rem; flex-shrink: 0; flex-wrap: wrap; }
+  .draft-no-media { padding: 1rem; border: 1px dashed var(--border2); border-radius: var(--radius); color: var(--muted); font-size: 0.85rem; line-height: 1.6; }
+  .draft-no-media .btn-sm { min-height: 44px; margin-top: 0.5rem; }
   .editor-btn {
     background: var(--panel);
     border: 1px solid var(--border2);
@@ -1988,6 +1999,20 @@
     </div>
   </div>
 
+  <!-- M1a：校對草稿提示卡（只在 prep 且未開始新工作時出現） -->
+  <div class="draft-banner" id="draftBanner" hidden>
+    <div class="draft-banner-text">
+      <strong id="draftBannerTitle">📝 偵測到未完成的校對草稿</strong><br>
+      <span id="draftBannerText" style="font-size:0.78rem;opacity:0.9;"></span>
+    </div>
+    <div class="draft-banner-actions">
+      <button type="button" class="btn-resume" id="btnDraftContinue">繼續校對</button>
+      <button type="button" class="btn-resume-dismiss" id="btnDraftLater">稍後再說</button>
+      <button type="button" class="btn-resume-dismiss" id="btnDraftDiscard">捨棄草稿</button>
+    </div>
+  </div>
+  <input type="file" id="draftFileInput" accept="audio/*,video/*,.mp4,.mp3,.wav,.m4a,.webm,.ogg,.flac" hidden>
+
   <div class="section-title files-title stage-hide-review">檔案與資料夾</div>
 
   <div class="drop-zone" id="dropZone">
@@ -2029,6 +2054,7 @@
           <input type="text" class="editor-end-input" id="editorEndTime" title="目前段落結束時間（HH:MM:SS,mmm）；不得晚於下一段開始" aria-label="目前段落結束時間">
         </label>
         <span id="editorDirtyNote" class="editor-dirty-note" hidden>● 有未套用的編輯</span>
+        <span id="draftSaveStatus" class="draft-save-status" aria-live="polite" hidden></span>
         <div class="editor-toolbar-btns">
           <button type="button" class="editor-btn" id="editorAddRow">＋ 新增段落</button>
           <button type="button" class="editor-btn" id="editorResetBtn" title="把所有編輯還原回辨識結果（與「復原上一步」不同）">↺ 還原至辨識結果</button>
@@ -2070,6 +2096,7 @@
               <option value="15">15 字/秒</option>
             </select>
           </label>
+          <button type="button" class="editor-btn" id="btnClearDraft" title="清除這台裝置瀏覽器本機保存的校對草稿；清除後本次停用自動保存">清除本機草稿</button>
           <button type="button" class="editor-btn" id="editorAutoMergeBtn" title="把過短段落併入鄰段；執行前會先預覽">自動合併過短（0 段）</button>
           </span>
         </span>
@@ -4781,7 +4808,7 @@ function touchEditorMeasure() {
     if (_editorEditTimes.length > 10000) _editorEditTimes.shift();
   }
 }
-function editorOp(key, n = 1) { if (_editorOpCounts && key in _editorOpCounts) _editorOpCounts[key] += n; touchEditorMeasure(); }
+function editorOp(key, n = 1) { if (_editorOpCounts && key in _editorOpCounts) _editorOpCounts[key] += n; touchEditorMeasure(); if (typeof draftScheduleSave === 'function') draftScheduleSave('op'); }
 
 /** 深拷貝一個編輯器 chunk（timestamp 陣列獨立；_eid 依參數保留或剝掉）。 */
 function cloneEditorChunk(c, keepEid = true) {
@@ -4814,6 +4841,7 @@ updateEditorDirtyUi();
 if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
 // 核對連動 (a)：未套用的編輯也要即時反映到左右待確認清單的辨識文字
 if (typeof refreshReviewMarkTexts === 'function') refreshReviewMarkTexts();
+if (typeof draftScheduleSave === 'function') draftScheduleSave('edit');
 }
 /** 焦點卡直接編輯／編輯列共用文字 commit：單一真相 _editorChunks，touched-eid 埋在此處，
  *  兩入口量測口徑不分岔。source 預留（'editor'|'focus'），本案不另加 log 分欄。
@@ -5069,6 +5097,7 @@ function setEditorCurrentIndex(idx) {
   _editorCurrentIndex = Math.max(0, Math.min(idx, _editorChunks.length - 1));
   if (typeof _rail !== 'undefined') _rail.currentSegIndex = _editorCurrentIndex;
   updateEditorCurrentUi();
+  if (typeof draftScheduleSave === 'function') draftScheduleSave('focus', 1500);
 }
 /** 第一步骨架：只捲編輯器清單內部、不捲整頁（播放器不被捲出畫面）。 */
 function scrollEditorRowIntoList(row, center) {
@@ -5126,6 +5155,7 @@ function initEditor(chunks, fmt, itemId = null) {
   if (typeof syncAppearanceVisibility === 'function') syncAppearanceVisibility();
   updateEditorDirtyUi();
   updateEditorUndoUi();
+  if (typeof draftOnNewEditor === 'function') draftOnNewEditor(itemId);
 }
 
 /** PR-4 M0：套用後把編輯結果同步回 item.chunks（剝 _eid），
@@ -5139,7 +5169,7 @@ function syncEditorToItem() {
 }
 
 /** 從編輯後的 chunks 重新產生 outputContent 並更新下載連結 */
-function applyEditorChanges() {
+function applyEditorChanges(opts = {}) {
   const fmt2 = _editorFmt;
   let content;
   if      (fmt2 === 'srt') content = _editorChunks.some(c => c._speaker != null) ? chunksToSrtWithSpeakers(_editorChunks) : chunksToSrt(_editorChunks);
@@ -5168,8 +5198,10 @@ function applyEditorChanges() {
   updateEditorDirtyUi();
   if (typeof renderDoneSummary === 'function') renderDoneSummary();
   if (typeof railUpdateSegNav === 'function') railUpdateSegNav();
-  editorOp('apply');
-  log(`✎ 已套用編輯（${_editorChunks.length} 段落）`, 'ok');
+  if (!opts.silent) {
+    editorOp('apply');
+    log(`✎ 已套用編輯（${_editorChunks.length} 段落）`, 'ok');
+  }
 }
 
 /**
@@ -6129,6 +6161,7 @@ function bindEditorEvents() {
     if (panel) panel.hidden = true; // 門檻變了，舊預覽作廢
     updateEditorAutoMergeUi();
     if (typeof updateAllFocusCards === 'function') updateAllFocusCards(); // 焦點卡過短標籤同步
+    if (typeof draftScheduleSave === 'function') draftScheduleSave('threshold');
   });
   const cpsSel = document.getElementById('editorCpsThresholdSel');
   if (cpsSel) {
@@ -6141,6 +6174,7 @@ function bindEditorEvents() {
       const listEl = document.getElementById('editorList');
       if (listEl) for (let i = 0; i < listEl.children.length; i++) updateEditorRowMeta(listEl.children[i], i);
       if (typeof railUpdateSegNav === 'function') railUpdateSegNav(); // 太快計數同步
+      if (typeof draftScheduleSave === 'function') draftScheduleSave('threshold');
     });
   }
   document.getElementById('editorAutoMergeBtn')?.addEventListener('click', () => { window.__closeEditorMorePanel?.(); previewEditorAutoMerge(); });
@@ -7240,7 +7274,9 @@ function buildBurninRow(item) {
     return row;
   }
   const p = document.createElement('p');
-  p.textContent = '先下載 ASS 字幕（樣式＝預覽外觀），再用桌面 ffmpeg 一行指令燒入，長片也行、畫質最好。';
+  p.textContent = item._draftNoFile
+    ? '尚未載入影片，燒入停用；先按播放器區「載入影片對照」選同一檔案後再燒入。字幕檔仍可直接下載。'
+    : '先下載 ASS 字幕（樣式＝預覽外觀），再用桌面 ffmpeg 一行指令燒入，長片也行、畫質最好。';
   row.appendChild(p);
   const actions = document.createElement('div');
   actions.className = 'burnin-actions';
@@ -7289,6 +7325,11 @@ function buildBurninRow(item) {
     const panel = batchListEl.querySelector(`.item-preview-panel[data-id="${item.id}"]`);
     if (panel) burninStartRecording(item, panel);
   });
+  if (item._draftNoFile) {
+    assBtn.disabled = true; copyBtn.disabled = true; recBtn.disabled = true;
+    assBtn.title = copyBtn.title = recBtn.title = '尚未載入影片，燒入停用';
+    recNote.textContent = '尚未載入影片，無法錄製燒入。';
+  }
   recWrap.append(recBtn, recNote);
   row.appendChild(recWrap);
   return row;
@@ -7401,6 +7442,7 @@ function syncCompletionUi() {
 
 function declareComplete() {
   _completionDeclared = true;
+  if (typeof draftScheduleSave === 'function') draftScheduleSave('declare');
   if (_measureActions && !_measureActions.declaredCompleteAt) _measureActions.declaredCompleteAt = new Date().toISOString();
   syncCompletionUi();
   const zone = document.getElementById('completionZone');
@@ -7409,6 +7451,7 @@ function declareComplete() {
 }
 function backToEdit() {
   _completionDeclared = false;
+  if (typeof draftScheduleSave === 'function') draftScheduleSave('back-to-edit');
   syncCompletionUi();
   // S1：返回編輯對齊媒體頂（影片＋焦點卡同屏），焦點仍落工具列首控件
   const boundPanel = _editorItemId != null
@@ -7572,6 +7615,12 @@ function updateFocusCard(item, root) {
   const next = card.querySelector('.focus-next');
   if (prev) prev.disabled = marks.length < 2;
   if (next) next.disabled = marks.length < 2;
+  const replay = card.querySelector('.focus-replay');
+  if (replay) {
+    replay.disabled = !!item._draftNoFile;
+    replay.title = item._draftNoFile ? '尚未載入影片，無法重聽；請先按「載入影片對照」' : '';
+    replay.textContent = item._draftNoFile ? '▶ 重聽（需先載入影片）' : '▶ 重聽這一處';
+  }
 }
 function updateAllFocusCards() {
   batchQueue.forEach((item) => updateFocusCard(item));
@@ -8268,6 +8317,7 @@ lastEditAt: bound && _editorLastEditAt? new Date(_editorLastEditAt).toISOString(
 activeEditSecEstimate: activeSec,
 actions: bound? JSON.parse(JSON.stringify(_measureActions)): null,
 dictAdds: bound? JSON.parse(JSON.stringify(_dictAddMeasure)): null,
+draft: (typeof draftLogFields === 'function') ? draftLogFields(item) : { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false },
 };
 }
 function measureFullSnapshotChecked() {
@@ -8443,6 +8493,7 @@ function buildLogText() {
 async function copyLog() {
   if (!logLines.length) { showToast('目前沒有處理紀錄可複製'); return; }
   const ok = await copyText(buildLogText());
+  if (ok && typeof draftMarkLogExported === 'function') draftMarkLogExported();
   showToast(ok ? `已複製處理紀錄（共 ${logLines.length} 行）` : '複製失敗，請改用匯出處理紀錄');
 }
 
@@ -8460,6 +8511,7 @@ function exportLog() {
   document.body.appendChild(a);
   a.click();
   a.remove();
+  if (typeof draftMarkLogExported === 'function') draftMarkLogExported();
   setTimeout(() => URL.revokeObjectURL(url), 10000); // 大檔留 10 秒，比詞典匯出的 2 秒寬鬆
 }
 
@@ -8636,11 +8688,771 @@ document.querySelectorAll('.model-btn').forEach(btn => {
   });
 });
 
+// ══════════════════════════════════════════════════════════════════════
+// M1a 校對草稿自動保存閉環（IndexedDB，本機 only，不上傳）
+// 覆核 12 must-fix 落點：schema 全量（含 snapshot 原樣＋完整提示詞，知情定版）、
+// silent 重產不計數、log draft 欄位、取代確認、保存守衛、beforeunload 真值表、
+// 無影片還原、generation 清除防復活、revision 同交易守衛、檔案核對、IME 延後、
+// 提示卡只在 prep。影片檔本身不保存；還原後重選同檔核對（檔名＋大小＋時長容差）。
+// ══════════════════════════════════════════════════════════════════════
+const DRAFT_DB_NAME = 'whisper-proofreading-draft';
+const DRAFT_DB_VERSION = 1;
+const DRAFT_STORE = 'drafts';
+const DRAFT_KEY = 'current';
+const DRAFT_SCHEMA_VERSION = 1;
+const _draftTestHooks = { failNextSave: false, failRead: false, delaySaveMs: 0 };
+const _draft = {
+  sessionId: `s${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+  generation: 0, baseRevision: 0, boundFingerprint: null, lastRecord: null, pendingRecord: null,
+  promptDismissed: false, restoring: false, suppressed: false, replacementApproved: false,
+  saveTimer: null, saveInFlight: null, saveQueued: false, dirtySinceSave: false,
+  lastSavedAt: null, lastSaveError: null, saveCount: 0, saveFailures: 0,
+  restored: false, restoreCount: 0, restoredFromSavedAt: null, forcedFileMismatch: false,
+  logExportedAt: null, composing: false, compositionPending: false, verifyToken: 0,
+  unavailable: false, conflict: false, startGuardInFlight: false, statusKind: 'idle', statusText: '',
+  synthesizedSnapshot: null, attachItemId: null,
+};
+let _draftDbPromise = null;
+function draftClone(v) {
+  if (v == null) return v ?? null;
+  try { return structuredClone(v); } catch (_) { return JSON.parse(JSON.stringify(v)); }
+}
+function draftDbOpen() {
+  if (_draftDbPromise) return _draftDbPromise;
+  _draftDbPromise = new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('此瀏覽器不支援 IndexedDB')); return; }
+    const req = indexedDB.open(DRAFT_DB_NAME, DRAFT_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DRAFT_STORE)) db.createObjectStore(DRAFT_STORE);
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { try { db.close(); } catch (_) {} _draftDbPromise = null; };
+      db.onclose = () => { _draftDbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => { _draftDbPromise = null; reject(req.error || new Error('IndexedDB 開啟失敗')); };
+    req.onblocked = () => { _draftDbPromise = null; reject(new Error('IndexedDB 被其他分頁阻擋')); };
+  });
+  return _draftDbPromise;
+}
+async function draftDbRead() {
+  if (_draftTestHooks.failRead) throw new Error('測試注入：讀取失敗');
+  const db = await draftDbOpen();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(DRAFT_STORE, 'readonly').objectStore(DRAFT_STORE).get(DRAFT_KEY);
+    req.onsuccess = () => resolve(req.result ?? null);
+    req.onerror = () => reject(req.error || new Error('草稿讀取失敗'));
+  });
+}
+/** 同一 readwrite 交易內 get 比對 revision 後 put（MF-9）：他分頁已寫不覆蓋。 */
+async function draftDbWriteGuarded(record, expectedRevision, allowReplace) {
+  if (_draftTestHooks.delaySaveMs) await new Promise((r) => setTimeout(r, _draftTestHooks.delaySaveMs));
+  if (_draftTestHooks.failNextSave) { _draftTestHooks.failNextSave = false; throw new Error('測試注入：保存失敗'); }
+  const db = await draftDbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_STORE, 'readwrite');
+    const store = tx.objectStore(DRAFT_STORE);
+    const getReq = store.get(DRAFT_KEY);
+    let conflict = null;
+    getReq.onsuccess = () => {
+      const existing = getReq.result ?? null;
+      if (existing && existing.meta?.revision !== expectedRevision && !allowReplace) {
+        conflict = existing;
+        try { tx.abort(); } catch (_) {}
+        return;
+      }
+      if (!existing && expectedRevision > 0 && !allowReplace) {
+        conflict = { meta: { revision: 0, deleted: true } };
+        try { tx.abort(); } catch (_) {}
+        return;
+      }
+      record.meta.revision = (existing?.meta?.revision || 0) + 1;
+      store.put(record, DRAFT_KEY);
+    };
+    getReq.onerror = () => reject(getReq.error || new Error('草稿讀取失敗'));
+    tx.oncomplete = () => resolve(record);
+    tx.onabort = () => {
+      if (conflict) { const e = new Error('草稿已在其他分頁更新，未覆蓋'); e.code = 'DRAFT_CONFLICT'; e.existing = conflict; reject(e); }
+      else reject(tx.error || new Error('草稿保存交易被中止'));
+    };
+    tx.onerror = () => { if (!conflict) reject(tx.error || new Error('草稿保存失敗')); };
+  });
+}
+async function draftDbDelete() {
+  const db = await draftDbOpen();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(DRAFT_STORE, 'readwrite');
+    tx.objectStore(DRAFT_STORE).delete(DRAFT_KEY);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('草稿刪除被中止'));
+    tx.onerror = () => reject(tx.error || new Error('草稿刪除失敗'));
+  });
+  const after = await draftDbRead();
+  if (after) throw new Error('草稿刪除後驗證仍存在');
+}
+function draftValidateRecord(rec) {
+  if (!rec || typeof rec !== 'object') return { ok: false, reason: '草稿格式損毀' };
+  if (rec.schemaVersion > DRAFT_SCHEMA_VERSION) return { ok: false, reason: `草稿版本較新（v${rec.schemaVersion}），此版無法還原` };
+  if (rec.schemaVersion !== DRAFT_SCHEMA_VERSION) return { ok: false, reason: '草稿版本不符' };
+  const ed = rec.editor, item = rec.item, meta = rec.meta;
+  if (!ed || !Array.isArray(ed.chunks) || !ed.chunks.length || !Array.isArray(ed.original)) return { ok: false, reason: '草稿字幕資料損毀' };
+  if (!item || !item.fileIdentity?.name || !meta?.fingerprint || typeof meta.revision !== 'number') return { ok: false, reason: '草稿識別資料損毀' };
+  if (!ed.chunks.every((c) => c && Array.isArray(c.timestamp) && typeof c.text === 'string')) return { ok: false, reason: '草稿段落格式損毀' };
+  if (!item.snapshot || !Array.isArray(item.snapshot.baselineChunks)) return { ok: false, reason: '草稿量測快照損毀' };
+  return { ok: true };
+}
+function draftProgressOf(rec) {
+  const ed = rec?.editor || {};
+  const ops = ed.opCounts || {};
+  const reviewed = Array.isArray(ed.reviewedMarkIndexes) ? ed.reviewedMarkIndexes.length : 0;
+  const marks = Array.isArray(rec?.item?.reviewMarks) ? rec.item.reviewMarks.length : 0;
+  const changed = ed.changedSegments ?? 0;
+  const has = changed > 0 || reviewed > 0 || !!ed.completionDeclared
+    || Object.values(ops).some((v) => v > 0);
+  return { has, changed, reviewed, marks, declared: !!ed.completionDeclared };
+}
+function draftProgressText(rec) {
+  const p = draftProgressOf(rec);
+  if (!p.has) return '尚無校對進度（辨識結果本身）';
+  const parts = [];
+  if (p.changed) parts.push(`已改 ${p.changed} 段`);
+  if (p.marks) parts.push(`待確認打勾 ${p.reviewed}/${p.marks}`);
+  if (p.declared) parts.push('已宣告完成編輯');
+  return parts.join('・') || '有校對進度';
+}
+function draftBoundItem() {
+  if (_editorItemId == null) return null;
+  return batchQueue.find((i) => i.id === _editorItemId) || null;
+}
+function draftFingerprintFor(item) {
+  const snap = item?.snapshot;
+  if (snap?.settings?.settingsHash) return `${snap.settings.settingsHash}:${snap.frozenAt || ''}:${item.file?.name || ''}:${item.file?.size ?? ''}`;
+  const key = typeof editorContentKey === 'function' ? editorContentKey(_editorOriginal) : '';
+  return `nosnap:${item?.file?.name || ''}:${item?.file?.size ?? ''}:${typeof measureHash === 'function' ? measureHash(key) : key.length}`;
+}
+function draftSetStatus(kind, text) {
+  _draft.statusKind = kind; _draft.statusText = text || '';
+  const el = document.getElementById('draftSaveStatus');
+  if (el) {
+    el.textContent = text || '';
+    el.title = text || '';
+    el.hidden = !text;
+    el.dataset.kind = kind;
+  }
+  const clearBtn = document.getElementById('btnClearDraft');
+  if (clearBtn) {
+    clearBtn.disabled = _draft.suppressed || !draftBoundItem();
+    clearBtn.textContent = _draft.suppressed ? '草稿已清除（本次停用自動保存）' : '清除本機草稿';
+  }
+}
+function draftTimeText(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('zh-TW', { hour12: false });
+}
+function draftCaptureRecord() {
+  const item = draftBoundItem();
+  if (!item) return null;
+  const snapshot = item.snapshot ? draftClone(item.snapshot) : draftClone(_draft.synthesizedSnapshot);
+  if (!snapshot) return null;
+  const origByEid = new Map(_editorOriginal.map((c) => [c._eid, c]));
+  let changed = 0;
+  for (const c of _editorChunks) {
+    const o = c._eid != null ? origByEid.get(c._eid) : null;
+    if (!o || c.text !== o.text || JSON.stringify(c.timestamp) !== JSON.stringify(o.timestamp)) changed++;
+  }
+  const reviewedMarkIndexes = [..._rail.reviewed]
+    .filter((k) => k.startsWith(`${item.id}:`)).map((k) => Number(k.split(':')[1]))
+    .filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  const lastMarkIndex = _rail.lastMarkKey && _rail.lastMarkKey.startsWith(`${item.id}:`)
+    ? Number(_rail.lastMarkKey.split(':')[1]) : null;
+  const nowIso = new Date().toISOString();
+  return {
+    schemaVersion: DRAFT_SCHEMA_VERSION,
+    meta: {
+      fingerprint: _draft.boundFingerprint || draftFingerprintFor(item),
+      revision: _draft.baseRevision, sessionId: _draft.sessionId, savedAt: nowIso,
+      saveCount: _draft.saveCount + 1, saveFailures: _draft.saveFailures,
+      restoreCount: _draft.restoreCount, restoredFromSavedAt: _draft.restoredFromSavedAt,
+      logExportedAt: _draft.logExportedAt, forcedFileMismatch: !!_draft.forcedFileMismatch,
+    },
+    item: {
+      fileIdentity: {
+        name: item.file?.name || '', size: item.file?.size ?? null, type: item.file?.type || '',
+        lastModified: item.file?.lastModified ?? null,
+        durationSec: snapshot.durationSec ?? item.snapshot?.durationSec ?? null,
+      },
+      reviewMarks: draftClone(item.reviewMarks || []),
+      skippedCount: item.skippedCount ?? 0, elapsedSec: item.elapsedSec ?? null,
+      previewFontSize: item.previewFontSize ?? null, previewPos: item.previewPos ?? null,
+      previewColor: item.previewColor ?? null, dlFilename: item.dlFilename ?? null,
+    },
+    snapshot,
+    editor: {
+      chunks: _editorChunks.map((c) => cloneEditorChunk(c, true)),
+      original: _editorOriginal.map((c) => cloneEditorChunk(c, true)),
+      nextEid: _editorNextEid, currentIndex: _editorCurrentIndex, fmt: _editorFmt,
+      shortThreshold: _editorShortThreshold, cpsThreshold: _editorCpsThreshold,
+      wasDirty: editorContentKey(_editorChunks) !== _editorAppliedKey,
+      changedSegments: changed, completionDeclared: !!_completionDeclared,
+      reviewedMarkIndexes, lastMarkIndex,
+      opCounts: draftClone(_editorOpCounts), editTimes: [..._editorEditTimes],
+      firstEditAt: _editorFirstEditAt, lastEditAt: _editorLastEditAt,
+      autoMergeRuns: draftClone(_editorAutoMergeRuns),
+      measureActions: draftClone(_measureActions), dictAddMeasure: draftClone(_dictAddMeasure),
+      touched: _editorTouched ? Object.fromEntries(Object.entries(_editorTouched).map(([k, v]) => [k, [...v]])) : null,
+      eidLineage: [..._editorEidLineage.entries()],
+    },
+    output: {
+      format: document.getElementById('outFormat')?.value || _editorFmt,
+      customFilename: document.getElementById('outFilename')?.value || '',
+      dlFilename: item.dlFilename || document.getElementById('dlBtn')?.download || null,
+    },
+  };
+}
+function draftSaveGuardOk() {
+  if (_draft.suppressed || _draft.restoring || _draft.conflict) return false;
+  if (typeof isRunning !== 'undefined' && isRunning) return false;
+  if (!_rail.editorActive || !_editorChunks.length) return false;
+  const item = draftBoundItem();
+  if (!item || item.status !== 'done') return false;
+  if (_draft.pendingRecord && !_draft.replacementApproved
+    && _draft.pendingRecord.meta?.fingerprint !== _draft.boundFingerprint) return false;
+  return true;
+}
+function draftScheduleSave(reason = 'edit', delay = 250) {
+  if (_draft.suppressed || _draft.restoring) return;
+  _draft.dirtySinceSave = true;
+  if (_draft.composing) { _draft.compositionPending = true; return; }
+  if (!draftSaveGuardOk()) {
+    if (_draft.pendingRecord && !_draft.replacementApproved && draftBoundItem()) {
+      draftSetStatus('warn', '⚠ 有未處理的舊草稿，新進度尚未自動保存');
+    }
+    return;
+  }
+  if (_draft.saveTimer) clearTimeout(_draft.saveTimer);
+  const gen = _draft.generation;
+  _draft.saveTimer = setTimeout(() => {
+    _draft.saveTimer = null;
+    if (gen !== _draft.generation) return;
+    draftFlushSave(reason).catch(() => {});
+  }, delay);
+}
+async function draftFlushSave(reason = 'flush') {
+  if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
+  if (_draft.suppressed || _draft.restoring) return false;
+  if (_draft.saveInFlight) { _draft.saveQueued = true; return _draft.saveInFlight; }
+  if (!draftSaveGuardOk()) return false;
+  const gen = _draft.generation;
+  const record = draftCaptureRecord();
+  if (!record) return false;
+  const capturedKey = editorContentKey(_editorChunks);
+  _draft.dirtySinceSave = false;
+  const allowReplace = !!_draft.replacementApproved;
+  const run = (async () => {
+    try {
+      const saved = await draftDbWriteGuarded(record, _draft.baseRevision, allowReplace);
+      if (gen !== _draft.generation) return false; // 清除後 in-flight 不復活（刪除在清除流程後驗證）
+      _draft.baseRevision = saved.meta.revision;
+      _draft.lastRecord = saved;
+      _draft.saveCount = saved.meta.saveCount;
+      _draft.lastSavedAt = saved.meta.savedAt;
+      _draft.lastSaveError = null; _draft.unavailable = false;
+      if (_draft.replacementApproved) { _draft.replacementApproved = false; _draft.pendingRecord = null; draftHideBanner(); }
+      if (editorContentKey(_editorChunks) !== capturedKey) _draft.dirtySinceSave = true;
+      draftSetStatus('saved', `✓ 草稿已保存 ${draftTimeText(saved.meta.savedAt)}（本機）`);
+      return true;
+    } catch (e) {
+      if (gen !== _draft.generation) return false;
+      _draft.saveFailures++;
+      _draft.lastSaveError = e?.message || String(e);
+      _draft.dirtySinceSave = true;
+      if (e?.code === 'DRAFT_CONFLICT') {
+        _draft.conflict = true;
+        draftSetStatus('error', '⚠ 草稿已在其他分頁更新，本分頁未覆蓋；請先匯出字幕／紀錄');
+        showToast('草稿已在其他分頁更新，本分頁沒有覆蓋它。請先匯出目前字幕與處理紀錄。');
+      } else {
+        _draft.unavailable = true;
+        draftSetStatus('error', '⚠ 草稿保存失敗，請先匯出字幕／紀錄');
+        showToast('校對草稿保存失敗（本機儲存不可用或空間不足），請先匯出字幕與處理紀錄，不要直接關閉。');
+      }
+      return false;
+    } finally {
+      _draft.saveInFlight = null;
+      if (_draft.saveQueued && gen === _draft.generation) {
+        _draft.saveQueued = false;
+        draftScheduleSave('queued', 50);
+      }
+    }
+  })();
+  _draft.saveInFlight = run;
+  return run;
+}
+function draftOnNewEditor(itemId) {
+  const item = batchQueue.find((i) => i.id === itemId) || null;
+  const fp = item ? draftFingerprintFor(item) : null;
+  if (_draft.lastRecord && fp && _draft.lastRecord.meta?.fingerprint !== fp && !_draft.replacementApproved) {
+    _draft.pendingRecord = _draft.lastRecord;
+  }
+  if (!_draft.replacementApproved && !_draft.pendingRecord) {
+    _draft.saveCount = 0; _draft.saveFailures = 0; _draft.restoreCount = 0;
+    _draft.restoredFromSavedAt = null; _draft.logExportedAt = null; _draft.forcedFileMismatch = false;
+  }
+  if (_draft.replacementApproved) {
+    _draft.saveCount = 0; _draft.saveFailures = 0; _draft.restoreCount = 0;
+    _draft.restoredFromSavedAt = null; _draft.logExportedAt = null; _draft.forcedFileMismatch = false;
+  }
+  _draft.boundFingerprint = fp;
+  _draft.restored = false; _draft.conflict = false; _draft.dirtySinceSave = false;
+  _draft.synthesizedSnapshot = item && !item.snapshot ? {
+    frozenAt: new Date().toISOString(),
+    file: { name: item.file?.name || '', sizeBytes: item.file?.size ?? null, extension: (item.file?.name?.split('.').pop() || '').toLowerCase(), lastModified: item.file?.lastModified ?? null },
+    durationSec: null, settings: null, audio: null, vad: null, plan: null,
+    recognition: null, postAudit: null, diar: null, performance: null,
+    baselineChunks: _editorOriginal.map((c) => ({ timestamp: c.timestamp ? [...c.timestamp] : null, text: c.text ?? '', _eid: c._eid ?? null, _speaker: c._speaker ?? null })),
+    promptTextFull: '', userPromptFull: '',
+  } : null;
+  if (_draft.suppressed) draftSetStatus('warn', '草稿已清除，本次停用自動保存');
+  else if (_draft.pendingRecord && !_draft.replacementApproved) draftSetStatus('warn', '⚠ 有未處理的舊草稿，新進度尚未自動保存');
+  else draftSetStatus('idle', '草稿將自動保存於本機');
+  draftScheduleSave('init', 250);
+}
+function draftMarkLogExported() {
+  _draft.logExportedAt = new Date().toISOString();
+  if (_draft.pendingRecord) _draft.pendingRecord.meta.logExportedAt = _draft.logExportedAt;
+  if (draftBoundItem()) draftScheduleSave('log-export', 250);
+}
+function draftHideBanner() {
+  const b = document.getElementById('draftBanner');
+  if (b) { b.hidden = true; b.classList.remove('show'); }
+}
+function draftShowBanner(rec) {
+  const banner = document.getElementById('draftBanner');
+  if (!banner || !rec) return;
+  const valid = draftValidateRecord(rec);
+  const title = document.getElementById('draftBannerTitle');
+  const text = document.getElementById('draftBannerText');
+  const cont = document.getElementById('btnDraftContinue');
+  if (!valid.ok) {
+    title.textContent = '⚠ 偵測到無法還原的校對草稿';
+    text.textContent = `${valid.reason}。可以捨棄這份草稿後重新開始；捨棄前無法繼續校對。`;
+    if (cont) cont.hidden = true;
+  } else {
+    const name = rec.item.fileIdentity.name;
+    const saved = rec.meta.savedAt ? new Date(rec.meta.savedAt).toLocaleString('zh-TW', { hour12: false }) : '';
+    title.textContent = '📝 偵測到未完成的校對草稿';
+    text.textContent = `${name}・保存於 ${saved}・${draftProgressText(rec)}。字幕文字與完整辨識提示詞只存在這台裝置的瀏覽器本機，不會上傳；影片檔本身沒有保存，繼續後可重新選同一檔案對照（不選也能先校對與下載字幕）。`;
+    if (cont) cont.hidden = false;
+  }
+  banner.hidden = false;
+  banner.classList.add('show');
+}
+async function draftRefreshPrompt() {
+  try {
+    const rec = await draftDbRead();
+    if (!rec) { _draft.pendingRecord = null; draftHideBanner(); return null; }
+    // 本分頁正在編輯同一份草稿時不彈卡
+    if (draftBoundItem() && rec.meta?.fingerprint === _draft.boundFingerprint && _rail.editorActive) return rec;
+    _draft.pendingRecord = rec;
+    _draft.lastRecord = rec;
+    const stage = typeof railStage === 'function' ? railStage() : 'prep';
+    if (stage === 'prep' && batchQueue.length === 0 && !_draft.promptDismissed) draftShowBanner(rec);
+    else draftHideBanner();
+    return rec;
+  } catch (e) {
+    _draft.unavailable = true;
+    return null;
+  }
+}
+async function draftDiscardRecord(rec, opts = {}) {
+  const valid = draftValidateRecord(rec);
+  const p = valid.ok ? draftProgressOf(rec) : { has: true };
+  const lines = [];
+  if (valid.ok) {
+    lines.push(`${rec.item.fileIdentity.name}・${draftProgressText(rec)}`);
+    if (p.has && !rec.meta.logExportedAt) lines.push('這份草稿尚未匯出處理紀錄，捨棄後量測紀錄無法補回。');
+    if (p.has) lines.push('捨棄後校對進度無法復原。');
+  } else lines.push('這份草稿已損毀或版本不符，捨棄後無法復原。');
+  const choice = await openAppDialog({
+    title: '捨棄校對草稿？', text: lines.join('\n'),
+    buttons: [
+      { id: 'discard', label: '捨棄草稿', primary: true },
+      { id: 'cancel', label: '取消，保留草稿' },
+    ],
+  });
+  if (choice !== 'discard') return false;
+  _draft.generation++;
+  if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
+  _draft.saveQueued = false;
+  if (_draft.saveInFlight) { try { await _draft.saveInFlight; } catch (_) {} }
+  await draftDbDelete();
+  _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
+  _draft.promptDismissed = false; _draft.replacementApproved = false;
+  draftHideBanner();
+  showToast('已捨棄校對草稿');
+  return true;
+}
+async function draftClearCurrent() {
+  if (_draft.suppressed) return;
+  const choice = await openAppDialog({
+    title: '清除本機校對草稿？',
+    text: '清除後，本次開啟期間將停用自動保存（不會假裝還在保存）；目前畫面上的字幕不會被刪，但關閉頁面前請先匯出字幕與處理紀錄。重新開啟頁面後，新的辨識會恢復自動保存。',
+    buttons: [
+      { id: 'clear', label: '清除並停用本次自動保存', primary: true },
+      { id: 'cancel', label: '取消，繼續自動保存' },
+    ],
+  });
+  if (choice !== 'clear') return;
+  _draft.generation++;
+  if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
+  _draft.saveQueued = false;
+  if (_draft.saveInFlight) { try { await _draft.saveInFlight; } catch (_) {} }
+  try { await draftDbDelete(); } catch (e) { showToast('草稿清除失敗：' + (e?.message || e)); return; }
+  _draft.suppressed = true;
+  _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
+  draftHideBanner();
+  draftSetStatus('warn', '草稿已清除，本次停用自動保存；關閉前請先匯出');
+  showToast('已清除本機草稿，本次停用自動保存');
+}
+function draftRestoreRecord(rec) {
+  const valid = draftValidateRecord(rec);
+  if (!valid.ok) { showToast(valid.reason); return false; }
+  if (batchQueue.length) { showToast('目前已有檔案在佇列，草稿保留未還原；開始辨識前會再確認是否取代。'); draftHideBanner(); return false; }
+  _draft.restoring = true;
+  _draft.generation++;
+  if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
+  try {
+    const itemId = ++batchIdSeq;
+    const identity = rec.item.fileIdentity;
+    const item = {
+      id: itemId, status: 'done', previewOpen: true, previewUrl: null, dlUrl: null,
+      dlFilename: rec.output?.dlFilename || rec.item.dlFilename || null,
+      savedToFolder: false, skippedCount: rec.item.skippedCount ?? 0,
+      elapsedSec: rec.item.elapsedSec ?? null,
+      file: { name: identity.name, size: identity.size ?? 0, type: identity.type || '', lastModified: identity.lastModified ?? null },
+      chunks: rec.editor.chunks.map((c) => cloneEditorChunk(c, false)),
+      reviewMarks: draftClone(rec.item.reviewMarks || []),
+      snapshot: draftClone(rec.snapshot),
+      previewFontSize: rec.item.previewFontSize ?? undefined,
+      previewPos: rec.item.previewPos ?? undefined,
+      previewColor: rec.item.previewColor ?? undefined,
+      _draftNoFile: true, _draftRestored: true,
+    };
+    if (item.previewFontSize == null) delete item.previewFontSize;
+    if (item.previewPos == null) delete item.previewPos;
+    if (item.previewColor == null) delete item.previewColor;
+    batchQueue = [item];
+    _rail.reviewed = new Set((rec.editor.reviewedMarkIndexes || []).map((k) => `${itemId}:${k}`));
+    _rail.activeItemId = itemId;
+    _rail.lastMarkKey = rec.editor.lastMarkIndex != null ? `${itemId}:${rec.editor.lastMarkIndex}` : null;
+    _rail.editorActive = true;
+    _editorChunks = rec.editor.chunks.map((c) => cloneEditorChunk(c, true));
+    _editorOriginal = rec.editor.original.map((c) => cloneEditorChunk(c, true));
+    _editorItemId = itemId;
+    _editorFmt = rec.editor.fmt || rec.output?.format || 'srt';
+    _editorNextEid = rec.editor.nextEid || (Math.max(0, ..._editorChunks.map((c) => c._eid || 0)) + 1);
+    _editorUndoStack = []; _editorRedoStack = []; _editorLastSelection = null;
+    _editorShortThreshold = rec.editor.shortThreshold ?? 1.0;
+    if (EDITOR_CPS_THRESHOLDS.includes(rec.editor.cpsThreshold)) _editorCpsThreshold = rec.editor.cpsThreshold;
+    _editorOpCounts = draftClone(rec.editor.opCounts);
+    _editorEditTimes = [...(rec.editor.editTimes || [])];
+    _editorFirstEditAt = rec.editor.firstEditAt ?? null;
+    _editorLastEditAt = rec.editor.lastEditAt ?? null;
+    _editorAutoMergeRuns = draftClone(rec.editor.autoMergeRuns || []);
+    _measureActions = draftClone(rec.editor.measureActions);
+    _dictAddMeasure = draftClone(rec.editor.dictAddMeasure);
+    resetEditorMeasureIfMissing();
+    _editorTouched = { manual: new Set(), searchReplace: new Set(), dictAdd: new Set(), structural: new Set(), autoMerge: new Set(), timeEdit: new Set(), deleted: new Set(), tooFastOrigin: new Set() };
+    if (rec.editor.touched) for (const k of Object.keys(_editorTouched)) _editorTouched[k] = new Set(rec.editor.touched[k] || []);
+    _editorEidLineage = new Map(rec.editor.eidLineage || []);
+    _editorAppliedKey = editorContentKey(_editorChunks); // D2：dirty 正規化為已套用並明示
+    _editorDirty = false;
+    _completionDeclared = false;
+    const outFormat = document.getElementById('outFormat');
+    if (outFormat && rec.output?.format && [...outFormat.options].some((o) => o.value === rec.output.format)) outFormat.value = rec.output.format;
+    const outName = document.getElementById('outFilename');
+    if (outName) outName.value = rec.output?.customFilename || '';
+    const shortSel = document.getElementById('editorShortThresholdSel');
+    if (shortSel) shortSel.value = String(_editorShortThreshold);
+    const cpsSel = document.getElementById('editorCpsThresholdSel');
+    if (cpsSel) cpsSel.value = String(_editorCpsThreshold);
+    document.getElementById('resultCard')?.classList.add('show');
+    for (const id of ['editorToolbar', 'editorList', 'editorApplyBtn']) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'block';
+    }
+    if (item.previewFontSize == null) item.previewFontSize = PREVIEW_DEFAULT_FONTSIZE;
+    if (item.previewPos == null) item.previewPos = PREVIEW_DEFAULT_POS;
+    if (item.previewColor == null) item.previewColor = PREVIEW_DEFAULT_COLOR;
+    syncPreviewStyle(item);
+    renderBatchQueue();
+    renderEditor();
+    setEditorCurrentIndex(rec.editor.currentIndex ?? 0);
+    renderRightRail(); // 先進 review（syncStage 會清宣告），再灌完成宣告
+    _completionDeclared = !!rec.editor.completionDeclared;
+    const dlBtn = document.getElementById('dlBtn');
+    if (dlBtn && item.dlFilename) dlBtn.download = item.dlFilename;
+    applyEditorChanges({ silent: true }); // silent 重產：不計 ops.apply、不寫 log
+    syncCompletionUi();
+    updateEditorDirtyUi();
+    updateEditorUndoUi();
+    if (typeof updateAllFocusCards === 'function') updateAllFocusCards();
+    _draft.baseRevision = rec.meta.revision;
+    _draft.boundFingerprint = rec.meta.fingerprint;
+    _draft.lastRecord = rec;
+    _draft.pendingRecord = null;
+    _draft.restored = true;
+    _draft.restoreCount = (rec.meta.restoreCount || 0) + 1;
+    _draft.restoredFromSavedAt = rec.meta.savedAt || null;
+    _draft.saveCount = rec.meta.saveCount || 0;
+    _draft.saveFailures = rec.meta.saveFailures || 0;
+    _draft.logExportedAt = rec.meta.logExportedAt || null;
+    _draft.forcedFileMismatch = !!rec.meta.forcedFileMismatch;
+    _draft.lastSavedAt = rec.meta.savedAt || null;
+    _draft.dirtySinceSave = false; _draft.conflict = false;
+    draftHideBanner();
+    log(`📝 已還原校對草稿：${identity.name}（保存於 ${rec.meta.savedAt || ''}）；辨識期處理紀錄未隨草稿保存，此紀錄自還原後起算。${rec.editor.wasDirty ? '還原前未套用的編輯已視為已套用。' : ''}影片檔未保存，可重新選同一檔案對照。`, 'ok');
+    draftSetStatus('saved', rec.editor.wasDirty
+      ? '✓ 已還原草稿；未套用編輯已視為已套用'
+      : `✓ 已還原草稿 ${draftTimeText(rec.meta.savedAt)}（本機）`);
+    showToast('已還原校對草稿；影片未保存，可按「載入影片對照」重新選同一檔案');
+    requestAnimationFrame(() => {
+      const row = document.getElementById('editorList')?.children[_editorCurrentIndex];
+      if (row) scrollEditorRowIntoList(row, 'top');
+    });
+    return true;
+  } finally {
+    _draft.restoring = false;
+    draftScheduleSave('restore', 250); // 累計 restoreCount 於下一次成功保存
+  }
+}
+function resetEditorMeasureIfMissing() {
+  if (!_editorOpCounts || !_measureActions || !_dictAddMeasure) {
+    const keepOps = _editorOpCounts, keepActions = _measureActions, keepDict = _dictAddMeasure;
+    const keepTimes = _editorEditTimes, keepFirst = _editorFirstEditAt, keepLast = _editorLastEditAt, keepRuns = _editorAutoMergeRuns;
+    resetEditorMeasure();
+    if (keepOps) _editorOpCounts = keepOps;
+    if (keepActions) _measureActions = keepActions;
+    if (keepDict) _dictAddMeasure = keepDict;
+    _editorEditTimes = keepTimes; _editorFirstEditAt = keepFirst; _editorLastEditAt = keepLast; _editorAutoMergeRuns = keepRuns;
+  }
+}
+async function draftBeforeStart(pendingItems) {
+  if (_draft.startGuardInFlight) return false;
+  _draft.startGuardInFlight = true;
+  try {
+    let rec = _draft.pendingRecord;
+    if (!rec) { try { rec = await draftDbRead(); } catch (_) { rec = null; } }
+    if (!rec) return true;
+    const valid = draftValidateRecord(rec);
+    const boundSame = draftBoundItem() && rec.meta?.fingerprint === _draft.boundFingerprint && _rail.editorActive;
+    // 正在編輯同一份且只是加下一支：新辨識成功後會取代草稿，仍須確認（MF-4）
+    const p = valid.ok ? draftProgressOf(rec) : { has: true };
+    const pendingNames = pendingItems.map((i) => i.file?.name || '');
+    const sameFile = valid.ok && pendingNames.includes(rec.item.fileIdentity.name);
+    const kindText = pendingItems.length > 1 ? '批次辨識' : sameFile ? '重新辨識同一檔案' : '辨識其他檔案';
+    const lines = [];
+    if (valid.ok) {
+      lines.push(`目前有一份校對草稿：${rec.item.fileIdentity.name}・${draftProgressText(rec)}。`);
+      if (!p.has) lines.push('這份草稿尚無校對進度，取代後只會失去辨識結果本身。');
+      else if (!rec.meta.logExportedAt) lines.push('這份草稿尚未匯出處理紀錄；取代後校對進度與量測紀錄都無法補回。');
+      else lines.push('取代後校對進度無法復原（處理紀錄已匯出過）。');
+    } else {
+      lines.push(`目前有一份無法還原的草稿（${valid.reason}）。`);
+    }
+    lines.push(`${kindText}若成功，新結果會取代這份草稿；取消或辨識失敗則保留草稿。`);
+    const choice = await openAppDialog({
+      title: '開始辨識會取代校對草稿？', text: lines.join('\n'),
+      buttons: [
+        { id: 'start', label: '繼續辨識，成功後取代草稿', primary: true },
+        { id: 'cancel', label: '取消，先處理草稿' },
+      ],
+    });
+    if (choice !== 'start') {
+      if (typeof railStage === 'function' && railStage() === 'prep' && batchQueue.every((i) => i.status === 'pending')) {
+        _draft.pendingRecord = rec;
+        // 佇列已有檔案時不彈提示卡（MF-12），只保留待處理狀態
+      }
+      return false;
+    }
+    _draft.pendingRecord = rec;
+    _draft.lastRecord = rec;
+    _draft.replacementApproved = true;
+    draftHideBanner();
+    return true;
+  } finally {
+    _draft.startGuardInFlight = false;
+  }
+}
+function draftAfterRun() {
+  if (_draft.replacementApproved && !_rail.editorActive) {
+    _draft.replacementApproved = false; // 取消／失敗／批次未進編輯器：草稿保留
+  }
+}
+function draftOnFilesAdded() {
+  if (_draft.pendingRecord) draftHideBanner(); // 已開始新工作，提示卡退場但草稿保留待開始前確認
+}
+function draftOnRerun() {
+  if (_draft.lastRecord) { _draft.pendingRecord = _draft.lastRecord; _draft.replacementApproved = false; }
+  _draft.boundFingerprint = null;
+}
+function draftProbeDuration(file) {
+  return new Promise((resolve) => {
+    let url = null;
+    try { url = URL.createObjectURL(file); } catch (_) { resolve(null); return; }
+    const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name || '');
+    const el = document.createElement(isVideo ? 'video' : 'audio');
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; try { el.removeAttribute('src'); el.load(); } catch (_) {} if (url) URL.revokeObjectURL(url); resolve(v); };
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => finish(Number.isFinite(el.duration) ? el.duration : null);
+    el.onerror = () => finish(null);
+    setTimeout(() => finish(null), 5000);
+    el.src = url;
+  });
+}
+async function draftVerifyFile(file, identity) {
+  const nameOk = file.name === identity.name;
+  const sizeOk = identity.size == null || file.size === identity.size;
+  let duration = null, durationOk = null, degraded = false;
+  if (identity.durationSec != null && Number.isFinite(identity.durationSec)) {
+    duration = await draftProbeDuration(file);
+    if (duration == null || !Number.isFinite(duration)) { degraded = true; }
+    else {
+      const tol = Math.max(1.5, identity.durationSec * 0.01);
+      durationOk = Math.abs(duration - identity.durationSec) <= tol;
+    }
+  } else degraded = true;
+  return { ok: nameOk && sizeOk && durationOk !== false, nameOk, sizeOk, durationOk, degraded, duration };
+}
+function draftPickFile(itemId) {
+  _draft.attachItemId = itemId;
+  document.getElementById('draftFileInput')?.click();
+}
+async function draftHandlePickedFile(file) {
+  const item = batchQueue.find((i) => i.id === _draft.attachItemId) || draftBoundItem();
+  if (!item || !file) return;
+  const identity = item.snapshot?.file
+    ? { name: item.snapshot.file.name, size: item.snapshot.file.sizeBytes, durationSec: item.snapshot.durationSec }
+    : { name: item.file?.name, size: item.file?.size, durationSec: null };
+  // 強制使用後 identity 已更新為新檔；再次載入以目前 fileIdentity 為準（snapshot 不改）
+  if (_draft.forcedFileMismatch && item.file?.name) {
+    identity.name = item.file.name; identity.size = item.file.size;
+  }
+  const token = ++_draft.verifyToken;
+  const result = await draftVerifyFile(file, identity);
+  if (token !== _draft.verifyToken) return; // 競態：只認最後一次選檔
+  if (!result.ok) {
+    const reasons = [];
+    if (!result.nameOk) reasons.push(`檔名不同（草稿：${identity.name}；選取：${file.name}）`);
+    if (!result.sizeOk) reasons.push('檔案大小不同');
+    if (result.durationOk === false) reasons.push(`時長不同（草稿約 ${Math.round(identity.durationSec)} 秒；選取約 ${Math.round(result.duration)} 秒）`);
+    const choice = await openAppDialog({
+      title: '選取的檔案與草稿不一致',
+      text: `${reasons.join('；')}。\n這可能不是同一支影片，字幕時間可能對不上。仍要強制使用這個檔案對照嗎？（只更新草稿的檔案識別，辨識快照不改）`,
+      buttons: [
+        { id: 'force', label: '強制使用這個檔案' },
+        { id: 'cancel', label: '取消，重新選檔', primary: true },
+      ],
+    });
+    if (choice !== 'force') return;
+    _draft.forcedFileMismatch = true;
+    log(`⚠ 草稿強制使用不一致檔案對照：${file.name}（${reasons.join('；')}）`, 'warn');
+  } else if (result.degraded) {
+    showToast('檔名與大小一致；時長無法核對，已載入對照（不保證是同一檔案）');
+  } else {
+    showToast('檔名、大小與時長一致，已載入影片對照');
+  }
+  item.file = file;
+  item._draftNoFile = false;
+  if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  item.previewUrl = URL.createObjectURL(file);
+  item.previewOpen = true;
+  _burninRenderSig = '';
+  renderBatchQueue();
+  renderRightRail();
+  syncCompletionUi();
+  if (typeof updateAllFocusCards === 'function') updateAllFocusCards();
+  draftScheduleSave('attach-file', 250);
+}
+function draftHasUnsavedProgress() {
+  if (!_rail.editorActive || _editorItemId == null || !_editorChunks.length) return false;
+  const item = draftBoundItem();
+  if (!item) return false;
+  const origByEid = new Map(_editorOriginal.map((c) => [c._eid, c]));
+  const changed = _editorChunks.some((c) => {
+    const o = c._eid != null ? origByEid.get(c._eid) : null;
+    return !o || c.text !== o.text || JSON.stringify(c.timestamp) !== JSON.stringify(o.timestamp);
+  });
+  const reviewed = [..._rail.reviewed].some((k) => k.startsWith(`${item.id}:`));
+  const ops = _editorOpCounts ? Object.values(_editorOpCounts).some((v) => v > 0) : false;
+  return changed || reviewed || ops || !!_completionDeclared;
+}
+function draftBeforeUnloadShouldBlock() {
+  if (_editorItemId == null || !_rail.editorActive) return false;
+  if (editorContentKey(_editorChunks) !== _editorAppliedKey) return true; // dirty 必攔
+  if (!draftHasUnsavedProgress()) return false; // 零進度不攔
+  if (_draft.suppressed) return true;
+  if (_draft.conflict || _draft.unavailable || _draft.lastSaveError) return true;
+  if (_draft.dirtySinceSave || _draft.saveTimer || _draft.saveInFlight || _draft.compositionPending) return true;
+  if (_draft.pendingRecord && !_draft.replacementApproved) return true;
+  return false;
+}
+function draftLogFields(item) {
+  const bound = item && _editorItemId === item.id && _rail.editorActive;
+  if (!bound) {
+    return { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false };
+  }
+  return {
+    restored: !!_draft.restored, restoreCount: _draft.restoreCount || 0,
+    saveCount: _draft.saveCount || 0, saveFailures: _draft.saveFailures || 0,
+    lastSavedAt: _draft.lastSavedAt || null, restoredFromSavedAt: _draft.restoredFromSavedAt || null,
+    activeEditBasis: _draft.restored ? 'draft_restored' : 'normal',
+    forcedFileMismatch: !!_draft.forcedFileMismatch,
+  };
+}
+function draftInit() {
+  document.getElementById('btnDraftContinue')?.addEventListener('click', async () => {
+    const rec = _draft.pendingRecord || await draftDbRead().catch(() => null);
+    if (rec) draftRestoreRecord(rec);
+  });
+  document.getElementById('btnDraftDiscard')?.addEventListener('click', async () => {
+    const rec = _draft.pendingRecord || await draftDbRead().catch(() => null);
+    if (rec) await draftDiscardRecord(rec);
+  });
+  document.getElementById('btnDraftLater')?.addEventListener('click', () => {
+    _draft.promptDismissed = true;
+    draftHideBanner();
+    showToast('草稿保留中；開始新辨識前會再確認是否取代');
+  });
+  document.getElementById('btnClearDraft')?.addEventListener('click', () => { draftClearCurrent().catch(() => {}); });
+  document.getElementById('draftFileInput')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) draftHandlePickedFile(f).catch(() => {});
+  });
+  document.addEventListener('compositionstart', () => { _draft.composing = true; }, true);
+  document.addEventListener('compositionend', () => {
+    _draft.composing = false;
+    if (_draft.compositionPending) { _draft.compositionPending = false; draftScheduleSave('compositionend', 250); }
+  }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') draftFlushSave('hidden').catch(() => {});
+  });
+  window.addEventListener('pagehide', () => { draftFlushSave('pagehide').catch(() => {}); });
+  draftRefreshPrompt().catch(() => {});
+}
+
 // 量測丙 N1：beforeunload 只攔未套用編輯，不回收資源——若回收後使用者選「留下」，
 // worker 與下載連結已失效會變殭屍頁。dirty 即時重算，不依賴 UI 旗標同步；未綁定編輯器不攔
 // （空陣列 contentKey '[]' ≠ 初值 ''，否則開頁未辨識就關頁也會誤攔）。
 window.addEventListener('beforeunload', (e) => {
-  if (_editorItemId != null && editorContentKey(_editorChunks) !== _editorAppliedKey) {
+  const block = (typeof draftBeforeUnloadShouldBlock === 'function')
+    ? draftBeforeUnloadShouldBlock()
+    : (_editorItemId != null && editorContentKey(_editorChunks) !== _editorAppliedKey);
+  if (block) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -8767,6 +9579,7 @@ function addFilesToBatch(files) {
   }
   renderBatchQueue();
   checkReady();
+  if (typeof draftOnFilesAdded === 'function') draftOnFilesAdded();
   renderRightRail();   // PR-2：加入檔案時同步右欄狀態卡
   // 必修 A5：開始前提醒在 prep 就先檢查顯示（電源／線路），不是辨識中才出現
   if (typeof runPreflight === 'function' && !isRunning) runPreflight();
@@ -9134,7 +9947,7 @@ function togglePreviewPanel(id) {
     if (item.previewPos == null)      item.previewPos      = PREVIEW_DEFAULT_POS;
     if (item.previewColor == null)    item.previewColor    = PREVIEW_DEFAULT_COLOR;
     syncPreviewStyle(item); // PR-3 M9：開面板時同步單一真實來源
-    if (!item.previewUrl) item.previewUrl = URL.createObjectURL(item.file);
+    if (!item.previewUrl && !item._draftNoFile) item.previewUrl = URL.createObjectURL(item.file);
   } else if (item.previewUrl) {
     URL.revokeObjectURL(item.previewUrl);
     item.previewUrl = null;
@@ -9230,7 +10043,9 @@ function buildPreviewPanel(item) {
   panel.dataset.id = item.id;
 
   const isVideo = /^video\//.test(item.file.type || '') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(item.file.name || '');
-  const mediaTag = isVideo
+  const mediaTag = item._draftNoFile
+    ? `<div class="draft-no-media">📝 這是還原的校對草稿，影片檔沒有保存。字幕可直接校對與下載；要對照播放，請重新選同一檔案（核對檔名、大小與時長，不保證是同一檔案）。<br><button type="button" class="btn-sm draft-load-file">載入影片對照</button></div>`
+    : isVideo
     ? `<video class="preview-media-el" src="${escapeHtml(item.previewUrl)}" controls playsinline></video>`
     : `<audio class="preview-media-el" src="${escapeHtml(item.previewUrl)}" controls></audio>`;
 
@@ -9239,7 +10054,7 @@ function buildPreviewPanel(item) {
       <div class="preview-media-inner">
       ${mediaTag}
       <div class="preview-overlay"></div>
-      ${isVideo ? `<button type="button" class="preview-media-zoom" aria-pressed="${item._mediaEnlarged ? 'true' : 'false'}">${item._mediaEnlarged ? '縮回同屏' : '放大影片'}</button>` : ''}
+      ${isVideo && !item._draftNoFile ? `<button type="button" class="preview-media-zoom" aria-pressed="${item._mediaEnlarged ? 'true' : 'false'}">${item._mediaEnlarged ? '縮回同屏' : '放大影片'}</button>` : ''}
       </div>
     </div>
     <!-- 第二步：焦點卡（目前一處，一次一句）＋整票收合總覽；燒入編輯時不出現，完成區才帶出 -->
@@ -9375,7 +10190,8 @@ function bindPreviewPanelEvents(item, panel) {
   updatePreviewNotice(noticeEl);
 
   const marks = Array.isArray(item.reviewMarks) ? item.reviewMarks : [];
-  mediaEl.addEventListener('timeupdate', () => {
+  panel.querySelector('.draft-load-file')?.addEventListener('click', () => { if (typeof draftPickFile === 'function') draftPickFile(item.id); });
+  mediaEl?.addEventListener('timeupdate', () => {
     const t = mediaEl.currentTime;
     overlayEl.textContent = findActiveChunkText(item.chunks, t);
     overlayEl.classList.toggle('needs-check', marks.some((m) => t >= m.startSec && t <= m.endSec));
@@ -9389,7 +10205,7 @@ function bindPreviewPanelEvents(item, panel) {
       alignMediaTop(panel, true); // 放大/縮回對齊媒體頂，焦點留 pill
       zoomPill.focus({ preventScroll: true });
     });
-    mediaEl.addEventListener('loadedmetadata', () => syncMediaZoom(panel, item));
+    mediaEl?.addEventListener('loadedmetadata', () => syncMediaZoom(panel, item));
     syncMediaZoom(panel, item);
   }
   const focusCard = panel.querySelector('.focus-card');
@@ -9495,7 +10311,7 @@ function bindPreviewPanelEvents(item, panel) {
     syncPreviewStyle(item); // PR-3 M9：滑桿即時同步單一真實來源
     updatePreviewOverlayStyle(item, overlayEl);
   });
-  fsSlider.addEventListener('change', () => regenerateItemOutput(item));
+  fsSlider.addEventListener('change', () => { regenerateItemOutput(item); if (typeof draftScheduleSave === 'function') draftScheduleSave('appearance'); });
 
   posSlider.addEventListener('input', () => {
     item.previewPos = parseInt(posSlider.value, 10);
@@ -9503,7 +10319,7 @@ function bindPreviewPanelEvents(item, panel) {
     syncPreviewStyle(item); // PR-3 M9：滑桿即時同步單一真實來源
     updatePreviewOverlayStyle(item, overlayEl);
   });
-  posSlider.addEventListener('change', () => regenerateItemOutput(item));
+  posSlider.addEventListener('change', () => { regenerateItemOutput(item); if (typeof draftScheduleSave === 'function') draftScheduleSave('appearance'); });
 
   // PR-3 M8/M9：顏色選擇器——input 即時改 overlay，change 才重產輸出
   colorPicker.addEventListener('input', () => {
@@ -9513,7 +10329,7 @@ function bindPreviewPanelEvents(item, panel) {
     updatePreviewOverlayStyle(item, overlayEl);
     railRenderPreview();
   });
-  colorPicker.addEventListener('change', () => regenerateItemOutput(item));
+  colorPicker.addEventListener('change', () => { regenerateItemOutput(item); if (typeof draftScheduleSave === 'function') draftScheduleSave('appearance'); });
 
   const outFormatEl = document.getElementById('outFormat');
   const noticeHandler = () => updatePreviewNotice(noticeEl);
@@ -11953,6 +12769,7 @@ startBtn.addEventListener('click', async () => {
                           // 導致同一批次被兩個併行迴圈同時處理（worker 互踩、記憶體監控計時器洩漏）
   const pendingItems = batchQueue.filter(item => item.status === 'pending');
   if (pendingItems.length === 0) return;
+  if (typeof draftBeforeStart === 'function' && !(await draftBeforeStart(pendingItems))) return;
 
   isRunning = true;
   isCancelled = false;
@@ -12163,6 +12980,7 @@ startBtn.addEventListener('click', async () => {
     document.getElementById('btnTxt').textContent = '▶ 開始辨識';
     setProgress(isCancelled ? 0 : 100, isCancelled ? '已取消' : '完成！', false);
     _runWasCancelled = isCancelled; // PR-3 M2：取消收尾不進完成態（操作列保持完整、設定不收合）
+    if (typeof draftAfterRun === 'function') draftAfterRun();
     renderRightRail();   // PR-2：isRunning 已是 false，狀態卡切為完成／準備（正常、取消、例外皆然）
     // 必修 A1/A6：單檔完成落點——捲到播放器／焦點卡交界，焦點落焦點卡（無待確認則編輯器首段），
     // 不停在進度／log 附近自己找編輯起點。
@@ -13933,6 +14751,7 @@ bindCompletionUi();
 
 // PR-2：初始化右欄核對工作檯（靜態監聽＋第一次渲染）
 railInit();
+if (typeof draftInit === 'function') draftInit();
 
 /** PR-3 M1/M2/M3：只繫一次的初始化——「重新辨識」入口、階段設定展開鍵、動態底部留白。 */
 function pr3Init() {
@@ -13952,6 +14771,7 @@ function pr3Init() {
     });
     _runWasCancelled = false;
     _completionDeclared = false;
+    if (typeof draftOnRerun === 'function') draftOnRerun();
     _rail.lastMarkKey = null;
     _editorChunks = []; _editorOriginal = []; _editorItemId = null; _rail.editorActive = false;
     _editorDirty = false; _editorAppliedKey = ''; _editorCurrentIndex = 0;
