@@ -8800,7 +8800,7 @@ function draftValidateRecord(rec) {
   if (!ed || !Array.isArray(ed.chunks) || !ed.chunks.length || !Array.isArray(ed.original)) return { ok: false, reason: '草稿字幕資料損毀' };
   if (!item || !item.fileIdentity?.name || !meta?.fingerprint || typeof meta.revision !== 'number') return { ok: false, reason: '草稿識別資料損毀' };
   if (!ed.chunks.every((c) => c && Array.isArray(c.timestamp) && typeof c.text === 'string')) return { ok: false, reason: '草稿段落格式損毀' };
-  if (!item.snapshot || !Array.isArray(item.snapshot.baselineChunks)) return { ok: false, reason: '草稿量測快照損毀' };
+  if (!rec.snapshot || !Array.isArray(rec.snapshot.baselineChunks)) return { ok: false, reason: '草稿量測快照損毀' };
   return { ok: true };
 }
 function draftProgressOf(rec) {
@@ -9058,7 +9058,10 @@ async function draftRefreshPrompt() {
     _draft.pendingRecord = rec;
     _draft.lastRecord = rec;
     const stage = typeof railStage === 'function' ? railStage() : 'prep';
-    if (stage === 'prep' && batchQueue.length === 0 && !_draft.promptDismissed) draftShowBanner(rec);
+    let dismissedRev = null;
+    try { dismissedRev = sessionStorage.getItem('whisper-draft-prompt-dismissed'); } catch (_) {}
+    if (stage === 'prep' && batchQueue.length === 0 && !_draft.promptDismissed
+      && dismissedRev !== String(rec.meta?.revision)) draftShowBanner(rec);
     else draftHideBanner();
     return rec;
   } catch (e) {
@@ -9143,7 +9146,7 @@ function draftRestoreRecord(rec) {
     if (item.previewFontSize == null) delete item.previewFontSize;
     if (item.previewPos == null) delete item.previewPos;
     if (item.previewColor == null) delete item.previewColor;
-    batchQueue = [item];
+    batchQueue.length = 0; batchQueue.push(item); // 就地替換，不換參照
     _rail.reviewed = new Set((rec.editor.reviewedMarkIndexes || []).map((k) => `${itemId}:${k}`));
     _rail.activeItemId = itemId;
     _rail.lastMarkKey = rec.editor.lastMarkIndex != null ? `${itemId}:${rec.editor.lastMarkIndex}` : null;
@@ -9424,6 +9427,7 @@ function draftInit() {
   });
   document.getElementById('btnDraftLater')?.addEventListener('click', () => {
     _draft.promptDismissed = true;
+    try { sessionStorage.setItem('whisper-draft-prompt-dismissed', String(_draft.pendingRecord?.meta?.revision ?? '')); } catch (_) {}
     draftHideBanner();
     showToast('草稿保留中；開始新辨識前會再確認是否取代');
   });
