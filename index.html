@@ -3076,20 +3076,23 @@ function planChunkWindows(totalSec, speechSegs, chunkSec, strideSec, maxGapSec) 
   const gapMax = maxGapSec == null ? 2 : maxGapSec;
   const T = Math.max(0, totalSec || 0);
   const cs = chunkSec || 30, ss = strideSec || 5;
-  const split = function (s, e) {
+  const split = function (s, e, noVad) {
+    const pieces = [];
     let off = s;
     while (off < e - 1e-6) {
       const end = Math.min(off + cs, e);
-      out.push({ startSec: off, endSec: end, leadSec: off === s ? 0 : ss });
+      pieces.push({ startSec: off, endSec: end, leadSec: off === s ? 0 : ss });
       if (end >= e - 1e-6) break;
       off += cs - ss;
     }
+    // M2a 量測：origin 純附加（消費者忽略），起訖/lead 與改版前逐窗相同
+    pieces.forEach((w, i) => { w.origin = noVad ? 'noVadSplit' : (i === 0 ? 'splitHead' : (i === pieces.length - 1 ? 'splitTail' : 'splitMid')); out.push(w); });
   };
-  if (!Array.isArray(speechSegs) || speechSegs.length === 0) { split(0, T); return out; }
+  if (!Array.isArray(speechSegs) || speechSegs.length === 0) { split(0, T, true); return out; }
   let cur = null;
   const flush = function () {
     if (!cur) return;
-    if (cur.end - cur.start <= cs + 1e-6) out.push({ startSec: cur.start, endSec: cur.end, leadSec: 0 });
+    if (cur.end - cur.start <= cs + 1e-6) out.push({ startSec: cur.start, endSec: cur.end, leadSec: 0, origin: 'packed' });
     else split(cur.start, cur.end);
     cur = null;
   };
@@ -8114,12 +8117,283 @@ for (const c of m.codes || []) byCode[c] = (byCode[c] || 0) + 1;
 const rg = measureReviewRegions(marks);
 return { total: (marks || []).length, byKind, byCode, regions: rg.summary, markCoveredSec: rg.markCoveredSec };
 }
+/** M2a OpenASR log-only 量測（純函式，零行為改變）：短尾視窗／seam／守衛候選。
+ *  只借 OpenASR 原則量測，不做併窗、不做候選重試、不進 UI、不改待確認。
+ *  定義 version 1（2026-12-12 凍結，覆核 MF-1~MF-10 修訂版）；改定義須升版。 */
+function openAsrNormText(t) { return String(t ?? '').toLowerCase().replace(/[\s，,、。.！!？?]/g, ''); } // 與 tailLoopLike norm 逐字相同（不去冒號/引號/括號）
+function createSeamMeasureState() {
+return { seamsTotal: 0, stitchByHow: { text: 0, time: 0, prevEmpty: 0, nextEmpty: 0 },
+gapDetected: 0, gapSecBuckets: { from1_5to3: 0, from3to5: 0, over5: 0 }, gapClippedVoicedMarks: 0,
+gapFillAttempted: 0, gapFillFilled: 0, gapFillEmpty: 0, gapFillFailed: 0,
+gapNotAttempted: 0, gapNotAttemptedByCause: { notVoiced: 0, noData: 0, tooShortSlice: 0 },
+seamMarksBySource: { clipped: 0, fillFailed: 0 } };
+}
+/** seam 計數 reducer（MF-10 可測）：事件進、計數出；runInference 只呼叫，不改分支形狀。 */
+function seamMeasureEvent(st, evt) {
+if (!st || !evt) return st;
+if (evt.type === 'seam') { st.seamsTotal++; const k = evt.how === 'prev-empty' ? 'prevEmpty' : evt.how === 'next-empty' ? 'nextEmpty' : evt.how; if (k in st.stitchByHow) st.stitchByHow[k]++; }
+else if (evt.type === 'gap') { st.gapDetected++; const g = evt.gapSec ?? 0; if (g <= 3) st.gapSecBuckets.from1_5to3++; else if (g <= 5) st.gapSecBuckets.from3to5++; else st.gapSecBuckets.over5++; }
+else if (evt.type === 'gapClippedVoiced') st.gapClippedVoicedMarks++;
+else if (evt.type === 'gapFill') { st.gapFillAttempted++; if (evt.result === 'filled') st.gapFillFilled++; else if (evt.result === 'empty') st.gapFillEmpty++; else st.gapFillFailed++; }
+else if (evt.type === 'gapNotAttempted') { st.gapNotAttempted++; if (evt.cause in st.gapNotAttemptedByCause) st.gapNotAttemptedByCause[evt.cause]++; }
+else if (evt.type === 'seamMark') { if (evt.source in st.seamMarksBySource) st.seamMarksBySource[evt.source]++; }
+return st;
+}
+function finalizeSeamMeasure(st, seamMarksTotal, resumed) {
+const s = st || createSeamMeasureState();
+const known = s.seamMarksBySource.clipped + s.seamMarksBySource.fillFailed;
+return { definitionVersion: 1, basis: resumed ? 'post_resume_partial' : 'normal',
+seamsTotal: s.seamsTotal, stitchByHow: { ...s.stitchByHow }, gapDetected: s.gapDetected,
+gapSecBuckets: { ...s.gapSecBuckets }, gapClippedVoicedMarks: s.gapClippedVoicedMarks,
+gapFillAttempted: s.gapFillAttempted, gapFillFilled: s.gapFillFilled, gapFillEmpty: s.gapFillEmpty, gapFillFailed: s.gapFillFailed,
+gapNotAttempted: s.gapNotAttempted, gapNotAttemptedByCause: { ...s.gapNotAttemptedByCause },
+// MF-3：續傳帶入/來源不明 seam mark 入 restoredOrUnknown，合計恆等於 recognition.seamMarks
+seamMarksBySource: { clipped: s.seamMarksBySource.clipped, fillFailed: s.seamMarksBySource.fillFailed,
+restoredOrUnknown: Math.max(0, (seamMarksTotal ?? known) - known) } };
+}
+function openAsrUnionGroups(records) {
+// 傳遞鏈併（與 measureReviewRegions 同法：start ≤ 目前群 end 即併）
+const sorted = [...records].sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec);
+const groups = [];
+for (const r of sorted) { const last = groups[groups.length - 1];
+if (last && r.startSec <= last.endSec) { last.endSec = Math.max(last.endSec, r.endSec); last.records.push(r); }
+else groups.push({ startSec: r.startSec, endSec: r.endSec, records: [r] }); }
+return groups;
+}
+function measureOpenAsrFreeze(input) {
+const windowsIn = Array.isArray(input.windows) ? input.windows : [];
+const baseline = Array.isArray(input.baselineChunks) ? input.baselineChunks : [];
+const marks = Array.isArray(input.marks) ? input.marks : [];
+const skippedIdx = new Set((input.skippedWindows || []).map((x) => x && x.idx).filter((x) => x != null));
+const resumed = !!(input.resumeFromChunk > 0 || input.resumedChunks > 0);
+const r3 = (x) => Math.round(x * 1000) / 1000;
+// ── 短尾視窗 ──
+const wins = windowsIn.map((w, i) => {
+const prev = i > 0 ? windowsIn[i - 1] : null;
+const effStart = prev ? Math.max(w.startSec, prev.endSec) : w.startSec;
+return { idx: i, startSec: w.startSec, endSec: w.endSec, leadSec: w.leadSec || 0,
+origin: w.origin || ((w.leadSec || 0) > 0 ? 'splitTail' : 'packed'),
+durSec: w.endSec - w.startSec, effectiveDurSec: w.endSec - effStart, effStart,
+prev: prev ? { startSec: prev.startSec, endSec: prev.endSec } : null };
+});
+wins.forEach((w, i) => { w.prevEffectiveDurSec = i > 0 ? wins[i - 1].effectiveDurSec : null; });
+const shortWins = wins.filter((w) => w.effectiveDurSec < 3);
+for (const w of shortWins) {
+w.class = w.idx === wins.length - 1 ? 'finalTail'
+: ((w.origin === 'splitTail' || w.origin === 'noVadSplit') && w.leadSec > 0) ? 'splitTail' : 'isolated';
+if (!w.prev) w.mergeability = 'noPrev';
+else { const gap = w.startSec - w.prev.endSec, span = w.endSec - w.prev.startSec;
+w.mergeability = (gap >= 0 && gap <= 2 && span <= 30) ? 'mergeableStrict'
+: (gap >= 0 && gap <= 2 && span > 30 && span <= 45 && w.prevEffectiveDurSec >= 12) ? 'rebalanceable'
+: (gap > 2 && span <= 30) ? 'mergeableButLongGap' : 'wouldExceedLimit'; }
+w.actionable = w.mergeability === 'mergeableStrict' || w.mergeability === 'rebalanceable';
+w.failed = skippedIdx.has(w.idx);
+}
+// 基線段歸屬（post-processed baseline、start 落入有效範圍 [effStart,endSec)；null start 排除並計 unattributed）
+const segs = baseline.map((c, i) => ({ eid: c._eid ?? i + 1, start: c.timestamp?.[0] ?? null,
+end: c.timestamp?.[1] ?? null, text: c.text ?? '', units: speechUnits(c.text ?? ''), norm: null }));
+const sortedShort = [...shortWins].sort((a, b) => a.effStart - b.effStart);
+const shortEids = [], actionableEids = [], finalTailEids = [], unattributedEids = [];
+let shortUnits = 0;
+for (const w of shortWins) w.eids = [];
+for (const sg of segs) {
+if (sg.start == null) { unattributedEids.push(sg.eid); continue; }
+// 二分找 effStart ≤ start 的最後一個短窗，再驗 start < endSec（短窗有效範圍互不重疊）
+let lo = 0, hi = sortedShort.length - 1, cand = null;
+while (lo <= hi) { const mid = (lo + hi) >> 1; if (sortedShort[mid].effStart <= sg.start) { cand = sortedShort[mid]; lo = mid + 1; } else hi = mid - 1; }
+if (cand && sg.start < cand.endSec) { cand.eids.push(sg.eid); shortEids.push(sg.eid); shortUnits += sg.units;
+if (cand.actionable) actionableEids.push(sg.eid); if (cand.class === 'finalTail') finalTailEids.push(sg.eid); }
+}
+const shortEidSet = new Set(shortEids), unattributedSet = new Set(unattributedEids);
+const restEids = segs.map((x) => x.eid).filter((e) => !shortEidSet.has(e) && !unattributedSet.has(e));
+const byClass = { finalTail: 0, splitTail: 0, isolated: 0 };
+const byOrigin = { packed: 0, splitHead: 0, splitMid: 0, splitTail: 0, noVadSplit: 0 };
+const mergeability = { noPrev: 0, mergeableStrict: 0, rebalanceable: 0, mergeableButLongGap: 0, wouldExceedLimit: 0, actionable: 0 };
+const emptyByClass = { finalTail: 0, splitTail: 0, isolated: 0 };
+let emptyShort = 0, failedShort = 0;
+for (const w of shortWins) { byClass[w.class]++; if (w.origin in byOrigin) byOrigin[w.origin]++;
+mergeability[w.mergeability]++; if (w.actionable) mergeability.actionable++;
+if (w.failed) failedShort++; else if (w.eids.length === 0) { emptyShort++; emptyByClass[w.class]++; } }
+const buckets = { under1: 0, under2: 0, under3: 0, under5: 0 }; // 累積分桶（全視窗 effectiveDur）
+for (const w of wins) { if (w.effectiveDurSec < 1) buckets.under1++; if (w.effectiveDurSec < 2) buckets.under2++;
+if (w.effectiveDurSec < 3) buckets.under3++; if (w.effectiveDurSec < 5) buckets.under5++; }
+const marksByKind = { suspect: 0, seam: 0, loop: 0 };
+for (const mk of marks) for (const w of shortWins)
+if ((mk.startSec ?? 0) < w.endSec && (mk.endSec ?? mk.startSec ?? 0) > w.effStart) { if (mk.kind in marksByKind) marksByKind[mk.kind]++; }
+const finalTailWin = shortWins.find((w) => w.class === 'finalTail') || null;
+const exOf = (w) => ({ startSec: r3(w.startSec), durSec: r3(w.durSec), effectiveDurSec: r3(w.effectiveDurSec),
+class: w.class, origin: w.origin, mergeability: w.mergeability });
+const exSorted = [...shortWins].sort((a, b) => a.startSec - b.startSec);
+let examples = exSorted.slice(0, 10).map(exOf);
+if (finalTailWin && !exSorted.slice(0, 10).includes(finalTailWin))
+examples = exSorted.filter((w) => w !== finalTailWin).slice(0, 9).concat([finalTailWin])
+.sort((a, b) => a.startSec - b.startSec).map(exOf); // MF-2：finalTail 恆入選
+const shortTail = { definitionVersion: 1,
+basis: (resumed ? 'replanned_on_resume; ' : 'normal; ') + 'effectiveDur<3s; class finalTail>splitTail>isolated; span<=30 strict; post_processed_baseline_start_attribution; byOrigin counts short windows only; usedVad may misreport on empty-segs path, origin distribution is authoritative',
+tailThresholdSec: 3, chunkSec: input.chunkSec ?? 30, strideSec: input.strideSec ?? 5, usedVad: !!input.usedVad,
+windowsTotal: wins.length, shortWindows: shortWins.length, byClass, byOrigin, durationBuckets: buckets,
+mergeability, finalTailActionable: finalTailWin ? finalTailWin.actionable : null,
+finalTailMergeability: finalTailWin ? finalTailWin.mergeability : null,
+shortWindowSegments: shortEids.length, shortWindowSpeechUnits: shortUnits,
+actionableShortWindowSegments: actionableEids.length,
+emptyShortWindows: emptyShort, emptyShortWindowsByClass: emptyByClass, failedShortWindows: failedShort,
+unattributedSegments: unattributedEids.length, shortWindowMarksByKind: marksByKind, examples };
+// ── 守衛候選 ──
+const records = [];
+const segsByStart = segs.filter((x) => x.start != null).sort((a, b) => a.start - b.start);
+const eidsInRange = (s, e) => { let lo = 0, hi = segsByStart.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (segsByStart[mid].start < s) lo = mid + 1; else hi = mid; }
+const out = []; for (let i = lo; i < segsByStart.length && segsByStart[i].start < e; i++) out.push(segsByStart[i].eid); return out; };
+marks.forEach((mk, i) => {
+const reason = mk.kind === 'loop' ? 'loopTruncated' : mk.kind === 'seam' ? 'seamGapUnfilled'
+: (mk.kind === 'suspect' && (mk.codes || []).includes('speed')) ? 'speedSuspect' : null;
+if (!reason) return;
+records.push({ reason, startSec: mk.startSec ?? 0, endSec: mk.endSec ?? mk.startSec ?? 0,
+eids: eidsInRange(mk.startSec ?? 0, mk.endSec ?? mk.startSec ?? 0), inMarks: true, reviewedIndex: i });
+});
+const markRanges = [];
+for (const mk of marks.map((m, i) => ({ s: m.startSec ?? 0, e: m.endSec ?? m.startSec ?? 0, i })).sort((a, b) => a.s - b.s)) {
+const last = markRanges[markRanges.length - 1];
+if (last && mk.s <= last.e) { last.e = Math.max(last.e, mk.e); last.i = Math.min(last.i, mk.i); } else markRanges.push({ ...mk }); }
+const proxyMeta = (s, e) => { let lo = 0, hi = markRanges.length - 1, cand = null;
+while (lo <= hi) { const mid = (lo + hi) >> 1; if (markRanges[mid].s < e) { cand = markRanges[mid]; lo = mid + 1; } else hi = mid - 1; }
+const idx = (cand && cand.e > s) ? cand.i : null;
+return { inMarks: idx != null, reviewedIndex: idx }; };
+// repetition 代理：相鄰段、間隔 ≤2s、兩段 ≥4 units；相等/子字串比≥0.8/3-gram Jaccard（集合）≥0.8
+for (let i = 0; i + 1 < segs.length; i++) { const a = segs[i], b = segs[i + 1];
+if (a.start == null || a.end == null || b.start == null) continue;
+if (b.start - a.end > 2) continue;
+if (a.units < 4 || b.units < 4) continue;
+const na = a.norm ??= openAsrNormText(a.text), nb = b.norm ??= openAsrNormText(b.text);
+if (!na || !nb) continue;
+const la = Array.from(na).length, lb = Array.from(nb).length;
+let hit = na === nb || ((na.includes(nb) || nb.includes(na)) && Math.min(la, lb) / Math.max(la, lb) >= 0.8);
+if (!hit) { const grams = (sg, t) => sg.grams ??= (() => { const ch = Array.from(t), set = new Set();
+for (let k = 0; k + 3 <= ch.length; k++) set.add(ch.slice(k, k + 3).join('')); return set; })();
+const ga = grams(a, na), gb = grams(b, nb);
+if (ga.size && gb.size) { let inter = 0; for (const g of ga) if (gb.has(g)) inter++;
+hit = inter / (ga.size + gb.size - inter) >= 0.8; } }
+if (!hit) continue;
+const s = a.start, e = Math.max(a.end, b.end ?? b.start);
+records.push({ reason: 'repetitionSuspect', startSec: s, endSec: e, eids: [a.eid, b.eid], ...proxyMeta(s, e) });
+}
+// abruptEnd 代理（窄定義＋邊界分層 D2）：人工切窗邊界 splitBoundary／全檔末窗 fileEnd
+const boundaries = wins.filter((w) => w.leadSec > 0).map((w) => ({ at: w.startSec + w.leadSec, type: 'splitBoundary' }));
+if (wins.length) boundaries.push({ at: wins[wins.length - 1].endSec, type: 'fileEnd' });
+boundaries.sort((x, y) => x.at - y.at);
+for (let i = 0; i < segs.length; i++) { const sg = segs[i];
+if (sg.start == null || sg.end == null) continue;
+if (sg.units < 4) continue;
+if (/[。！？.!?…」』）)]\s*$/.test(String(sg.text).trimEnd())) continue;
+let bnd = null;
+for (const b of boundaries) { if (sg.end <= b.at + 1e-6 && sg.end >= b.at - 0.3 - 1e-6) { if (!bnd || b.type === 'splitBoundary') bnd = b; } if (b.at > sg.end + 0.3) break; }
+if (!bnd) continue;
+const next = segs.slice(i + 1).find((x) => x.start != null);
+if (next && next.start <= sg.end + 1.5) continue;
+records.push({ reason: 'abruptEndSuspect', startSec: sg.start, endSec: sg.end, eids: [sg.eid],
+boundaryType: bnd.type, ...proxyMeta(sg.start, sg.end) });
+}
+const reasons = ['loopTruncated', 'seamGapUnfilled', 'speedSuspect', 'repetitionSuspect', 'abruptEndSuspect'];
+const byReason = {};
+for (const r of reasons) { const list = records.filter((x) => x.reason === r);
+byReason[r] = { candidates: list.length, inMarks: list.filter((x) => x.inMarks).length,
+outsideMarks: list.filter((x) => !x.inMarks).length };
+if (r === 'abruptEndSuspect') byReason[r].byBoundaryType = {
+splitBoundary: list.filter((x) => x.boundaryType === 'splitBoundary').length,
+fileEnd: list.filter((x) => x.boundaryType === 'fileEnd').length }; }
+const markedRecords = records.filter((x) => ['loopTruncated', 'seamGapUnfilled', 'speedSuspect'].includes(x.reason));
+const guardCandidates = { definitionVersion: 1,
+basis: 'loop/seam/speed from marks (snapshot.reviewMarks index order); repetition adjacent-pair proxy; abruptEnd split-boundary/fileEnd proxy; log-only, never in UI; union=transitive overlap merge',
+byReason, candidatesTotal: records.length,
+unionCandidates: openAsrUnionGroups(records).length,
+markedUnionCandidates: openAsrUnionGroups(markedRecords).length,
+overlapWithMarks: records.filter((x) => x.inMarks).length,
+examples: [...records].sort((a, b) => a.startSec - b.startSec).slice(0, 10)
+.map((x) => ({ reason: x.reason, startSec: r3(x.startSec), endSec: r3(x.endSec), inMarks: x.inMarks })) };
+const internal = { definitionVersion: 1, shortWindowEids: shortEids, actionableShortWindowEids: actionableEids,
+finalTailEids, restEids, unattributedEids,
+shortWindowRanges: shortWins.map((w) => [w.effStart, w.endSec]),
+actionableRanges: shortWins.filter((w) => w.actionable).map((w) => [w.effStart, w.endSec]),
+finalTailRanges: finalTailWin ? [[finalTailWin.effStart, finalTailWin.endSec]] : [],
+guardCandidateRecords: records };
+return { shortTail, seamMeasure: finalizeSeamMeasure(input.seamMeasureState, input.seamMarksTotal, resumed),
+guardCandidates, internal };
+}
+/** M2a outcome（匯出疊加，純計算）：ctx 由 measureEditorAtExport 提供集合與範圍。 */
+function measureOpenAsrOutcome(internal, ctx) {
+if (!internal || !ctx || !ctx.bound) return { shortTailOutcome: null, guardOutcome: null };
+const pure = ctx.pureChangedEids, deleted = ctx.deletedEids, resolve = ctx.resolveLineage || ((e) => e);
+const countIn = (eids, set) => eids.filter((e) => set.has(resolve(e))).length;
+const rate = (n, d) => d > 0 ? n / d : null;
+const overlapAny = (ranges, s, e) => ranges.some(([a, b]) => a < e && b > s);
+const addedIn = (ranges) => (ctx.pureAddedRanges || []).filter(([a, b]) => overlapAny(ranges, a, b)).length;
+const sub = (eids, ranges) => { const pc = countIn(eids, pure), del = countIn(eids, deleted);
+return { segmentsTotal: eids.length, pureChanged: pc, manualDeleted: del,
+changeRate: rate(pc, eids.length), fixRate: rate(pc + del, eids.length), added: addedIn(ranges || []) }; };
+const short = sub(internal.shortWindowEids || [], internal.shortWindowRanges);
+const rest = sub(internal.restEids || [], []);
+const act = sub(internal.actionableShortWindowEids || [], internal.actionableRanges);
+const fin = sub(internal.finalTailEids || [], internal.finalTailRanges);
+const shortTailOutcome = { definitionVersion: 1,
+basis: 'pure manual (excl searchReplace/dictAdd/autoMerge); fixRate=(pureChanged+manualDeleted)/segments; actionable subset is threshold primary (MF-1), all-short diagnostic',
+shortPureChanged: short.pureChanged, shortManualDeleted: short.manualDeleted, shortSegmentsTotal: short.segmentsTotal,
+shortChangeRate: short.changeRate, shortFixRate: short.fixRate,
+restPureChanged: rest.pureChanged, restManualDeleted: rest.manualDeleted, restSegmentsTotal: rest.segmentsTotal,
+restChangeRate: rest.changeRate, restFixRate: rest.fixRate,
+rateRatio: (short.fixRate != null && rest.fixRate) ? short.fixRate / rest.fixRate : null,
+actionable: { segmentsTotal: act.segmentsTotal, pureChanged: act.pureChanged, manualDeleted: act.manualDeleted,
+changeRate: act.changeRate, fixRate: act.fixRate, added: act.added,
+rateRatioVsRest: (act.fixRate != null && rest.fixRate) ? act.fixRate / rest.fixRate : null },
+addedInShortWindows: short.added, finalTailPureChanged: fin.pureChanged,
+finalTailManualDeleted: fin.manualDeleted, finalTailAdded: fin.added,
+unattributedSegments: (internal.unattributedEids || []).length };
+// 守衛 outcome：命中＝候選 eids 經 lineage 交純手動集合，或 outcomeUnit 範圍重疊候選
+const units = ctx.outcomeUnits || []; // [{eid|null, startSec, endSec}]
+const unitRanges = units.map((u) => [u.startSec, u.endSec]);
+const records = internal.guardCandidateRecords || [];
+const hitOf = (rec) => rec.eids.some((e) => pure.has(resolve(e)) || deleted.has(resolve(e)))
+|| overlapAny(unitRanges, rec.startSec, rec.endSec);
+const reasons = ['loopTruncated', 'seamGapUnfilled', 'speedSuspect', 'repetitionSuspect', 'abruptEndSuspect'];
+const byReason = {};
+for (const r of reasons) { const list = records.filter((x) => x.reason === r);
+const rev = list.filter((x) => x.reviewedIndex != null && ctx.reviewedIndexes.has(x.reviewedIndex));
+const changed = list.filter(hitOf).length;
+byReason[r] = { candidates: list.length, manualChanged: changed,
+precisionProxy: rate(changed, list.length), reviewedCandidates: rev.length,
+reviewedManualChanged: rev.filter(hitOf).length,
+reviewedPrecisionProxy: rate(rev.filter(hitOf).length, rev.length) }; }
+const unionStats = (list) => { const groups = openAsrUnionGroups(list);
+const hit = groups.filter((g) => g.records.some(hitOf) || overlapAny(unitRanges, g.startSec, g.endSec)).length;
+return { candidates: groups.length, manualChanged: hit, precisionProxy: rate(hit, groups.length) }; };
+const unionAll = unionStats(records);
+const unionMarked = unionStats(records.filter((x) => ['loopTruncated', 'seamGapUnfilled', 'speedSuspect'].includes(x.reason)));
+const candRanges = records.map((x) => [x.startSec, x.endSec]);
+const candEidSet = new Set(); for (const x of records) for (const e of x.eids) candEidSet.add(resolve(e));
+const covered = units.filter((u) => overlapAny(candRanges, u.startSec, u.endSec)
+|| (u.eid != null && candEidSet.has(u.eid))).length;
+const guardOutcome = { definitionVersion: 1,
+basis: 'outcomeUnits=pure manual changed/added + manual deleted; markedUnion (loop/seam/speed) precision is threshold primary (MF-5), all-candidate union diagnostic; coverage over all candidates',
+byReason, unionCandidates: unionAll.candidates, unionManualChanged: unionAll.manualChanged,
+unionPrecisionProxy: unionAll.precisionProxy,
+markedUnionCandidates: unionMarked.candidates, markedUnionManualChanged: unionMarked.manualChanged,
+markedUnionPrecisionProxy: unionMarked.precisionProxy,
+outcomeUnits: units.length, coveredOutcomeUnits: covered, candidateCoverage: rate(covered, units.length),
+outsideMarkHits: records.filter((x) => !x.inMarks && hitOf(x)).length,
+incompleteFixCount: null, incompleteFixBasis: 'manual_classification' };
+return { shortTailOutcome, guardOutcome };
+}
 /** 辨識完成凍結基線快照掛批次項目（設定讀辨識當下實際用值，之後改畫面不污染）。 */
 function freezeRecognitionSnapshot(item, result) {
 try {
 const m = result.measure || {};
 const st = m.settings || {};
 const marks = (result.reviewMarks?? []).map((x) => ({...x, text: (result.chunks?? []).filter((c) => (c.timestamp?.[0]?? 0) < (x.endSec?? 0) && resolveChunkEnd(c) > (x.startSec?? 0)).map((c) => c.text?? '').join(' ').slice(0, 160)}));
+// M2a：獨立 try/catch，失敗只讓 M2 欄位 null＋measureError，不拖垮既有快照（MF-7）
+let _oa = null, _oaErr = null;
+try { _oa = measureOpenAsrFreeze({ windows: m.windows || [], baselineChunks: (result.chunks?? []).map((c, i) => ({ timestamp: c.timestamp? [...c.timestamp]: null, text: c.text?? '', _eid: c._eid?? i + 1 })),
+marks: result.reviewMarks?? [], usedVad: m.plan?.usedVad, chunkSec: m.plan?.chunkSec, strideSec: m.plan?.strideSec,
+skippedWindows: m.skippedWindows?? [], resumeFromChunk: m.resumeFromChunk?? 0, resumedChunks: m.resumedChunks?? 0,
+seamMeasureState: m.seamMeasureState, seamMarksTotal: m.seamMarks?? 0 }); }
+catch (e) { _oaErr = String((e && e.message) || e).slice(0, 200); }
 item.snapshot = {
 frozenAt: new Date().toISOString(),
 file: { name: item.file.name, sizeBytes: item.file.size?? null,
@@ -8157,6 +8431,8 @@ seekRetryEvents: m.seekRetryEvents?? 0, flaggedWindows: m.flaggedWindows?? 0,
 chunkFailures: m.chunkFailures?? 0, errorKinds: m.errorKinds?? {}, workerReloads: m.workerReloads?? 0,
 gapFillAttempts: m.gapFillAttempts?? 0, gapFillWords: m.gapFillWords?? 0, gapFillFailures: m.gapFillFailures?? 0, gapFillEmpty: m.gapFillEmpty?? 0, seamMarks: m.seamMarks?? 0,
 promptLeak: m.promptLeak?? null, resumeFromChunk: m.resumeFromChunk?? 0, resumedChunks: m.resumedChunks?? 0,
+windowing: _oa ? { shortTail: _oa.shortTail } : null, seamMeasure: _oa ? _oa.seamMeasure : null,
+guardCandidates: _oa ? _oa.guardCandidates : null, openAsrMeasureError: _oaErr,
 },
 postAudit: m.postAudit?? null,
 diar: m.diar?? null,
@@ -8171,6 +8447,7 @@ perf: m.perf?? null, startedAt: m.startedAt?? null,
 },
 baselineChunks: (result.chunks?? []).map((c, i) => ({ timestamp: c.timestamp? [...c.timestamp]: null, text: c.text?? '', _eid: c._eid?? i + 1, _speaker: c._speaker?? null})), // D4：賦 eid 供離線對齊（與 initEditor 賦序一致）
 promptTextFull: st.promptText || '', userPromptFull: st.userPrompt || '',
+openAsrInternal: _oa ? _oa.internal : null, // snapshot 頂層：buildLogData 顯式挑欄不外洩，草稿整包保存自動攜帶（MF-4，純 JSON）
 };
 } catch (_) { /* 快照失敗不影響辨識結果 */}
 }
@@ -8271,6 +8548,18 @@ const num = baseEids.filter((eid) => manualChangedEidSet.has(resolveEditorEidLin
 return { baseline: baseEids.length, manualChanged: num, rate: baseEids.length > 0 ? num / baseEids.length : null };
 };
 const tf12 = tooFastOf(12), tfSel = tooFastOf(_editorCpsThreshold);
+// M2a outcome：內部隔離，失敗整組 null 不拖垮 buildLogData
+let _oaOutcome = { shortTailOutcome: null, guardOutcome: null };
+try {
+const pureSet = new Set([...manualChangedEidSet].filter((eid) => !touched?.searchReplace.has(eid) && !touched?.dictAdd.has(eid) && !touched?.autoMerge.has(eid)));
+const pureAddedRanges = bound ? current.filter((c) => c._eid != null && addedEids.has(c._eid) && pureSet.has(c._eid)).map((c) => [c.timestamp?.[0] ?? 0, resolveChunkEnd(c)]) : [];
+const outcomeUnits = bound ? current.filter((c) => c._eid != null && pureSet.has(c._eid)).map((c) => ({ eid: c._eid, startSec: c.timestamp?.[0] ?? 0, endSec: resolveChunkEnd(c) }))
+.concat(deletedBaseline.map((c) => ({ eid: c._eid, startSec: c.timestamp?.[0] ?? 0, endSec: resolveChunkEnd(c) }))) : [];
+const reviewedIndexes = new Set(); marks.forEach((mk, i) => { if (_rail.reviewed.has(`${item.id}:${i}`)) reviewedIndexes.add(i); });
+_oaOutcome = measureOpenAsrOutcome(snap?.openAsrInternal ?? null, { bound, pureChangedEids: pureSet,
+deletedEids: new Set(deletedBaseline.map((c) => c._eid)), pureAddedRanges, outcomeUnits,
+reviewedIndexes, resolveLineage: resolveEditorEidLineage });
+} catch (_) { _oaOutcome = { shortTailOutcome: null, guardOutcome: null }; }
 let activeSec = null;
 if (bound && _editorEditTimes.length) {
 let sum = 0;
@@ -8318,6 +8607,7 @@ activeEditSecEstimate: activeSec,
 actions: bound? JSON.parse(JSON.stringify(_measureActions)): null,
 dictAdds: bound? JSON.parse(JSON.stringify(_dictAddMeasure)): null,
 draft: (typeof draftLogFields === 'function') ? draftLogFields(item) : { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false, conflict: false },
+shortTailOutcome: _oaOutcome.shortTailOutcome, guardOutcome: _oaOutcome.guardOutcome,
 };
 }
 function measureFullSnapshotChecked() {
@@ -11931,7 +12221,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     uvrEnabled: !!document.getElementById('tog_uvr')?.checked, uvr: null, modelLoadMs: null, decodeMs: null, planMs: null,
     inferenceMs: null, diarMs: null, postMs: null, backendAtStart: _lastBackend, dtypeAtStart: _lastDtype,
     loopTrimmedTotal: 0, loopRetryEvents: 0, loopRetryOk: 0, seekRetryEvents: 0, flaggedWindows: 0,
-    chunkFailures: 0, workerReloads: 0, errorKinds: {}, gapFillAttempts: 0, gapFillWords: 0, gapFillFailures: 0, gapFillEmpty: 0, seamMarks: 0,
+    chunkFailures: 0, workerReloads: 0, errorKinds: {}, gapFillAttempts: 0, gapFillWords: 0, gapFillFailures: 0, gapFillEmpty: 0, seamMarks: 0, seamMeasureState: createSeamMeasureState(), windows: null,
     rawSegmentsBeforeDedup: null, dedupRemoved: null, diar: null, settings: null, plan: null, audioMeta: null, vadMeta: null, vadMs: null };
   _lastDecodeMeta = null; _lastVadMeta = null; _lastVadMs = null; _lastUvrMeta = null; _lastNormalizeMeta = null; _lastPromptInfo = null;
   setPauseUi(pauseRequested ? 'pending' : 'hide');   // r10c 上線後覆核 S-C：批次下一檔準備中（下載模型、人聲分離）不顯示「暫停」，已按暫停則顯示等待中
@@ -12076,6 +12366,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
     _m.vadMeta = _lastVadMeta; _m.vadMs = _lastVadMs;
     if (_m.settings) _m.settings.promptMaxTokens = promptMaxTokens;
     const windows = plan.windows;
+    _m.windows = windows; // M2a 量測旁路（不參與判斷）
     const totalWorkSec = windows.reduce((a, w) => a + (w.endSec - w.startSec), 0);
     const segTimes = [];       // r10b f：每段 { audioSec, ms }，算移動平均的剩餘時間
     const reviewMarks = [];    // r10b：鬼打牆重試後仍可疑的段落 { startSec, endSec, reason }（只在網頁預覽標出，不寫進字幕）
@@ -12213,12 +12504,14 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
       if (pending) {
         if (Math.abs(pending.boundary - seg.startSec) < 0.01 && (seg.leadSec ?? 0) > 0) {
           const sm = stitchSeam(pending.words, body, seg.startSec + seg.leadSec);
+          seamMeasureEvent(_m.seamMeasureState, { type: 'seam', how: sm.how }); // M2a 計數
           const keptPrev = pending.words.slice(0, sm.keepPrev), keptNext = body.slice(sm.nextFrom);
           // 覆核 r2 N2：文字沒對上時，檢查接縫有沒有一段兩窗都沒輸出的空白；有聲音就把那一小段（跨兩窗）再聽一次補進來
           let gapWords = [];
           let gap = sm.how === 'text' ? null : seamGapRange(pending.lastEnd, keptNext.length ? keptNext[0].s : null, seg.startSec, seg.leadSec, pending.start);
           // 覆核 r3 S-m：續傳後第一個接縫，續傳點之前已經有字幕，不當成空白
           if (gap && resumeSec != null && gap.from < resumeSec) gap = (gap.to - resumeSec > SEAM_GAP_MIN_SEC) ? { ...gap, from: resumeSec, clipped: false } : null;
+          if (gap) seamMeasureEvent(_m.seamMeasureState, { type: 'gap', gapSec: gap.to - gap.from }); // MF-6：續傳調整之後計
           if (gap && gap.clipped) {
             // 覆核 r3 S-l：空白超出補聽範圍的部分不會補聽 → 那部分有說話聲才加一筆待確認（老師停下來寫黑板的安靜空白不標）
             const SRc = SR, outer = [];
@@ -12227,6 +12520,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
             if (!outer.some((x) => x.length > SRc && mostlyVoiced(x, SRc))) gap = { ...gap, clipped: false };
           }
           if (gap && gap.clipped) {
+            seamMeasureEvent(_m.seamMeasureState, { type: 'gapClippedVoiced' });
+            seamMeasureEvent(_m.seamMeasureState, { type: 'seamMark', source: 'clipped' });
             reviewMarks.push({ startSec: Math.max(0, Math.min(gap.rawFrom, gap.from) - 2), endSec: Math.max(gap.rawTo, gap.to), reason: '這附近有一段沒有字幕，可能漏字，建議重聽', kind: 'seam' });
           }
           if (gap && pending.data && seg.data) {
@@ -12251,6 +12546,7 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                 }
                 _m.gapFillWords += gapWords.length;
                 if (!gapWords.length) _m.gapFillEmpty++;
+                seamMeasureEvent(_m.seamMeasureState, { type: 'gapFill', result: gapWords.length ? 'filled' : 'empty' });
                 log(gapWords.length
                   ? `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處原本沒有字，已補聽一次，補回 ${gapWords.length} 個字`
                   : `🔎 ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽一次，沒有聽到說話`, 'info');
@@ -12260,6 +12556,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                 }
               } else {
                 _m.gapFillFailures++;
+                seamMeasureEvent(_m.seamMeasureState, { type: 'gapFill', result: 'failed' });
+                seamMeasureEvent(_m.seamMeasureState, { type: 'seamMark', source: 'fillFailed' });
                 reviewMarks.push({ startSec: Math.max(0, gap.from - 2), endSec: gap.to, reason: '兩段接縫處可能漏字，建議重聽', kind: 'seam' });   // S-k：往前留 2 秒
                 log(`⚠ ${clockText(gap.from)}～${clockText(gap.to)} 兩段接縫處補聽失敗，已標記待確認`, 'warn');
                 // 覆核 r3 S-i：逾時／當掉／記憶體不足 → 那個 Worker 可能還在跑，比照主段落重建再繼續（重建失敗只記錄，下一段照常處理）
@@ -12273,8 +12571,8 @@ async function runInference(file, resumeFromChunk = 0, resumeChunks = [], opts =
                   if (isCancelled) throw new Error('CANCELLED');
                 }
               }
-            }
-          }
+            } else seamMeasureEvent(_m.seamMeasureState, { type: 'gapNotAttempted', cause: len <= SR ? 'tooShortSlice' : 'notVoiced' });
+          } else if (gap) seamMeasureEvent(_m.seamMeasureState, { type: 'gapNotAttempted', cause: 'noData' });
           out = keptPrev.concat(gapWords, keptNext);
           pending = null;
         } else flushPending();
