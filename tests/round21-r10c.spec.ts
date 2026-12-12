@@ -205,6 +205,8 @@ async function runTrial(page: Page, cpuMs: number) {
   await setToggles(page, [], ['tog_vad', 'tog_uvr', 'tog_diarization', 'tog_hallucination']);
   await page.locator('#fileInput').setInputFiles({ name: 'g.wav', mimeType: 'audio/wav', buffer: wav(100) });
   await page.locator('#startBtn').click();
+  // M1a：同 context 第二頁開始前取代草稿確認
+  await page.locator('#appDialogActions button[data-dialog-choice="start"]').click({ timeout: 5000 }).catch(() => {});
   await expect(page.locator('.batch-item.done')).toHaveCount(1, { timeout: 60_000 });
 }
 const loadsOf = (page: Page) => page.evaluate(() => (window as any).__workerLog.filter((x: any) => x.type === 'LOAD_MODEL').map((x: any) => x.preferGpu));

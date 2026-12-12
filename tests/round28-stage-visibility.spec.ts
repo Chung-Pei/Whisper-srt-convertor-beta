@@ -60,6 +60,8 @@ const REGISTRY: Record<string, [boolean, boolean, boolean]> = {
 	header: [true, true, true],
 	'theme-toggle-row': [true, true, true],
 	resumeBanner: [true, false, false], // forced show
+	draftBanner: [false, false, false], // M1a：JS 只在 prep 且有草稿時顯示，本情境無草稿
+	draftFileInput: [false, false, false], // M1a：隱藏選檔 input
 	'files-title': [true, false, false],
 	dropZone: [true, false, false],
 	batchQueue: [false, true, true], // prep 空佇列隱藏
