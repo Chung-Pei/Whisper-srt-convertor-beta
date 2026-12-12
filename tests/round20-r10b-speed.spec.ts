@@ -87,12 +87,12 @@ test.describe('r10b 純函式', () => {
         cap: P(40, [{ start: 0, end: 14 }, { start: 15, end: 28 }, { start: 29, end: 40 }], 30, 5),   // 停頓短但超過 30 秒 → 另起一窗
       };
     });
-    expect(r.none).toEqual([{ startSec: 0, endSec: 30, leadSec: 0 }, { startSec: 25, endSec: 55, leadSec: 5 }, { startSec: 50, endSec: 70, leadSec: 5 }]);
+    expect(r.none).toEqual([{ startSec: 0, endSec: 30, leadSec: 0, origin: 'noVadSplit' }, { startSec: 25, endSec: 55, leadSec: 5, origin: 'noVadSplit' }, { startSec: 50, endSec: 70, leadSec: 5, origin: 'noVadSplit' }]); // M2a origin 純附加
     // 覆核 r1 M4：停頓 >2 秒不合併（長靜音不送進模型）
-    expect(r.vad).toEqual([{ startSec: 1, endSec: 4, leadSec: 0 }, { startSec: 8, endSec: 12, leadSec: 0 }, { startSec: 20, endSec: 23, leadSec: 0 }, { startSec: 40, endSec: 70, leadSec: 0 }, { startSec: 65, endSec: 75, leadSec: 5 }, { startSec: 90, endSec: 91, leadSec: 0 }]);
-    expect(r.tiny).toEqual([{ startSec: 0.5, endSec: 3, leadSec: 0 }, { startSec: 9, endSec: 10, leadSec: 0 }]);   // 停頓 1 秒合併；超出音訊長度的語音段被截到結尾
-    expect(r.short).toEqual([{ startSec: 1, endSec: 12.5, leadSec: 0 }, { startSec: 15, endSec: 20, leadSec: 0 }]);
-    expect(r.cap).toEqual([{ startSec: 0, endSec: 28, leadSec: 0 }, { startSec: 29, endSec: 40, leadSec: 0 }]);
+    expect(r.vad).toEqual([{ startSec: 1, endSec: 4, leadSec: 0, origin: 'packed' }, { startSec: 8, endSec: 12, leadSec: 0, origin: 'packed' }, { startSec: 20, endSec: 23, leadSec: 0, origin: 'packed' }, { startSec: 40, endSec: 70, leadSec: 0, origin: 'splitHead' }, { startSec: 65, endSec: 75, leadSec: 5, origin: 'splitTail' }, { startSec: 90, endSec: 91, leadSec: 0, origin: 'packed' }]);
+    expect(r.tiny).toEqual([{ startSec: 0.5, endSec: 3, leadSec: 0, origin: 'packed' }, { startSec: 9, endSec: 10, leadSec: 0, origin: 'packed' }]);   // 停頓 1 秒合併；超出音訊長度的語音段被截到結尾
+    expect(r.short).toEqual([{ startSec: 1, endSec: 12.5, leadSec: 0, origin: 'packed' }, { startSec: 15, endSec: 20, leadSec: 0, origin: 'packed' }]);
+    expect(r.cap).toEqual([{ startSec: 0, endSec: 28, leadSec: 0, origin: 'packed' }, { startSec: 29, endSec: 40, leadSec: 0, origin: 'packed' }]);
     expect(r.empty).toEqual([]);
     await ctx.close();
   });
