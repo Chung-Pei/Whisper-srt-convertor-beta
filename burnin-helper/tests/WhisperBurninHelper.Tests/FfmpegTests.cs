@@ -127,6 +127,8 @@ namespace WhisperBurninHelper.Tests
         public void DetectsSubtitlesFilter()
         {
             Assert.True(FfmpegSelfCheck.HasSubtitlesFilter(Fixture.Read("ffmpeg_filters.txt")));
+            // ffmpeg 8.1+/9.x -filters flags column is 2 chars (was 3); real gyan 9.0.2 line:
+            Assert.True(FfmpegSelfCheck.HasSubtitlesFilter(" .. subtitles         V->V       Render text subtitles onto input video using the libass library.\n"));
             Assert.False(FfmpegSelfCheck.HasSubtitlesFilter(" ... ass               V->V       Render ASS subtitles\n ... scale  V->V  x\n"));
         }
     }

@@ -535,7 +535,7 @@ function Assert-FfmpegReport {
         $pattern = '(?m)^\s*[VAS][A-Za-z.]{5}\s+' + [regex]::Escape($encoder) + '\s'
         if ($Report.EncodersText -notmatch $pattern) { throw "ffmpeg has no '$encoder' encoder" }
     }
-    if ($Report.FiltersText -notmatch '(?m)^\s*[A-Za-z.]{3}\s+subtitles\s') { throw "ffmpeg has no 'subtitles' filter" }
+    if ($Report.FiltersText -notmatch '(?m)^\s*[A-Za-z.]{2,3}\s+subtitles\s') { throw "ffmpeg has no 'subtitles' filter" }
 }
 
 # ffprobe smoke run, only after its size and hash matched the pin.

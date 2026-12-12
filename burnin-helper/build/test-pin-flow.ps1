@@ -89,7 +89,7 @@ $Runner = {
         ' A....D aac                  AAC'
     }
     elseif ($ArgList[1] -eq '-filters') {
-        ' T.. subtitles       V->V       Render text subtitles onto input video using the libass library.'
+        ' .. subtitles         V->V       Render text subtitles onto input video using the libass library.'
     }
 }
 

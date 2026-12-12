@@ -13,9 +13,9 @@ namespace WhisperBurninHelper.Core
         private static readonly Regex FfprobeVersionLine =
             new Regex(@"^ffprobe version (\S+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
-        // 濾鏡清單的一行：「 ... subtitles    V->V    說明」，前面是三個旗標字元
+        // 濾鏡清單的一行：「 ... subtitles    V->V    說明」，前面是兩到三個旗標字元（ffmpeg 8.1+/9.x 為 2 字元）
         private static readonly Regex SubtitlesLine =
-            new Regex(@"^\s*[A-Za-z.]{3}\s+subtitles\s", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+            new Regex(@"^\s*[A-Za-z.]{2,3}\s+subtitles\s", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
         public static string ParseVersion(string versionOutput)
         {
