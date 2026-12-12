@@ -56,7 +56,10 @@ test.describe('量測丙 N1 beforeunload＋pagehide', () => {
 			await page.evaluate(() => (window as any).__t.evalIn("_editorChunks[0].text = '改過的文字'"));
 			expect(await fireBeforeUnload(page)).toBe(true);
 			await page.evaluate(() => (document.getElementById('editorApplyBtn') as HTMLButtonElement).click());
-			expect(await fireBeforeUnload(page)).toBe(false); // 已套用（v1 不攔已套用未下載）
+			// M1a MF-6：已套用但草稿保存未完成（revision 落後）仍攔；保存完成後不攔
+			expect(await fireBeforeUnload(page)).toBe(true);
+			await expect(page.locator('#draftSaveStatus')).toContainText('草稿已保存', { timeout: 5000 });
+			expect(await fireBeforeUnload(page)).toBe(false);
 		} finally { await ctx.close(); }
 	});
 
@@ -193,6 +196,21 @@ test.describe('量測丙 G3 pooled 腳本', () => {
 			expect(out).toContain('auto-extend');
 			// 精確 shadow 連 2 堂 ≥5 但抽查未做 → 不可宣稱已觸發，須待人工抽查
 			expect(out).toMatch(/精確替換預設開[\s\S]*?待人工/);
+		} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+	});
+
+	test('G3-03 M1a draft_restored 堂排除 activeEditSec 並標示，其餘照常合格', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pooled-'));
+		try {
+			const normal = qualifiedLog();
+			const restored = qualifiedLog({ exportedAt: '2026-12-11T01:00:00.000Z' });
+			restored.files[0].editorAtExport.activeEditSecEstimate = 99999;
+			restored.files[0].editorAtExport.draft = { restored: true, restoreCount: 1, saveCount: 5, saveFailures: 0, lastSavedAt: '2026-12-11T00:00:00.000Z', restoredFromSavedAt: '2026-12-10T00:00:00.000Z', activeEditBasis: 'draft_restored', forcedFileMismatch: false };
+			const out = execFileSync('node', [SCRIPT, writeLog(dir, 'n.txt', normal), writeLog(dir, 'r.txt', restored)], { encoding: 'utf8' });
+			expect(out).toContain('合格堂數：2');
+			expect(out).toContain('草稿還原，排除');
+			expect(out).toContain('1800 秒/堂（n=1）');
+			expect(out).not.toContain('99999');
 		} finally { fs.rmSync(dir, { recursive: true, force: true }); }
 	});
 });

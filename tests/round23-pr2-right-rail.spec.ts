@@ -166,6 +166,8 @@ test.describe('PR-2 右欄核對工作檯', () => {
     // 重新加入同一檔案、重新辨識 → 新結果的打勾是空的（舊結果的打勾保留在舊的那組）
     await page.locator('#fileInput').setInputFiles({ name: 'h.wav', mimeType: 'audio/wav', buffer: wav(50) });
     await page.locator('#startBtn').click();
+    // M1a：開始前取代草稿確認（上一輪草稿存在時）
+    await page.locator('#appDialogActions button[data-dialog-choice="start"]').click({ timeout: 5000 }).catch(() => {});
     await expect(page.locator('.batch-item.done')).toHaveCount(2, { timeout: 60_000 });
     await expect(page.locator('#railReviewList .rail-review-check input:checked')).toHaveCount(previewCount - 1);
     await expect(page.locator('#railReviewCount')).toContainText(`共 ${previewCount * 2} 處，剩 ${previewCount + 1} 處未確認`);
