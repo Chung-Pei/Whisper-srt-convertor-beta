@@ -8317,7 +8317,7 @@ lastEditAt: bound && _editorLastEditAt? new Date(_editorLastEditAt).toISOString(
 activeEditSecEstimate: activeSec,
 actions: bound? JSON.parse(JSON.stringify(_measureActions)): null,
 dictAdds: bound? JSON.parse(JSON.stringify(_dictAddMeasure)): null,
-draft: (typeof draftLogFields === 'function') ? draftLogFields(item) : { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false },
+draft: (typeof draftLogFields === 'function') ? draftLogFields(item) : { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false, conflict: false },
 };
 }
 function measureFullSnapshotChecked() {
@@ -8709,7 +8709,8 @@ const _draft = {
   lastSavedAt: null, lastSaveError: null, saveCount: 0, saveFailures: 0,
   restored: false, restoreCount: 0, restoredFromSavedAt: null, forcedFileMismatch: false,
   logExportedAt: null, composing: false, compositionPending: false, verifyToken: 0,
-  unavailable: false, conflict: false, startGuardInFlight: false, statusKind: 'idle', statusText: '',
+  unavailable: false, conflict: false, conflictKind: null, conflictRevision: null, conflictToastRevision: null,
+  startGuardInFlight: false, statusKind: 'idle', statusText: '',
   synthesizedSnapshot: null, attachItemId: null,
 };
 let _draftDbPromise = null;
@@ -8780,17 +8781,38 @@ async function draftDbWriteGuarded(record, expectedRevision, allowReplace) {
     tx.onerror = () => { if (!conflict) reject(tx.error || new Error('草稿保存失敗')); };
   });
 }
-async function draftDbDelete() {
+/**
+ * M1b MF-B2：刪除同交易比對 revision／fingerprint，舊分頁不得刪掉他分頁較新草稿。
+ * expectedRevision 為 null 時無條件刪（保留舊介面）；不符以 DRAFT_CONFLICT 拒絕且不刪。
+ * 已不存在視為目標已達成（alreadyGone），不假裝是本分頁刪的。
+ */
+async function draftDbDelete(expectedRevision = null, expectedFingerprint = null) {
   const db = await draftDbOpen();
-  await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const tx = db.transaction(DRAFT_STORE, 'readwrite');
-    tx.objectStore(DRAFT_STORE).delete(DRAFT_KEY);
-    tx.oncomplete = resolve;
-    tx.onabort = () => reject(tx.error || new Error('草稿刪除被中止'));
-    tx.onerror = () => reject(tx.error || new Error('草稿刪除失敗'));
+    const store = tx.objectStore(DRAFT_STORE);
+    const getReq = store.get(DRAFT_KEY);
+    let conflict = null, alreadyGone = false;
+    getReq.onsuccess = () => {
+      const existing = getReq.result ?? null;
+      if (!existing) { alreadyGone = true; return; }
+      if (expectedRevision != null
+        && (existing.meta?.revision !== expectedRevision
+          || (expectedFingerprint != null && existing.meta?.fingerprint !== expectedFingerprint))) {
+        conflict = existing;
+        try { tx.abort(); } catch (_) {}
+        return;
+      }
+      store.delete(DRAFT_KEY);
+    };
+    getReq.onerror = () => reject(getReq.error || new Error('草稿讀取失敗'));
+    tx.oncomplete = () => resolve({ deleted: !alreadyGone, alreadyGone });
+    tx.onabort = () => {
+      if (conflict) { const e = new Error('草稿已在其他分頁更新，未刪除'); e.code = 'DRAFT_CONFLICT'; e.existing = conflict; reject(e); }
+      else reject(tx.error || new Error('草稿刪除被中止'));
+    };
+    tx.onerror = () => { if (!conflict) reject(tx.error || new Error('草稿刪除失敗')); };
   });
-  const after = await draftDbRead();
-  if (after) throw new Error('草稿刪除後驗證仍存在');
 }
 function draftValidateRecord(rec) {
   if (!rec || typeof rec !== 'object') return { ok: false, reason: '草稿格式損毀' };
@@ -8843,14 +8865,52 @@ function draftSetStatus(kind, text) {
   }
   const clearBtn = document.getElementById('btnClearDraft');
   if (clearBtn) {
-    clearBtn.disabled = _draft.suppressed || !draftBoundItem();
-    clearBtn.textContent = _draft.suppressed ? '草稿已清除（本次停用自動保存）' : '清除本機草稿';
+    clearBtn.disabled = _draft.suppressed || _draft.conflict || !draftBoundItem();
+    clearBtn.textContent = _draft.suppressed ? '草稿已清除（本次停用自動保存）'
+      : _draft.conflict ? '草稿已在其他分頁更新（本分頁停存）' : '清除本機草稿';
+    clearBtn.title = _draft.conflict
+      ? '本分頁已停止自動保存；要清除草稿請到最新分頁操作'
+      : '清除這台裝置瀏覽器本機保存的校對草稿；清除後本次停用自動保存';
   }
 }
 function draftTimeText(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('zh-TW', { hour12: false });
+}
+/** M1b MF-B1/B3：先存者勝定版——舊分頁停存不覆蓋，出口是匯出後重載繼續最新版（不做覆蓋／載入最新按鈕）。 */
+function draftConflictText(kind) {
+  const head = kind === 'replaced'
+    ? '⚠ 草稿已被其他分頁的新辨識取代，本分頁已停止自動保存，未覆蓋最新草稿。'
+    : kind === 'deleted'
+      ? '⚠ 草稿已在其他分頁清除或捨棄，本分頁已停止自動保存。'
+      : '⚠ 草稿已在其他分頁更新，本分頁已停止自動保存，未覆蓋最新草稿。';
+  return `${head}若要保留本分頁改動，請先匯出字幕／紀錄；之後重新整理本分頁，按「繼續校對」接續最新草稿。處理紀錄請在最新分頁匯出。`;
+}
+/**
+ * 標記 conflict 並提示（toast 以 revision 去重；組字中只更新狀態列不打斷 IME）。
+ * opts.toastText 覆寫 toast 文案（清除取消）；opts.revision 供去重。
+ */
+function draftMarkConflict(kind = 'updated', opts = {}) {
+  _draft.conflict = true;
+  _draft.conflictKind = kind;
+  if (opts.revision != null) _draft.conflictRevision = opts.revision;
+  if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
+  draftSetStatus('error', draftConflictText(kind));
+  const revKey = opts.revision != null ? String(opts.revision) : (opts.toastText ? `text:${opts.toastText}` : 'conflict');
+  if (_draft.composing && !opts.forceToast) return; // 組字中不彈 toast，狀態列已更新
+  if (_draft.conflictToastRevision === revKey && !opts.forceToast) return;
+  _draft.conflictToastRevision = revKey;
+  showToast(opts.toastText || draftConflictText(kind).replace(/^⚠ /, ''));
+}
+/** 本分頁 in-flight 保存已落地時，其 revision 是自己的；清除／捨棄守衛以它為預期值。 */
+async function draftOwnLandedRecord(fingerprint) {
+  try {
+    const latest = await draftDbRead();
+    if (latest && latest.meta?.sessionId === _draft.sessionId
+      && (fingerprint == null || latest.meta?.fingerprint === fingerprint)) return latest;
+  } catch (_) {}
+  return null;
 }
 function draftCaptureRecord() {
   const item = draftBoundItem();
@@ -8925,6 +8985,7 @@ function draftSaveGuardOk() {
 function draftScheduleSave(reason = 'edit', delay = 250) {
   if (_draft.suppressed || _draft.restoring) return;
   _draft.dirtySinceSave = true;
+  if (_draft.conflict) { draftSetStatus('error', draftConflictText(_draft.conflictKind || 'updated')); return; }
   if (_draft.composing) { _draft.compositionPending = true; return; }
   if (!draftSaveGuardOk()) {
     if (_draft.pendingRecord && !_draft.replacementApproved && draftBoundItem()) {
@@ -8970,9 +9031,10 @@ async function draftFlushSave(reason = 'flush') {
       _draft.lastSaveError = e?.message || String(e);
       _draft.dirtySinceSave = true;
       if (e?.code === 'DRAFT_CONFLICT') {
-        _draft.conflict = true;
-        draftSetStatus('error', '⚠ 草稿已在其他分頁更新，本分頁未覆蓋；請先匯出字幕／紀錄');
-        showToast('草稿已在其他分頁更新，本分頁沒有覆蓋它。請先匯出目前字幕與處理紀錄。');
+        const ex = e.existing;
+        const kind = ex?.meta?.deleted ? 'deleted'
+          : (ex?.meta?.fingerprint && _draft.boundFingerprint && ex.meta.fingerprint !== _draft.boundFingerprint) ? 'replaced' : 'updated';
+        draftMarkConflict(kind, { revision: ex?.meta?.revision ?? null });
       } else {
         _draft.unavailable = true;
         draftSetStatus('error', '⚠ 草稿保存失敗，請先匯出字幕／紀錄');
@@ -9005,7 +9067,7 @@ function draftOnNewEditor(itemId) {
     _draft.restoredFromSavedAt = null; _draft.logExportedAt = null; _draft.forcedFileMismatch = false;
   }
   _draft.boundFingerprint = fp;
-  _draft.restored = false; _draft.conflict = false; _draft.dirtySinceSave = false;
+  _draft.restored = false; _draft.conflict = false; _draft.conflictKind = null; _draft.conflictRevision = null; _draft.conflictToastRevision = null; _draft.dirtySinceSave = false;
   _draft.synthesizedSnapshot = item && !item.snapshot ? {
     frozenAt: new Date().toISOString(),
     file: { name: item.file?.name || '', sizeBytes: item.file?.size ?? null, extension: (item.file?.name?.split('.').pop() || '').toLowerCase(), lastModified: item.file?.lastModified ?? null },
@@ -9070,6 +9132,25 @@ async function draftRefreshPrompt() {
   }
 }
 async function draftDiscardRecord(rec, opts = {}) {
+  // M1b MF-B2：點擊捨棄先重讀 IDB；與提示卡顯示不符時刷新提示卡要求重新確認，
+  // 不得以舊文案的同意刪掉他分頁較新草稿。
+  let latest = null;
+  try { latest = await draftDbRead(); } catch (_) { latest = rec; }
+  if (!latest) {
+    _draft.pendingRecord = null; _draft.lastRecord = null;
+    draftHideBanner();
+    showToast('草稿已不存在（可能已在其他分頁捨棄或清除）');
+    return false;
+  }
+  if (rec && (latest.meta?.revision !== rec.meta?.revision
+    || latest.meta?.fingerprint !== rec.meta?.fingerprint)) {
+    _draft.pendingRecord = latest; _draft.lastRecord = latest;
+    _draft.promptDismissed = false;
+    draftShowBanner(latest);
+    showToast('草稿已在其他分頁更新，提示卡已刷新；請確認最新進度後再決定是否捨棄');
+    return false;
+  }
+  rec = latest;
   const valid = draftValidateRecord(rec);
   const p = valid.ok ? draftProgressOf(rec) : { has: true };
   const lines = [];
@@ -9090,7 +9171,22 @@ async function draftDiscardRecord(rec, opts = {}) {
   if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
   _draft.saveQueued = false;
   if (_draft.saveInFlight) { try { await _draft.saveInFlight; } catch (_) {} }
-  await draftDbDelete();
+  let expectedRevision = rec.meta?.revision ?? null;
+  const own = await draftOwnLandedRecord(rec.meta?.fingerprint ?? null);
+  if (own && own.meta.revision > (expectedRevision ?? 0)) expectedRevision = own.meta.revision;
+  try {
+    await draftDbDelete(expectedRevision, rec.meta?.fingerprint ?? null);
+  } catch (e) {
+    if (e?.code === 'DRAFT_CONFLICT') {
+      const cur = e.existing;
+      _draft.pendingRecord = cur; _draft.lastRecord = cur;
+      _draft.promptDismissed = false;
+      draftShowBanner(cur);
+      showToast('草稿已在其他分頁更新，本分頁的捨棄已取消；提示卡已刷新，請重新確認');
+      return false;
+    }
+    throw e;
+  }
   _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
   _draft.promptDismissed = false; _draft.replacementApproved = false;
   draftHideBanner();
@@ -9098,7 +9194,32 @@ async function draftDiscardRecord(rec, opts = {}) {
   return true;
 }
 async function draftClearCurrent() {
-  if (_draft.suppressed) return;
+  if (_draft.suppressed || _draft.conflict) return;
+  // M1b MF-B2：操作前重讀；已被他分頁超越時不進確認框、不刪最新草稿。
+  // 已知草稿＝本分頁已保存的（baseRevision）或待處理舊草稿（pendingRecord）；
+  // 自己 in-flight 已落地的保存視為已知，不誤判 conflict。
+  let latest = null, readOk = true;
+  try { latest = await draftDbRead(); } catch (_) { readOk = false; }
+  let knownRevision = _draft.baseRevision > 0 ? _draft.baseRevision
+    : (_draft.pendingRecord?.meta?.revision ?? null);
+  let knownFingerprint = _draft.baseRevision > 0 ? _draft.boundFingerprint
+    : (_draft.pendingRecord?.meta?.fingerprint ?? null);
+  if (readOk && latest?.meta?.sessionId === _draft.sessionId
+    && latest.meta?.fingerprint === _draft.boundFingerprint) {
+    knownRevision = latest.meta.revision; knownFingerprint = latest.meta.fingerprint;
+  }
+  if (readOk) {
+    if (!latest && _draft.baseRevision > 0) {
+      draftMarkConflict('deleted', { forceToast: true, toastText: '草稿已在其他分頁清除或捨棄，本分頁的清除已取消；本分頁已停止自動保存，若要保留改動請先匯出，之後重新整理接續最新狀態' });
+      return;
+    }
+    if (latest && (knownRevision == null || latest.meta?.revision !== knownRevision
+      || (knownFingerprint && latest.meta?.fingerprint !== knownFingerprint))) {
+      const kind = (_draft.boundFingerprint && latest.meta?.fingerprint !== _draft.boundFingerprint) ? 'replaced' : 'updated';
+      draftMarkConflict(kind, { revision: latest.meta?.revision ?? null, forceToast: true, toastText: '草稿已在其他分頁更新，本分頁的清除已取消；要清除請到最新分頁操作' });
+      return;
+    }
+  }
   const choice = await openAppDialog({
     title: '清除本機校對草稿？',
     text: '清除後，本次開啟期間將停用自動保存（不會假裝還在保存）；目前畫面上的字幕不會被刪，但關閉頁面前請先匯出字幕與處理紀錄。重新開啟頁面後，新的辨識會恢復自動保存。',
@@ -9112,7 +9233,24 @@ async function draftClearCurrent() {
   if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
   _draft.saveQueued = false;
   if (_draft.saveInFlight) { try { await _draft.saveInFlight; } catch (_) {} }
-  try { await draftDbDelete(); } catch (e) { showToast('草稿清除失敗：' + (e?.message || e)); return; }
+  let expectedRevision = knownRevision ?? 0;
+  let expectedFingerprint = knownFingerprint;
+  const own = await draftOwnLandedRecord(_draft.boundFingerprint);
+  if (own && own.meta.revision > expectedRevision) {
+    expectedRevision = own.meta.revision; expectedFingerprint = own.meta.fingerprint;
+  }
+  try {
+    await draftDbDelete(expectedRevision, expectedFingerprint);
+  } catch (e) {
+    if (e?.code === 'DRAFT_CONFLICT') {
+      const cur = e.existing;
+      const kind = (_draft.boundFingerprint && cur?.meta?.fingerprint !== _draft.boundFingerprint) ? 'replaced' : 'updated';
+      draftMarkConflict(kind, { revision: cur?.meta?.revision ?? null, forceToast: true, toastText: '草稿已在其他分頁更新，本分頁的清除已取消；要清除請到最新分頁操作' });
+      return;
+    }
+    showToast('草稿清除失敗：' + (e?.message || e));
+    return;
+  }
   _draft.suppressed = true;
   _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
   draftHideBanner();
@@ -9214,7 +9352,7 @@ function draftRestoreRecord(rec) {
     _draft.logExportedAt = rec.meta.logExportedAt || null;
     _draft.forcedFileMismatch = !!rec.meta.forcedFileMismatch;
     _draft.lastSavedAt = rec.meta.savedAt || null;
-    _draft.dirtySinceSave = false; _draft.conflict = false;
+    _draft.dirtySinceSave = false; _draft.conflict = false; _draft.conflictKind = null; _draft.conflictRevision = null; _draft.conflictToastRevision = null;
     draftHideBanner();
     log(`📝 已還原校對草稿：${identity.name}（保存於 ${rec.meta.savedAt || ''}）；辨識期處理紀錄未隨草稿保存，此紀錄自還原後起算。${rec.editor.wasDirty ? '還原前未套用的編輯已視為已套用。' : ''}影片檔未保存，可重新選同一檔案對照。`, 'ok');
     draftSetStatus('saved', rec.editor.wasDirty
@@ -9246,45 +9384,52 @@ async function draftBeforeStart(pendingItems) {
   if (_draft.startGuardInFlight) return false;
   _draft.startGuardInFlight = true;
   try {
-    let rec = _draft.pendingRecord;
-    if (!rec) { try { rec = await draftDbRead(); } catch (_) { rec = null; } }
-    if (!rec) return true;
-    const valid = draftValidateRecord(rec);
-    const boundSame = draftBoundItem() && rec.meta?.fingerprint === _draft.boundFingerprint && _rail.editorActive;
-    // 正在編輯同一份且只是加下一支：新辨識成功後會取代草稿，仍須確認（MF-4）
-    const p = valid.ok ? draftProgressOf(rec) : { has: true };
-    const pendingNames = pendingItems.map((i) => i.file?.name || '');
-    const sameFile = valid.ok && pendingNames.includes(rec.item.fileIdentity.name);
-    const kindText = pendingItems.length > 1 ? '批次辨識' : sameFile ? '重新辨識同一檔案' : '辨識其他檔案';
-    const lines = [];
-    if (valid.ok) {
-      lines.push(`目前有一份校對草稿：${rec.item.fileIdentity.name}・${draftProgressText(rec)}。`);
-      if (!p.has) lines.push('這份草稿尚無校對進度，取代後只會失去辨識結果本身。');
-      else if (!rec.meta.logExportedAt) lines.push('這份草稿尚未匯出處理紀錄；取代後校對進度與量測紀錄都無法補回。');
-      else lines.push('取代後校對進度無法復原（處理紀錄已匯出過）。');
-    } else {
-      lines.push(`目前有一份無法還原的草稿（${valid.reason}）。`);
-    }
-    lines.push(`${kindText}若成功，新結果會取代這份草稿；取消或辨識失敗則保留草稿。`);
-    const choice = await openAppDialog({
-      title: '開始辨識會取代校對草稿？', text: lines.join('\n'),
-      buttons: [
-        { id: 'start', label: '繼續辨識，成功後取代草稿', primary: true },
-        { id: 'cancel', label: '取消，先處理草稿' },
-      ],
-    });
-    if (choice !== 'start') {
-      if (typeof railStage === 'function' && railStage() === 'prep' && batchQueue.every((i) => i.status === 'pending')) {
-        _draft.pendingRecord = rec;
-        // 佇列已有檔案時不彈提示卡（MF-12），只保留待處理狀態
+    // M1b MF-B2：取代同意必須基於最新事實——操作前重讀，確認期間又被更新則以最新進度重新確認。
+    for (;;) {
+      let rec = null;
+      try { rec = await draftDbRead(); } catch (_) { rec = _draft.pendingRecord; }
+      if (!rec) { _draft.pendingRecord = null; return true; }
+      _draft.pendingRecord = rec;
+      _draft.lastRecord = rec;
+      const valid = draftValidateRecord(rec);
+      const p = valid.ok ? draftProgressOf(rec) : { has: true };
+      const pendingNames = pendingItems.map((i) => i.file?.name || '');
+      const sameFile = valid.ok && pendingNames.includes(rec.item.fileIdentity.name);
+      const kindText = pendingItems.length > 1 ? '批次辨識' : sameFile ? '重新辨識同一檔案' : '辨識其他檔案';
+      const lines = [];
+      if (valid.ok) {
+        lines.push(`目前有一份校對草稿：${rec.item.fileIdentity.name}・${draftProgressText(rec)}。`);
+        if (!p.has) lines.push('這份草稿尚無校對進度，取代後只會失去辨識結果本身。');
+        else if (!rec.meta.logExportedAt) lines.push('這份草稿尚未匯出處理紀錄；取代後校對進度與量測紀錄都無法補回。');
+        else lines.push('取代後校對進度無法復原（處理紀錄已匯出過）。');
+      } else {
+        lines.push(`目前有一份無法還原的草稿（${valid.reason}）。`);
       }
-      return false;
+      lines.push(`${kindText}若成功，新結果會取代這份草稿；取消或辨識失敗則保留草稿。`);
+      const choice = await openAppDialog({
+        title: '開始辨識會取代校對草稿？', text: lines.join('\n'),
+        buttons: [
+          { id: 'start', label: '繼續辨識，成功後取代草稿', primary: true },
+          { id: 'cancel', label: '取消，先處理草稿' },
+        ],
+      });
+      if (choice !== 'start') {
+        // 佇列已有檔案時不彈提示卡（MF-12），只保留待處理狀態
+        return false;
+      }
+      let cur = null;
+      try { cur = await draftDbRead(); } catch (_) { cur = rec; }
+      if (!cur) { _draft.pendingRecord = null; _draft.replacementApproved = false; return true; }
+      if (cur.meta?.revision !== rec.meta?.revision || cur.meta?.fingerprint !== rec.meta?.fingerprint) {
+        showToast('草稿已在其他分頁更新，請依最新進度重新確認是否取代');
+        continue;
+      }
+      _draft.pendingRecord = rec;
+      _draft.lastRecord = rec;
+      _draft.replacementApproved = true;
+      draftHideBanner();
+      return true;
     }
-    _draft.pendingRecord = rec;
-    _draft.lastRecord = rec;
-    _draft.replacementApproved = true;
-    draftHideBanner();
-    return true;
   } finally {
     _draft.startGuardInFlight = false;
   }
@@ -9406,7 +9551,7 @@ function draftBeforeUnloadShouldBlock() {
 function draftLogFields(item) {
   const bound = item && _editorItemId === item.id && _rail.editorActive;
   if (!bound) {
-    return { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false };
+    return { restored: false, restoreCount: 0, saveCount: 0, saveFailures: 0, lastSavedAt: null, restoredFromSavedAt: null, activeEditBasis: 'normal', forcedFileMismatch: false, conflict: false };
   }
   return {
     restored: !!_draft.restored, restoreCount: _draft.restoreCount || 0,
@@ -9414,12 +9559,23 @@ function draftLogFields(item) {
     lastSavedAt: _draft.lastSavedAt || null, restoredFromSavedAt: _draft.restoredFromSavedAt || null,
     activeEditBasis: _draft.restored ? 'draft_restored' : 'normal',
     forcedFileMismatch: !!_draft.forcedFileMismatch,
+    conflict: !!_draft.conflict,
   };
 }
 function draftInit() {
   document.getElementById('btnDraftContinue')?.addEventListener('click', async () => {
-    const rec = _draft.pendingRecord || await draftDbRead().catch(() => null);
-    if (rec) draftRestoreRecord(rec);
+    // M1b MF-B2：繼續校對重讀 IDB，以最新版還原（還原舊版下一次保存必 conflict）。
+    let rec = null;
+    try { rec = await draftDbRead(); } catch (_) { rec = _draft.pendingRecord; }
+    if (!rec) {
+      _draft.pendingRecord = null; _draft.lastRecord = null;
+      draftHideBanner();
+      showToast('草稿已不存在（可能已在其他分頁捨棄或清除）');
+      return;
+    }
+    _draft.pendingRecord = rec; _draft.lastRecord = rec;
+    if (!draftValidateRecord(rec).ok) { draftShowBanner(rec); return; }
+    draftRestoreRecord(rec);
   });
   document.getElementById('btnDraftDiscard')?.addEventListener('click', async () => {
     const rec = _draft.pendingRecord || await draftDbRead().catch(() => null);
