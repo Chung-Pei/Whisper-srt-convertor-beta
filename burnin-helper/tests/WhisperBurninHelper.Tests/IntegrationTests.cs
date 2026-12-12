@@ -21,6 +21,19 @@ namespace WhisperBurninHelper.Tests
             return d;
         }
 
+        // 走完整引擎閘門（大小→hash→兩支 -version→subtitles 濾鏡）取得執行許可；
+        // 整合測試的引擎必須是釘版真檔，未就緒直接斷言失敗並附逐檔狀態。
+        internal static EnginePermit PermitFor(string ff)
+        {
+            var gate = new EngineGate(EnginePinValues.Current,
+                Path.Combine(ff, "ffmpeg.exe"), Path.Combine(ff, "ffprobe.exe"));
+            EngineStatus status = gate.CheckAsync().GetAwaiter().GetResult();
+            Assert.True(status.IsReady, status.Summary);
+            EnginePermit permit = gate.CurrentPermit();
+            Assert.NotNull(permit);
+            return permit;
+        }
+
         internal static string NewDir()
         {
             string dir = Path.Combine(Path.GetTempPath(), "wbh-it-" + Guid.NewGuid().ToString("N"));
