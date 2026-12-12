@@ -21,3 +21,10 @@ dist/
 
 # 測試時產生的音訊樣本
 tests/fixtures/generated/
+
+# 字幕燒入小程式（雙版）：引擎與個人版永不進 repo（MF-3/MF-12）
+*-personal.zip
+ffmpeg-*.zip
+/ffmpeg.exe
+/ffprobe.exe
+burnin-helper/src/WhisperBurninHelper/Core/EnginePin.g.cs

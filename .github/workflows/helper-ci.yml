@@ -1,0 +1,86 @@
+# Lives at <repo root>/.github/workflows/helper-ci.yml (GitHub only reads workflows from the repo root).
+# This is the ONLY copy of this workflow; there is no mirror inside burnin-helper/.
+# Dual-version plan S3: helper-ci builds the GUI and runs unit + pin-flow + static tests.
+# It NEVER downloads ffmpeg (MF-3); integration tests SKIP here and run only in helper-package.
+# Exact-count formula: passed U, failed 0, skipped I (build/test-baseline.json).
+name: helper-ci
+
+on:
+  push:
+    paths:
+      - 'burnin-helper/**'
+      - '.github/workflows/helper-*.yml'
+  pull_request:
+    paths:
+      - 'burnin-helper/**'
+      - '.github/workflows/helper-*.yml'
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: helper-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: burnin-helper
+    steps:
+      # actions/checkout pinned to a full commit SHA (a tag can be moved, a SHA cannot). Version: v4.2.2.
+      # Source: the SHA already used by this workflow before S3; re-verify against
+      # https://github.com/actions/checkout/releases before changing it, and change SHA + comment together.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Environment (runner image, SDK, code page 65001)
+        shell: pwsh
+        run: |
+          chcp 65001
+          Write-Host "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion"
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { throw "dotnet --info failed" }
+          python --version
+          if ($LASTEXITCODE -ne 0) { throw "python not found on runner" }
+
+      - name: Static repository checks (MF-1/MF-3/MF-10 locks, YAML, pin, versions)
+        shell: pwsh
+        run: |
+          python dev-verification/test_static_repo.py
+          if ($LASTEXITCODE -ne 0) { throw "static repository checks failed" }
+
+      - name: Version consistency (AssemblyInfo / manifest / test csproj / CHANGELOG)
+        shell: pwsh
+        run: ./build/check-versions.ps1
+
+      - name: Generate EnginePin constants from ffmpeg-pin.json
+        shell: pwsh
+        run: ./build/gen-engine-pin.ps1
+
+      - name: Build GUI (net48, x64, deterministic)
+        shell: pwsh
+        run: |
+          dotnet build src/WhisperBurninHelper/WhisperBurninHelper.csproj -c Release -o build/out --nologo -p:Deterministic=true -p:ContinuousIntegrationBuild=true "-p:PathMap=$env:GITHUB_WORKSPACE=."
+          if ($LASTEXITCODE -ne 0) { throw "GUI build failed" }
+
+      # Unit tests only: no ffmpeg on this workflow, integration tests must SKIP exactly I times.
+      # run-tests.ps1 also runs the pin-flow tests under pwsh and enforces the exact-count formula.
+      - name: Unit tests + pin-flow tests (exact-count formula, Unit mode)
+        shell: pwsh
+        run: ./build/run-tests.ps1 -ExpectMode Unit
+
+      # The build scripts must also parse and run under Windows PowerShell 5.1, not only pwsh 7.
+      - name: Pin-flow tests under Windows PowerShell 5.1
+        shell: powershell
+        run: ./build/test-pin-flow.ps1
+
+      # Downgraded smoke claim: proves the GUI starts with no engine next to it and does not
+      # crash; guide correctness is a real-device check (S7). No screenshot is uploaded.
+      - name: GUI launch smoke (no engine present)
+        shell: pwsh
+        run: ./build/gui-smoke.ps1 -ExePath build/out/WhisperBurninHelper.exe

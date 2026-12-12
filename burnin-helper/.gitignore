@@ -1,0 +1,21 @@
+bin/
+obj/
+dist/
+build/cache/
+build/out/
+build/test-out/
+build/stage/
+*.user
+.vs/
+dev-verification/__pycache__/
+.pytest_cache/
+dev-verification/.pytest_cache/
+
+# Dual-version plan: engine binaries and the personal zip never enter the repo (MF-3/MF-12)
+*-personal.zip
+ffmpeg-*.zip
+/ffmpeg.exe
+/ffprobe.exe
+
+# Generated from ffmpeg-pin.json at build time (MF-15); overwritten every build
+src/WhisperBurninHelper/Core/EnginePin.g.cs

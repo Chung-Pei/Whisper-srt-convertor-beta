@@ -1,0 +1,5 @@
+{
+  "_note": "Exact-count formula (plan S3.5). helper-ci (Unit): passed U, failed 0, skipped I. Packaging (Full): passed U+I, failed 0, skipped 0. Adding or removing a C# test updates this file in the same change, with the reason in the commit/PR. S3 integration bump (2026-12-12): U=220, I=9, total 229 [Test] methods (guide/gate tests landed; IncompletePinIsNeverComplete added in the S3 alignment pass).",
+  "unitPassed": 220,
+  "integration": 9
+}
