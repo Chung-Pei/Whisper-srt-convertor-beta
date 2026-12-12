@@ -1,0 +1,96 @@
+# Lives at <repo root>/.github/workflows/helper-package.yml (GitHub only reads workflows from the repo root).
+# Dual-version plan S3/S5 (MF-1/MF-3/MF-16): manual dispatch only, never tag-triggered, never publishes.
+# This is the ONLY workflow that downloads the pinned ffmpeg (build time only, hash-verified before
+# anything runs, used for integration tests, never packaged). It builds the PUBLIC zip (4 files,
+# zero ffmpeg), asserts the dist allowlist, and uploads exactly 3 files as a short-lived artifact.
+# The personal zip is assembled locally and must never be produced or uploaded here.
+# Dispatch guard (MF-16): expected_sha must equal the checked-out commit; a moved branch stops the run.
+name: helper-package
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Approved branch HEAD commit SHA (G7); the run stops if checkout differs'
+        required: true
+        type: string
+      expected_tag:
+        description: 'Optional helper-v<x.y.z>; when given it must match AssemblyInfo'
+        required: false
+        type: string
+        default: ''
+
+# Least privilege: packaging only reads the repository; artifact upload needs no contents write.
+permissions:
+  contents: read
+
+concurrency:
+  group: helper-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: burnin-helper
+    steps:
+      # actions/checkout pinned to a full commit SHA. Version: v4.2.2 (same pin as helper-ci).
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Dispatch guard (approved SHA, helper tree present)
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          chcp 65001
+          if ($env:GITHUB_SHA -ne $env:EXPECTED_SHA) {
+            throw "Checkout SHA $env:GITHUB_SHA does not equal the approved SHA $env:EXPECTED_SHA. Stopping (MF-16)."
+          }
+          if (-not (Test-Path -LiteralPath 'build/build.ps1' -PathType Leaf)) {
+            throw "burnin-helper/build/build.ps1 not found on this ref. Stopping instead of a false green."
+          }
+          Write-Host "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion"
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { throw "dotnet --info failed" }
+
+      - name: Static repository checks (MF-1/MF-3/MF-10 locks, YAML, pin, versions)
+        shell: pwsh
+        run: |
+          python dev-verification/test_static_repo.py
+          if ($LASTEXITCODE -ne 0) { throw "static repository checks failed" }
+
+      # build.ps1: pin complete -> EnginePin -> download pinned ffmpeg (timeout + size cap,
+      # three hashes verified before running) -> GUI build -> full tests (passed U+I, skipped 0)
+      # -> public zip (4 files, zero ffmpeg) -> SHA256SUMS + release-notes draft -> dist allowlist.
+      - name: Build, test and package public zip
+        shell: pwsh
+        env:
+          EXPECTED_TAG: ${{ inputs.expected_tag }}
+        run: ./build/build.ps1 -ExpectedTag $env:EXPECTED_TAG
+
+      # Pre-upload allowlist assertion (MF-3): if dist is not exactly the 3 public files,
+      # this step fails and the upload step below never runs.
+      - name: Assert dist allowlist before upload
+        shell: pwsh
+        run: ./build/assert-dist.ps1
+
+      # actions/upload-artifact pinned to a full commit SHA. Version: v4.6.2.
+      # Source recorded 2026-12-12: SHA ea165f8d... is the v4.6.2 pin used by
+      # actions/upload-pages-artifact (PR #127) and corroborated by other public workflows;
+      # re-verify against https://github.com/actions/upload-artifact/releases at S4 before first dispatch.
+      # Exact paths only, no glob; name carries commit SHA and attempt; retention capped at 7 days.
+      - name: Upload public package artifact (exact 3 files)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: helper-package-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            burnin-helper/dist/WhisperBurninHelper-win64.zip
+            burnin-helper/dist/SHA256SUMS.txt
+            burnin-helper/dist/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
