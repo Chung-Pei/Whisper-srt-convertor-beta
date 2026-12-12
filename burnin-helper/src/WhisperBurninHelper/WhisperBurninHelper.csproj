@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 零 NuGet：只用 .NET Framework 4.8 內建的 System.Windows.Forms / System.Drawing（Win10/11 內建 4.8，使用者不必安裝任何東西）。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>WhisperBurninHelper</AssemblyName>
+    <RootNamespace>WhisperBurninHelper</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- pin 常數單一來源（MF-15）：build 於 dotnet build 前由 ffmpeg-pin.json 產生
+       Core\EnginePin.g.cs（不進 repo，契約見 Core\EnginePin.cs）。產生檔存在時
+       排除 fallback；不存在時用 fallback 才能本機編譯，但 fallback pin 不完整、
+       引擎永不就緒，打包必須在產生檔缺失時失敗（build 端斷言）。 -->
+  <ItemGroup>
+    <Compile Remove="Core\EnginePin.Fallback.cs" Condition="Exists('Core\EnginePin.g.cs')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>

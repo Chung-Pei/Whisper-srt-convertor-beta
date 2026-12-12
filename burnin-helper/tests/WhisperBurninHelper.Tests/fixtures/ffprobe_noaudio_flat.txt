@@ -1,0 +1,7 @@
+streams.stream.0.index=0
+streams.stream.0.codec_name="vp9"
+streams.stream.0.codec_type="video"
+streams.stream.0.width=1024
+streams.stream.0.height=768
+streams.stream.0.duration="N/A"
+format.duration="2.000000"

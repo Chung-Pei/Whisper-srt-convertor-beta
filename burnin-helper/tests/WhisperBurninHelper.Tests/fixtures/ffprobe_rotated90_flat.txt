@@ -1,0 +1,12 @@
+streams.stream.0.index=0
+streams.stream.0.codec_name="h264"
+streams.stream.0.codec_type="video"
+streams.stream.0.width=1024
+streams.stream.0.height=768
+streams.stream.0.duration="2.000000"
+streams.stream.0.side_data_list.side_data.0.rotation=90
+streams.stream.1.index=1
+streams.stream.1.codec_name="aac"
+streams.stream.1.codec_type="audio"
+streams.stream.1.duration="2.020000"
+format.duration="2.020000"
