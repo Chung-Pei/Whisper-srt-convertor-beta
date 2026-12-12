@@ -1,0 +1,73 @@
+﻿第三方元件與授權（THIRD-PARTY NOTICES）
+=========================================
+
+先看資料夾裡有沒有 ffmpeg.exe
+-----------------------------
+這份說明兩種包裝共用。程式資料夾裡如果已經有 ffmpeg.exe 與 ffprobe.exe，
+表示引擎已在資料夾裡；如果沒有，表示這是公開版包裝，引擎需要你自己下載一次
+（步驟見同資料夾的「使用說明.txt」第二節）。
+不論哪一種，引擎的版本、來源與核對值都寫在下面。
+
+本程式與授權
+------------
+1. WhisperBurninHelper.exe（字幕燒入小程式 {{APP_VERSION}}）
+   授權：MIT（全文見同資料夾的 LICENSE.txt）。
+   原始碼公開於本專案主 repo 的 burnin-helper/ 資料夾。
+
+2. 燒入引擎 FFmpeg（ffmpeg.exe、ffprobe.exe）
+   授權：GNU General Public License version 3（GPLv3）。
+   本程式不隨附引擎。你從 gyan 官方發佈自行下載取得的引擎副本，
+   適用它自己的 GPLv3 授權；本程式以獨立程序呼叫 ffmpeg.exe / ffprobe.exe，
+   不連結其函式庫，屬於「單純彙集」（mere aggregation），
+   因此本程式自己的程式碼仍維持 MIT。
+
+FFmpeg 引擎的指定版本與取得方式
+-------------------------------
+本程式嚴格指定引擎版本，只接受下面這個版本的 ffmpeg.exe 與 ffprobe.exe；
+其他版本（包括更新的版本）會被判定不正確、拒絕執行，也沒有略過核對的選項。
+程式會在執行引擎前核對兩個檔案的 SHA-256 與版本，全部正確才會執行。
+
+版本字串　　　　：{{FFMPEG_VERSION_STRING}}
+ffmpeg -version ：{{FFMPEG_VERSION_LINE}}
+建置來源　　　　：gyan.dev（essentials 正式版，gyan 官方發佈）
+下載網址　　　　：{{FFMPEG_ZIP_URL}}
+zip 的 SHA-256　：{{FFMPEG_ZIP_SHA256}}
+ffmpeg.exe 的 SHA-256 ：{{FFMPEG_EXE_SHA256}}
+ffprobe.exe 的 SHA-256：{{FFPROBE_EXE_SHA256}}
+
+取得步驟：按程式引導視窗的「下載 {{FFMPEG_ZIP_FILE_NAME}}（gyan 官方發佈）」按鈕，
+或開啟上面的下載網址，下載後解壓縮，把 bin 資料夾裡的 ffmpeg.exe、ffprobe.exe
+複製到程式資料夾（WhisperBurninHelper.exe 旁邊），再按「重新檢查」。
+不要下載 full build、shared 版、.7z 檔，也不要用最新版代替指定版本。
+
+ffmpeg -version 的 configuration 行：
+{{FFMPEG_CONFIGURATION}}
+
+此版本啟用了 GPL 元件（例如 libx264），所以這份 ffmpeg 二進位檔以 GPLv3 散布。
+
+版權聲明
+--------
+FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+Copyright (c) the FFmpeg developers. FFmpeg 的各元件各有版權人，完整名單見 FFmpeg 專案原始碼。
+x264 等內含元件的版權屬各自作者所有。
+
+GPLv3 授權聲明
+--------------
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License for more details.
+
+GPLv3 授權全文：如果你照使用說明把引擎 zip 裡的 LICENSE 複製到程式資料夾並改名為
+LICENSE-ffmpeg.txt，全文就在同資料夾的 LICENSE-ffmpeg.txt；
+如果程式資料夾裡沒有這個檔案，全文在你下載的引擎 zip 裡（檔名 LICENSE）。
+
+你的權利與嚴格版本指定
+----------------------
+本程式沒有對 FFmpeg 部分加任何使用限制；你取得的引擎副本依 GPLv3 授權使用。
+但本程式只會執行上面指定版本、且 SHA-256 核對正確的 ffmpeg.exe / ffprobe.exe：
+換成其他版本會被拒絕執行。這是為了確保燒入行為與驗證過的版本完全一致；
+日後要換引擎版本，會隨新版小程式一起更新，不需要你自行更換。
+
+（以上為工程實務整理，不是法律意見；若要做商業散布，請先諮詢律師。）
