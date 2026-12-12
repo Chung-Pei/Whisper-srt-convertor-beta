@@ -8711,7 +8711,7 @@ const _draft = {
   logExportedAt: null, composing: false, compositionPending: false, verifyToken: 0,
   unavailable: false, conflict: false, conflictKind: null, conflictRevision: null, conflictToastRevision: null,
   startGuardInFlight: false, statusKind: 'idle', statusText: '',
-  synthesizedSnapshot: null, attachItemId: null,
+  synthesizedSnapshot: null, attachItemId: null, channel: null, remoteCheckInFlight: false, remoteQueued: null,
 };
 let _draftDbPromise = null;
 function draftClone(v) {
@@ -8892,13 +8892,16 @@ function draftConflictText(kind) {
  * opts.toastText 覆寫 toast 文案（清除取消）；opts.revision 供去重。
  */
 function draftMarkConflict(kind = 'updated', opts = {}) {
+  const wasConflict = _draft.conflict;
+  const prevKind = _draft.conflictKind;
   _draft.conflict = true;
   _draft.conflictKind = kind;
   if (opts.revision != null) _draft.conflictRevision = opts.revision;
   if (_draft.saveTimer) { clearTimeout(_draft.saveTimer); _draft.saveTimer = null; }
   draftSetStatus('error', draftConflictText(kind));
   const revKey = opts.revision != null ? String(opts.revision) : (opts.toastText ? `text:${opts.toastText}` : 'conflict');
-  if (_draft.composing && !opts.forceToast) return; // 組字中不彈 toast，狀態列已更新
+  if (_draft.composing && !opts.forceToast) return; // 組字中不彈 toast，狀態列已更新（省略，不延後）
+  if (wasConflict && prevKind === kind && !opts.forceToast) return; // 連續保存不連環 toast
   if (_draft.conflictToastRevision === revKey && !opts.forceToast) return;
   _draft.conflictToastRevision = revKey;
   showToast(opts.toastText || draftConflictText(kind).replace(/^⚠ /, ''));
@@ -8911,6 +8914,101 @@ async function draftOwnLandedRecord(fingerprint) {
       && (fingerprint == null || latest.meta?.fingerprint === fingerprint)) return latest;
   } catch (_) {}
   return null;
+}
+/**
+ * M1b MF-B4：BroadcastChannel 只是提早告知，revision 同交易守衛仍是唯一真相。
+ * payload 最小化：{type, sessionId, revision, fingerprint, savedAt}，絕不帶字幕文字或檔名。
+ */
+function draftBroadcast(type, meta) {
+  if (!_draft.channel || !meta) return;
+  try {
+    _draft.channel.postMessage({
+      type, sessionId: _draft.sessionId,
+      revision: meta.revision ?? null, fingerprint: meta.fingerprint ?? null,
+      savedAt: meta.savedAt ?? null,
+    });
+  } catch (_) {}
+}
+async function draftHandleRemote(msg) {
+  if (!msg || msg.sessionId === _draft.sessionId) return;
+  if (!['saved', 'discarded', 'cleared', 'replaced'].includes(msg.type)) return;
+  if (_draft.suppressed) return; // 已明示放棄保護，不復活警告
+  if (_draft.remoteCheckInFlight) { _draft.remoteQueued = msg; return; }
+  _draft.remoteCheckInFlight = true;
+  try {
+    let cur = msg;
+    while (cur) {
+      await draftApplyRemote(cur);
+      cur = _draft.remoteQueued;
+      _draft.remoteQueued = null;
+    }
+  } finally {
+    _draft.remoteCheckInFlight = false;
+  }
+}
+async function draftApplyRemote(msg) {
+  if (_draft.suppressed) return;
+  const stage = typeof railStage === 'function' ? railStage() : 'prep';
+  let latest = null;
+  try { latest = await draftDbRead(); } catch (_) { return; }
+  if (stage === 'running') {
+    // 階段可見性：辨識中不彈卡、不 toast，只更新待處理狀態，結束後由既有流程接手。
+    // 取代同意基於舊版時撤銷同意，避免新結果無聲覆蓋他分頁更新後的草稿。
+    if (_draft.replacementApproved && (!latest
+      || latest.meta?.revision !== _draft.pendingRecord?.meta?.revision
+      || latest.meta?.fingerprint !== _draft.pendingRecord?.meta?.fingerprint)) {
+      _draft.replacementApproved = false;
+    }
+    _draft.pendingRecord = latest;
+    if (latest) _draft.lastRecord = latest;
+    return;
+  }
+  const bound = draftBoundItem() && _rail.editorActive;
+  if (bound) {
+    if (!latest) {
+      if (_draft.baseRevision > 0) draftMarkConflict('deleted', { revision: msg.revision ?? null });
+      return;
+    }
+    if (latest.meta?.sessionId === _draft.sessionId) return; // 自己剛落地的保存
+    // 待處理舊草稿被他分頁更新：更新 pending，不誤判為本分頁草稿被取代。
+    if (_draft.pendingRecord && !_draft.replacementApproved
+      && latest.meta?.fingerprint === _draft.pendingRecord.meta?.fingerprint
+      && latest.meta?.fingerprint !== _draft.boundFingerprint) {
+      _draft.pendingRecord = latest; _draft.lastRecord = latest;
+      if (!_draft.conflict) draftSetStatus('warn', '⚠ 有未處理的舊草稿，新進度尚未自動保存');
+      return;
+    }
+    if (latest.meta?.fingerprint !== _draft.boundFingerprint) {
+      draftMarkConflict('replaced', { revision: latest.meta?.revision ?? null });
+    } else if ((latest.meta?.revision ?? 0) > _draft.baseRevision) {
+      draftMarkConflict('updated', { revision: latest.meta.revision });
+    }
+    return;
+  }
+  // prep（或未綁定編輯器）：刷新／撤下提示卡；稍後再說後新 revision 不重彈。
+  if (!latest) {
+    _draft.pendingRecord = null; _draft.lastRecord = null;
+    draftHideBanner();
+    return;
+  }
+  _draft.pendingRecord = latest;
+  _draft.lastRecord = latest;
+  if (_draft.promptDismissed) {
+    try { sessionStorage.setItem('whisper-draft-prompt-dismissed', String(latest.meta?.revision ?? '')); } catch (_) {}
+    draftHideBanner();
+    return;
+  }
+  let dismissedRev = null;
+  try { dismissedRev = sessionStorage.getItem('whisper-draft-prompt-dismissed'); } catch (_) {}
+  if (stage === 'prep' && batchQueue.length === 0 && dismissedRev !== String(latest.meta?.revision)) {
+    draftShowBanner(latest);
+  } else {
+    draftHideBanner();
+  }
+}
+/** BC 缺席／訊息遺漏（休眠）fallback：回到前景時重讀 revision 比對，只比 meta 不整包還原。 */
+function draftCheckRemote() {
+  draftHandleRemote({ type: 'saved', sessionId: 'remote-check', revision: null, fingerprint: null, savedAt: null }).catch(() => {});
 }
 function draftCaptureRecord() {
   const item = draftBoundItem();
@@ -9022,6 +9120,7 @@ async function draftFlushSave(reason = 'flush') {
       _draft.lastSavedAt = saved.meta.savedAt;
       _draft.lastSaveError = null; _draft.unavailable = false;
       if (_draft.replacementApproved) { _draft.replacementApproved = false; _draft.pendingRecord = null; draftHideBanner(); }
+      draftBroadcast(allowReplace ? 'replaced' : 'saved', saved.meta);
       if (editorContentKey(_editorChunks) !== capturedKey) _draft.dirtySinceSave = true;
       draftSetStatus('saved', `✓ 草稿已保存 ${draftTimeText(saved.meta.savedAt)}`);
       return true;
@@ -9174,8 +9273,9 @@ async function draftDiscardRecord(rec, opts = {}) {
   let expectedRevision = rec.meta?.revision ?? null;
   const own = await draftOwnLandedRecord(rec.meta?.fingerprint ?? null);
   if (own && own.meta.revision > (expectedRevision ?? 0)) expectedRevision = own.meta.revision;
+  let discardResult = null;
   try {
-    await draftDbDelete(expectedRevision, rec.meta?.fingerprint ?? null);
+    discardResult = await draftDbDelete(expectedRevision, rec.meta?.fingerprint ?? null);
   } catch (e) {
     if (e?.code === 'DRAFT_CONFLICT') {
       const cur = e.existing;
@@ -9190,6 +9290,9 @@ async function draftDiscardRecord(rec, opts = {}) {
   _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
   _draft.promptDismissed = false; _draft.replacementApproved = false;
   draftHideBanner();
+  if (discardResult?.deleted) {
+    draftBroadcast('discarded', { revision: expectedRevision, fingerprint: rec.meta?.fingerprint ?? null, savedAt: rec.meta?.savedAt ?? null });
+  }
   showToast('已捨棄校對草稿');
   return true;
 }
@@ -9239,8 +9342,9 @@ async function draftClearCurrent() {
   if (own && own.meta.revision > expectedRevision) {
     expectedRevision = own.meta.revision; expectedFingerprint = own.meta.fingerprint;
   }
+  let clearResult = null;
   try {
-    await draftDbDelete(expectedRevision, expectedFingerprint);
+    clearResult = await draftDbDelete(expectedRevision, expectedFingerprint);
   } catch (e) {
     if (e?.code === 'DRAFT_CONFLICT') {
       const cur = e.existing;
@@ -9255,6 +9359,9 @@ async function draftClearCurrent() {
   _draft.pendingRecord = null; _draft.lastRecord = null; _draft.baseRevision = 0;
   draftHideBanner();
   draftSetStatus('warn', '草稿已清除，本次停用自動保存；關閉前請先匯出');
+  if (clearResult?.deleted) {
+    draftBroadcast('cleared', { revision: expectedRevision, fingerprint: expectedFingerprint, savedAt: latest?.meta?.savedAt ?? null });
+  }
   showToast('已清除本機草稿，本次停用自動保存');
 }
 function draftRestoreRecord(rec) {
@@ -9600,7 +9707,15 @@ function draftInit() {
   }, true);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') draftFlushSave('hidden').catch(() => {});
+    else if (document.visibilityState === 'visible') draftCheckRemote();
   });
+  window.addEventListener('focus', () => { draftCheckRemote(); });
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      _draft.channel = new BroadcastChannel('whisper-draft');
+      _draft.channel.onmessage = (e) => { draftHandleRemote(e.data).catch(() => {}); };
+    }
+  } catch (_) { _draft.channel = null; }
   window.addEventListener('pagehide', () => { draftFlushSave('pagehide').catch(() => {}); });
   draftRefreshPrompt().catch(() => {});
 }
