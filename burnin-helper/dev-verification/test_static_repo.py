@@ -28,7 +28,9 @@ PS_FILES = sorted(list(BUILD.glob("*.ps1")) + list(BUILD.glob("lib/*.ps1")))
 
 
 def read(p):
-    return pathlib.Path(p).read_bytes().decode("utf-8")
+    # Normalize CRLF: Windows checkout (autocrlf) rewrites .ps1/.yml to CRLF, and the
+    # mutation cases below match literal "\n" snippets from the LF originals.
+    return pathlib.Path(p).read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
 # ---------------------------------------------------------------------------------------------------
