@@ -8711,7 +8711,7 @@ const _draft = {
   logExportedAt: null, composing: false, compositionPending: false, verifyToken: 0,
   unavailable: false, conflict: false, conflictKind: null, conflictRevision: null, conflictToastRevision: null,
   startGuardInFlight: false, statusKind: 'idle', statusText: '',
-  synthesizedSnapshot: null, attachItemId: null, channel: null, remoteCheckInFlight: false, remoteQueued: null,
+  synthesizedSnapshot: null, attachItemId: null, channel: null, remoteCheckInFlight: false, remoteQueued: null, persistRequested: false,
 };
 let _draftDbPromise = null;
 function draftClone(v) {
@@ -8835,6 +8835,9 @@ function draftProgressOf(rec) {
     || Object.values(ops).some((v) => v > 0);
   return { has, changed, reviewed, marks, declared: !!ed.completionDeclared };
 }
+function draftSegmentCount(rec) {
+  return Array.isArray(rec?.editor?.chunks) ? rec.editor.chunks.length : 0;
+}
 function draftProgressText(rec) {
   const p = draftProgressOf(rec);
   if (!p.has) return '尚無校對進度（辨識結果本身）';
@@ -8919,6 +8922,23 @@ async function draftOwnLandedRecord(fingerprint) {
  * M1b MF-B4：BroadcastChannel 只是提早告知，revision 同交易守衛仍是唯一真相。
  * payload 最小化：{type, sessionId, revision, fingerprint, savedAt}，絕不帶字幕文字或檔名。
  */
+/**
+ * M1b MF-B5：首次保存成功後每 session 至多申請一次 storage.persist()。
+ * 先 persisted() 查、已核准不重申請；不阻塞、不 gate 保存，false／失敗／不支援靜默；
+ * UI 不宣稱持久保證（README 只寫降低回收機率、不保證）。
+ */
+function draftRequestPersistOnce() {
+  if (_draft.persistRequested) return;
+  _draft.persistRequested = true;
+  (async () => {
+    try {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== 'function') return;
+      if (typeof storage.persisted === 'function' && await storage.persisted()) return;
+      await storage.persist();
+    } catch (_) { /* 靜默降級，不提示不重試 */ }
+  })();
+}
 function draftBroadcast(type, meta) {
   if (!_draft.channel || !meta) return;
   try {
@@ -9121,6 +9141,7 @@ async function draftFlushSave(reason = 'flush') {
       _draft.lastSaveError = null; _draft.unavailable = false;
       if (_draft.replacementApproved) { _draft.replacementApproved = false; _draft.pendingRecord = null; draftHideBanner(); }
       draftBroadcast(allowReplace ? 'replaced' : 'saved', saved.meta);
+      draftRequestPersistOnce();
       if (editorContentKey(_editorChunks) !== capturedKey) _draft.dirtySinceSave = true;
       draftSetStatus('saved', `✓ 草稿已保存 ${draftTimeText(saved.meta.savedAt)}`);
       return true;
@@ -9203,8 +9224,10 @@ function draftShowBanner(rec) {
   } else {
     const name = rec.item.fileIdentity.name;
     const saved = rec.meta.savedAt ? new Date(rec.meta.savedAt).toLocaleString('zh-TW', { hour12: false }) : '';
-    title.textContent = '📝 偵測到未完成的校對草稿';
-    text.textContent = `${name}・保存於 ${saved}・${draftProgressText(rec)}。字幕文字與完整辨識提示詞只存在這台裝置的瀏覽器本機，不會上傳；影片檔本身沒有保存，繼續後可重新選同一檔案對照（不選也能先校對與下載字幕）。`;
+    title.textContent = draftProgressOf(rec).declared
+      ? '📝 偵測到已完成編輯的校對草稿'
+      : '📝 偵測到未完成的校對草稿';
+    text.textContent = `${name}・共 ${draftSegmentCount(rec)} 段・保存於 ${saved}・${draftProgressText(rec)}。字幕文字與完整辨識提示詞只存在這台裝置的瀏覽器本機，不會上傳；影片檔本身沒有保存，繼續後可重新選同一檔案對照（不選也能先校對與下載字幕）。清除瀏覽器網站資料會連草稿一起刪除；瀏覽器也可能在長期未使用或空間不足時回收。`;
     if (cont) cont.hidden = false;
   }
   banner.hidden = false;
@@ -9254,7 +9277,7 @@ async function draftDiscardRecord(rec, opts = {}) {
   const p = valid.ok ? draftProgressOf(rec) : { has: true };
   const lines = [];
   if (valid.ok) {
-    lines.push(`${rec.item.fileIdentity.name}・${draftProgressText(rec)}`);
+    lines.push(`${rec.item.fileIdentity.name}・共 ${draftSegmentCount(rec)} 段・${draftProgressText(rec)}`);
     if (p.has && !rec.meta.logExportedAt) lines.push('這份草稿尚未匯出處理紀錄，捨棄後量測紀錄無法補回。');
     if (p.has) lines.push('捨棄後校對進度無法復原。');
   } else lines.push('這份草稿已損毀或版本不符，捨棄後無法復原。');
@@ -9323,9 +9346,18 @@ async function draftClearCurrent() {
       return;
     }
   }
+  const identityRec = latest || _draft.pendingRecord || _draft.lastRecord;
+  const clearLines = [];
+  if (identityRec && draftValidateRecord(identityRec).ok) {
+    const savedAt = identityRec.meta.savedAt
+      ? new Date(identityRec.meta.savedAt).toLocaleString('zh-TW', { hour12: false }) : '未知';
+    clearLines.push(`${identityRec.item.fileIdentity.name}・共 ${draftSegmentCount(identityRec)} 段・${draftProgressText(identityRec)}・最後保存 ${savedAt}`);
+  }
+  clearLines.push('已下載的字幕不受影響。');
+  clearLines.push('清除後，本次開啟期間將停用自動保存（不會假裝還在保存）；目前畫面上的字幕不會被刪，但關閉頁面前請先匯出字幕與處理紀錄。重新開啟頁面後，新的辨識會恢復自動保存。');
   const choice = await openAppDialog({
     title: '清除本機校對草稿？',
-    text: '清除後，本次開啟期間將停用自動保存（不會假裝還在保存）；目前畫面上的字幕不會被刪，但關閉頁面前請先匯出字幕與處理紀錄。重新開啟頁面後，新的辨識會恢復自動保存。',
+    text: clearLines.join('\n'),
     buttons: [
       { id: 'clear', label: '清除並停用本次自動保存', primary: true },
       { id: 'cancel', label: '取消，繼續自動保存' },
@@ -9461,11 +9493,11 @@ function draftRestoreRecord(rec) {
     _draft.lastSavedAt = rec.meta.savedAt || null;
     _draft.dirtySinceSave = false; _draft.conflict = false; _draft.conflictKind = null; _draft.conflictRevision = null; _draft.conflictToastRevision = null;
     draftHideBanner();
-    log(`📝 已還原校對草稿：${identity.name}（保存於 ${rec.meta.savedAt || ''}）；辨識期處理紀錄未隨草稿保存，此紀錄自還原後起算。${rec.editor.wasDirty ? '還原前未套用的編輯已視為已套用。' : ''}影片檔未保存，可重新選同一檔案對照。`, 'ok');
+    log(`📝 已還原校對草稿：${identity.name}（保存於 ${rec.meta.savedAt || ''}）；辨識期處理紀錄未隨草稿保存，此紀錄自還原後起算。復原上一步紀錄未隨草稿保存。${rec.editor.wasDirty ? '還原前未套用的編輯已視為已套用。' : ''}影片檔未保存，可重新選同一檔案對照。`, 'ok');
     draftSetStatus('saved', rec.editor.wasDirty
       ? '✓ 已還原草稿；未套用編輯已視為已套用'
       : `✓ 已還原草稿 ${draftTimeText(rec.meta.savedAt)}（本機）`);
-    showToast('已還原校對草稿；影片未保存，可按「載入影片對照」重新選同一檔案');
+    showToast('已還原校對草稿；復原上一步紀錄未隨草稿保存。影片未保存，可按「載入影片對照」重新選同一檔案');
     requestAnimationFrame(() => {
       const row = document.getElementById('editorList')?.children[_editorCurrentIndex];
       if (row) scrollEditorRowIntoList(row, 'top');
