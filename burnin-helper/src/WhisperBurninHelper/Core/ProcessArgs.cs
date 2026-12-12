@@ -11,6 +11,12 @@ namespace WhisperBurninHelper.Core
             return Quote(arg, false);
         }
 
+        // 一律加引號（例如傳給 explorer.exe 開資料夾：逗號、括號等字元不被拆開）
+        public static string QuoteAlways(string arg)
+        {
+            return Quote(arg, true);
+        }
+
         // Explorer 的 /select, 參數：整個路徑一律用引號包住，空白、逗號、括號、單引號都不會被拆開
         public static string ExplorerSelect(string path)
         {

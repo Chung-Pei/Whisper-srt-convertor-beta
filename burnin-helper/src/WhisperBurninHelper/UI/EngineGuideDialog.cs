@@ -260,7 +260,7 @@ namespace WhisperBurninHelper.UI
             }
             try
             {
-                Process.Start("explorer.exe", ProcessArgs.Quote(programFolder, true));
+                Process.Start("explorer.exe", ProcessArgs.QuoteAlways(programFolder));
                 feedbackLabel.Text = "已開啟程式資料夾。把 ffmpeg.exe 與 ffprobe.exe 複製到這裡，再按「重新檢查」。";
             }
             catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
