@@ -8942,9 +8942,19 @@ function draftRequestPersistOnce() {
 function draftBroadcast(type, meta) {
   if (!_draft.channel || !meta) return;
   try {
+    // fingerprint 原值含檔名，送出前雜湊；接收端重讀 IDB 判讀，不需原值。
+    let fpHash = null;
+    if (meta.fingerprint) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < meta.fingerprint.length; i++) {
+        h ^= meta.fingerprint.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      fpHash = `fp${h.toString(16)}`;
+    }
     _draft.channel.postMessage({
       type, sessionId: _draft.sessionId,
-      revision: meta.revision ?? null, fingerprint: meta.fingerprint ?? null,
+      revision: meta.revision ?? null, fingerprint: fpHash,
       savedAt: meta.savedAt ?? null,
     });
   } catch (_) {}
